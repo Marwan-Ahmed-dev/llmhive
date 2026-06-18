@@ -75,11 +75,17 @@ const roundRobinIndex = new Map<string, number>();
 // Key: model_db_id → { count, lastHit, penalty }
 const rateLimitPenalties = new Map<number, { count: number; lastHit: number; penalty: number }>();
 
-// Penalty decays over time so models recover
-const PENALTY_PER_429 = 3;        // each 429 adds this many priority positions
-const MAX_PENALTY = 10;            // cap so a model doesn't sink forever
-const DECAY_INTERVAL_MS = 2 * 60 * 1000; // penalty decays every 2 minutes
-const DECAY_AMOUNT = 1;            // remove this much penalty per decay interval
+// Penalty constants are read from env at CALL TIME (not module load time) so
+// operators can tune them without patching code, and tests can override them
+// with vi.stubEnv / process.env without re-importing the module.
+function penaltyConfig() {
+  return {
+    perHit:       Number(process.env.PENALTY_PER_429)         || 3,
+    max:          Number(process.env.MAX_PENALTY)              || 10,
+    intervalMs:  (Number(process.env.DECAY_INTERVAL_MINUTES)  || 2) * 60_000,
+    decayAmount:  Number(process.env.DECAY_AMOUNT)             || 1,
+  };
+}
 
 /**
  * Proactive sweep — evicts fully-decayed penalty entries for models that are
@@ -104,16 +110,17 @@ setInterval(sweepRateLimitPenalties, 5 * 60 * 1000).unref();
  * Record a 429 for a model — increases its penalty so it sinks in priority.
  */
 export function recordRateLimitHit(modelDbId: number) {
+  const { perHit, max, intervalMs, decayAmount } = penaltyConfig();
   const existing = rateLimitPenalties.get(modelDbId);
   const now = Date.now();
   if (existing) {
-    const decaySteps = Math.floor((now - existing.lastHit) / DECAY_INTERVAL_MS);
-    existing.penalty = Math.max(0, existing.penalty - decaySteps * DECAY_AMOUNT);
+    const decaySteps = Math.floor((now - existing.lastHit) / intervalMs);
+    existing.penalty = Math.max(0, existing.penalty - decaySteps * decayAmount);
     existing.count++;
     existing.lastHit = now;
-    existing.penalty = Math.min(existing.penalty + PENALTY_PER_429, MAX_PENALTY);
+    existing.penalty = Math.min(existing.penalty + perHit, max);
   } else {
-    rateLimitPenalties.set(modelDbId, { count: 1, lastHit: now, penalty: PENALTY_PER_429 });
+    rateLimitPenalties.set(modelDbId, { count: 1, lastHit: now, penalty: perHit });
   }
 }
 
@@ -136,13 +143,14 @@ export function recordSuccess(modelDbId: number) {
  * recording a new hit (recordRateLimitHit) so the clock isn't reset on every
  * routing call.
  */
-function getPenalty(modelDbId: number): number {
+export function getPenalty(modelDbId: number): number {
+  const { intervalMs, decayAmount } = penaltyConfig();
   const entry = rateLimitPenalties.get(modelDbId);
   if (!entry) return 0;
 
   const elapsed = Date.now() - entry.lastHit;
-  const decaySteps = Math.floor(elapsed / DECAY_INTERVAL_MS);
-  const decayed = Math.max(0, entry.penalty - decaySteps * DECAY_AMOUNT);
+  const decaySteps = Math.floor(elapsed / intervalMs);
+  const decayed = Math.max(0, entry.penalty - decaySteps * decayAmount);
   if (decayed === 0) {
     rateLimitPenalties.delete(modelDbId);
     return 0;

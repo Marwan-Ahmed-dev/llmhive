@@ -1145,7 +1145,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         );
         recordRateLimitHit(route.modelDbId);
         lastError = err;
-        console.log(`[Proxy] ${safeError.slice(0, 60)} from ${route.displayName}, falling back (attempt ${attempt + 1}/${MAX_RETRIES})`);
+        console.log(`[Proxy:fallback] ${JSON.stringify({ model: route.displayName, attempt: attempt + 1, maxAttempts: MAX_RETRIES, error: safeError.slice(0, 120) })}`);
         continue;
       }
 
@@ -1160,7 +1160,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
         setCooldown(route.platform, route.modelId, route.keyId, MODEL_FORBIDDEN_COOLDOWN_MS);
         lastError = err;
-        console.log(`[Proxy] Auth failure (401) from ${route.displayName} — trying next model (#337)`);
+        console.log(`[Proxy:fallback] ${JSON.stringify({ model: route.displayName, attempt: attempt + 1, maxAttempts: MAX_RETRIES, error: 'auth_failure_401', action: 'next_model' })}`);
         continue;
       }
 
