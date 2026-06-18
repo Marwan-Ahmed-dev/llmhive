@@ -16,6 +16,9 @@
     "desktop:dist": "npm run build -w client && npm --prefix desktop run dist",
     "desktop:dist:win": "npm run build -w client && npm --prefix desktop run dist:win"
   },
+  "engines": {
+    "node": ">=20"
+  },
   "devDependencies": {
     "concurrently": "^9.1.2"
   },
