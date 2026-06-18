@@ -134,7 +134,7 @@ export function maybeInjectContextHandoff(params: {
   const summary = buildSummary(ctx.recentMessages);
   const handoffContent = [
     'FreeLLMAPI context handoff:',
-    `You are taking over an ongoing conversation from another model (${ctx.lastModelKey} → ${selectedModelKey}).`,
+    'You are taking over an ongoing conversation from another AI assistant.',
     'Continue the user\'s task using the conversation context already provided in this request.',
     'Do not restart the task, re-ask already answered setup questions, or discard prior tool results.',
     'Respect the user\'s latest message as the highest-priority instruction.',

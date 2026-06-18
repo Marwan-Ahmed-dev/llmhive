@@ -94,8 +94,10 @@ describe('maybeInjectContextHandoff — on_model_switch', () => {
     const injected = result.messages.find(m => m.role === 'system');
     expect(injected).toBeDefined();
     expect(injected!.content).toContain('FreeLLMAPI context handoff:');
-    expect(injected!.content).toContain('groq:llama-3');
-    expect(injected!.content).toContain('google:gemini-flash');
+    // Model keys must NOT appear in the handoff message (P6 redaction)
+    expect(injected!.content).not.toContain('groq:llama-3');
+    expect(injected!.content).not.toContain('google:gemini-flash');
+    expect(injected!.content).toContain('taking over');
   });
 
   it('no duplicate handoff on next request after model B succeeds', () => {
@@ -136,8 +138,10 @@ describe('maybeInjectContextHandoff — on_model_switch', () => {
       selectedModelKey: 'cerebras:qwen-3',
     });
     expect(result.injected).toBe(true);
-    expect(result.messages[0].content).toContain('google:gemini-flash');
-    expect(result.messages[0].content).toContain('cerebras:qwen-3');
+    // Model keys must NOT appear in the handoff message (P6 redaction)
+    expect(result.messages[0].content).not.toContain('google:gemini-flash');
+    expect(result.messages[0].content).not.toContain('cerebras:qwen-3');
+    expect(result.messages[0].content).toContain('taking over');
   });
 
   it('does not duplicate if handoff system message already present as plain string', () => {
@@ -301,7 +305,9 @@ describe('recordIncomingMessages', () => {
       selectedModelKey: 'google:gemini-flash',
     });
     expect(result.injected).toBe(true);
-    expect(result.messages[0].content as string).toContain('groq:llama-3');
+    // Model key must NOT appear (P6 redaction) — but injection itself must fire
+    expect(result.messages[0].content as string).not.toContain('groq:llama-3');
+    expect(result.messages[0].content as string).toContain('taking over');
   });
 });
 
