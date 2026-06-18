@@ -82,6 +82,25 @@ const DECAY_INTERVAL_MS = 2 * 60 * 1000; // penalty decays every 2 minutes
 const DECAY_AMOUNT = 1;            // remove this much penalty per decay interval
 
 /**
+ * Proactive sweep — evicts fully-decayed penalty entries for models that are
+ * no longer in the active chain. Without this, entries for removed/disabled
+ * models linger indefinitely because getPenalty() is only called during
+ * routing (i.e., for models currently being scored).
+ */
+export function sweepRateLimitPenalties(): void {
+  for (const modelDbId of rateLimitPenalties.keys()) {
+    getPenalty(modelDbId); // mutates map: deletes entry when decay reaches 0
+  }
+}
+
+// Test helpers (double-underscore prefix = not part of the public API)
+export function __getPenaltyMapSizeForTests(): number { return rateLimitPenalties.size; }
+export function __resetPenaltyMapForTests(): void { rateLimitPenalties.clear(); }
+
+// Background sweep — unref'd so the timer never blocks process exit
+setInterval(sweepRateLimitPenalties, 5 * 60 * 1000).unref();
+
+/**
  * Record a 429 for a model — increases its penalty so it sinks in priority.
  */
 export function recordRateLimitHit(modelDbId: number) {

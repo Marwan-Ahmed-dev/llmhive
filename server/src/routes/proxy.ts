@@ -101,7 +101,7 @@ export function setStickyModel(messages: ChatMessage[], modelDbId: number, sessi
   if (!key) return;
   stickySessionMap.set(key, { modelDbId, lastUsed: Date.now() });
 
-  // Cleanup old entries
+  // Size-triggered reactive cleanup (500 entry cap)
   if (stickySessionMap.size > 500) {
     const now = Date.now();
     for (const [k, v] of stickySessionMap) {
@@ -110,7 +110,26 @@ export function setStickyModel(messages: ChatMessage[], modelDbId: number, sessi
   }
 }
 
-// OpenAI-compatible /models endpoint (used by Hermes for metadata) 
+/**
+ * Proactive TTL sweep — removes ALL expired sticky-session entries regardless
+ * of map size. Called every 5 minutes by a background timer so sessions for
+ * inactive conversations don't linger after their 30-minute TTL expires.
+ */
+export function sweepStickySessions(): void {
+  const now = Date.now();
+  for (const [k, v] of stickySessionMap) {
+    if (now - v.lastUsed > STICKY_TTL_MS) stickySessionMap.delete(k);
+  }
+}
+
+// Test helpers (double-underscore prefix = not part of the public API)
+export function __getStickyMapSizeForTests(): number { return stickySessionMap.size; }
+export function __resetStickyMapForTests(): void { stickySessionMap.clear(); }
+
+// Background sweep — unref'd so the timer never blocks process exit
+setInterval(sweepStickySessions, 5 * 60 * 1000).unref();
+
+// OpenAI-compatible /models endpoint (used by Hermes for metadata)
 // shows API models which is linked by the user
 proxyRouter.get('/models', (req: Request, res: Response) => {
   const token = extractApiToken(req);
