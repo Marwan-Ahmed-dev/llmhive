@@ -4,6 +4,7 @@ import { initDb, getSetting } from './db/index.js';
 import { startHealthChecker } from './services/health.js';
 import { applyProxyUrl, applyProxyEnabled, applyProxyBypass } from './lib/proxy.js';
 import { startCatalogSync } from './services/catalog-sync.js';
+import { flushPendingUsageWrites } from './services/ratelimit.js';
 
 const PORT = process.env.PORT ?? 3001;
 // Dual-stack ('::') by default so the dashboard is reachable over both IPv4
@@ -29,6 +30,20 @@ async function main() {
     startHealthChecker();
     startCatalogSync();
   };
+
+  // Graceful shutdown: drain queued rate-limit writes before the process
+  // exits, so persisted RPD/TPD counters survive a restart.
+  const shutdown = async (signal: string) => {
+    console.log(`[server] ${signal} received — flushing pending writes...`);
+    try {
+      await flushPendingUsageWrites();
+    } catch (err) {
+      console.error('[server] flushPendingUsageWrites failed:', err);
+    }
+    process.exit(0);
+  };
+  process.once('SIGINT', () => void shutdown('SIGINT'));
+  process.once('SIGTERM', () => void shutdown('SIGTERM'));
 
   const server = app.listen(Number(PORT), HOST, onReady(HOST));
   server.on('error', (err: NodeJS.ErrnoException) => {

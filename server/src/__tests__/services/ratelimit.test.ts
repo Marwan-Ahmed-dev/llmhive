@@ -169,6 +169,9 @@ describe('Rate Limiter', () => {
         limiter.recordRequest('groq', 'persistent-model', keyId);
         limiter.recordTokens('groq', 'persistent-model', keyId, 950);
         limiter.setCooldown('groq', 'persistent-model', keyId, 60_000);
+        // Phase 0.1: writes are async. Production shutdown drains the queue
+        // via a graceful-shutdown handler; simulate that here before close.
+        await limiter.flushPendingUsageWrites();
         db.close();
         db = undefined;
 

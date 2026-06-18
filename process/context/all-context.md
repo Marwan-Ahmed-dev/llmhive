@@ -57,10 +57,11 @@ process/        — vibecode workflow scaffolding (this folder)
 ## Focus
 Currently working on: **Phase 0 — Foundation & quick wins**
 Master plan: `process/general-plans/active/2026-06-18-fork-master-plan.md`
-Next step: Async rate-limit writes (task 0.1) — fix sync-SQLite latency floor at `server/src/services/ratelimit.ts:49-54`.
+Done so far: 0.1 — Async rate-limit writes (queue + 250ms debounced flush). Reads UNION the queue; graceful-shutdown drains it.
+Next step: 0.2 — TTL sweep for sticky-session + 429 penalty maps in `server/src/services/router.ts`.
 
 ## Watch out for
-- Synchronous SQLite writes on every request in `services/ratelimit.ts` — known latency floor; Phase 0 fixes this
+- ~~Synchronous SQLite writes on every request in `services/ratelimit.ts`~~ — fixed in 0.1; writes are queued + flushed every 250ms. Reads UNION the in-flight queue. Production drains on SIGINT/SIGTERM via `server/src/index.ts`.
 - Sticky-session + 429-penalty maps in `services/router.ts` never evict — slow memory leak; Phase 0 adds TTL sweep
 - Health checker blocks event loop ~2s every 5 min — Phase 0 moves it off-thread
 - `express.json({ limit: '10mb' })` is too generous — Phase 0 tightens to 1MB

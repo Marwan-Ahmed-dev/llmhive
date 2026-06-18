@@ -1,4 +1,11 @@
 // Sliding window rate limit tracker with SQLite persistence.
+//
+// Phase 0.1: writes are batched off the hot path.
+// recordRequest/recordTokens push to an in-memory queue (zero DB I/O on the
+// caller's tick). A debounced flush worker drains the queue into a single
+// batched INSERT, plus one DELETE-pruning sweep per minute. Reads remain
+// consistent by UNION-ing the queue into persisted counts — so the router
+// never under-counts a write that hasn't hit SQLite yet.
 
 import { getDb } from '../db/index.js';
 
@@ -38,7 +45,31 @@ function withDb<T>(fn: (db: RateLimitDb) => T): T | undefined {
   }
 }
 
-function recordUsage(
+// ── Async write queue ─────────────────────────────────────────────────────
+//
+// Why: previously every recordRequest/recordTokens ran a synchronous INSERT
+// plus a DELETE on SQLite. That puts a floor on tail latency. Now writes
+// queue in memory and a debounced worker flushes them as a batched
+// transaction. The in-memory `windows` map is still updated synchronously by
+// the callers, so RPM/TPM math stays correct without the queue.
+
+interface PendingUsageEvent {
+  platform: string;
+  modelId: string;
+  keyId: number;
+  kind: UsageKind;
+  tokens: number;
+  createdAtMs: number;
+}
+
+const pendingUsage: PendingUsageEvent[] = [];
+const FLUSH_INTERVAL_MS = 250;
+let flushTimer: ReturnType<typeof setTimeout> | null = null;
+let lastPruneAtMs = 0;
+const PRUNE_INTERVAL_MS = MINUTE;
+let usagePruneCountForTests = 0;
+
+function queueUsage(
   platform: string,
   modelId: string,
   keyId: number,
@@ -46,13 +77,114 @@ function recordUsage(
   tokens: number,
   now: number,
 ) {
+  pendingUsage.push({ platform, modelId, keyId, kind, tokens, createdAtMs: now });
+  scheduleFlush();
+}
+
+function scheduleFlush() {
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    void flushPendingUsageWrites();
+  }, FLUSH_INTERVAL_MS);
+  // Don't keep the Node process alive just for the flush worker.
+  flushTimer?.unref?.();
+}
+
+export async function flushPendingUsageWrites(): Promise<void> {
+  if (pendingUsage.length === 0) return;
+  const batch = pendingUsage.splice(0, pendingUsage.length);
   withDb(db => {
-    db.prepare(`
+    const insert = db.prepare(`
       INSERT INTO rate_limit_usage (platform, model_id, key_id, kind, tokens, created_at_ms)
       VALUES (?, ?, ?, ?, ?, ?)
-    `).run(platform, modelId, keyId, kind, tokens, now);
-    db.prepare('DELETE FROM rate_limit_usage WHERE created_at_ms <= ?').run(now - DAY);
+    `);
+    const tx = db.transaction((events: PendingUsageEvent[]) => {
+      for (const e of events) {
+        insert.run(e.platform, e.modelId, e.keyId, e.kind, e.tokens, e.createdAtMs);
+      }
+    });
+    tx(batch);
+
+    const now = Date.now();
+    if (now - lastPruneAtMs >= PRUNE_INTERVAL_MS) {
+      db.prepare('DELETE FROM rate_limit_usage WHERE created_at_ms <= ?').run(now - DAY);
+      lastPruneAtMs = now;
+      usagePruneCountForTests++;
+    }
   });
+}
+
+// Sum queued (un-flushed) events matching a predicate. Reads use this to
+// stay consistent with writes that are still in the queue.
+function queuedCount(
+  platform: string,
+  modelId: string,
+  keyId: number,
+  kind: UsageKind,
+  windowMs: number,
+  now: number,
+): number {
+  const cutoff = now - windowMs;
+  let n = 0;
+  for (const e of pendingUsage) {
+    if (
+      e.platform === platform &&
+      e.modelId === modelId &&
+      e.keyId === keyId &&
+      e.kind === kind &&
+      e.createdAtMs > cutoff
+    ) {
+      n += kind === 'tokens' ? e.tokens : 1;
+    }
+  }
+  return n;
+}
+
+function queuedProviderRequestCount(
+  platform: string,
+  keyId: number,
+  windowMs: number,
+  now: number,
+): number {
+  const cutoff = now - windowMs;
+  let n = 0;
+  for (const e of pendingUsage) {
+    if (
+      e.platform === platform &&
+      e.keyId === keyId &&
+      e.kind === 'request' &&
+      e.createdAtMs > cutoff
+    ) {
+      n++;
+    }
+  }
+  return n;
+}
+
+// ── Test-only helpers ─────────────────────────────────────────────────────
+// Exported with `__` prefix to mark them as not part of the public API.
+// Production code must never import these.
+
+export function __resetUsageQueueForTests(): void {
+  pendingUsage.length = 0;
+  if (flushTimer) {
+    clearTimeout(flushTimer);
+    flushTimer = null;
+  }
+}
+
+export function __getUsageQueueSizeForTests(): number {
+  return pendingUsage.length;
+}
+
+export function __getUsagePruneCountForTests(): number {
+  return usagePruneCountForTests;
+}
+
+export function __resetUsagePruneCountForTests(): void {
+  usagePruneCountForTests = 0;
+  lastPruneAtMs = 0;
 }
 
 function countPersistedRequests(
@@ -62,7 +194,7 @@ function countPersistedRequests(
   windowMs: number,
   now: number,
 ): number | undefined {
-  return withDb(db => {
+  const persisted = withDb(db => {
     const row = db.prepare(`
       SELECT COUNT(*) AS used
         FROM rate_limit_usage
@@ -74,6 +206,8 @@ function countPersistedRequests(
     `).get(platform, modelId, keyId, now - windowMs) as { used: number };
     return row.used;
   });
+  if (persisted === undefined) return undefined;
+  return persisted + queuedCount(platform, modelId, keyId, 'request', windowMs, now);
 }
 
 function sumPersistedTokens(
@@ -83,7 +217,7 @@ function sumPersistedTokens(
   windowMs: number,
   now: number,
 ): number | undefined {
-  return withDb(db => {
+  const persisted = withDb(db => {
     const row = db.prepare(`
       SELECT COALESCE(SUM(tokens), 0) AS used
         FROM rate_limit_usage
@@ -95,6 +229,8 @@ function sumPersistedTokens(
     `).get(platform, modelId, keyId, now - windowMs) as { used: number };
     return row.used;
   });
+  if (persisted === undefined) return undefined;
+  return persisted + queuedCount(platform, modelId, keyId, 'tokens', windowMs, now);
 }
 
 function memoryRequestCount(key: string, windowMs: number, now: number): number {
@@ -205,7 +341,7 @@ function countPersistedProviderRequests(
   windowMs: number,
   now: number,
 ): number | undefined {
-  return withDb(db => {
+  const persisted = withDb(db => {
     const row = db.prepare(`
       SELECT COUNT(*) AS used
         FROM rate_limit_usage
@@ -216,6 +352,8 @@ function countPersistedProviderRequests(
     `).get(platform, keyId, now - windowMs) as { used: number };
     return row.used;
   });
+  if (persisted === undefined) return undefined;
+  return persisted + queuedProviderRequestCount(platform, keyId, windowMs, now);
 }
 
 // Total requests today for a provider account+key, summed across every model.
@@ -250,7 +388,7 @@ export function recordRequest(platform: string, modelId: string, keyId: number) 
   const rpdKey = `${platform}:${modelId}:${keyId}:rpd`;
   getWindow(rpdKey).timestamps.push(now);
 
-  recordUsage(platform, modelId, keyId, 'request', 0, now);
+  queueUsage(platform, modelId, keyId, 'request', 0, now);
 }
 
 export function recordTokens(
@@ -267,7 +405,7 @@ export function recordTokens(
   const tpdKey = `${platform}:${modelId}:${keyId}:tpd`;
   getWindow(tpdKey).tokenTimestamps.push({ ts: now, tokens });
 
-  recordUsage(platform, modelId, keyId, 'tokens', tokens, now);
+  queueUsage(platform, modelId, keyId, 'tokens', tokens, now);
 }
 
 // Cooldown: when a provider returns 429, block that model+key for a period

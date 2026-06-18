@@ -85,7 +85,7 @@ Non-goals: paid SaaS resale, frontier-model access, evading provider ToS.
 
 Pure refactor + fixes. Behavior preserved. TDD throughout.
 
-- [ ] **0.1** Async rate-limit writes (queue + 1s flush) — fixes P1
+- [x] **0.1** Async rate-limit writes (queue + 250ms debounced flush) — fixes P1 ✓ 2026-06-18
 - [ ] **0.2** TTL sweep for sticky sessions + penalties — fixes P2
 - [ ] **0.3** Move health checks off main loop — fixes P3
 - [ ] **0.4** Cache scored chain 30s per `(strategy, vision, embedding-family)` — fixes P4, [#293](https://github.com/tashfeenahmed/freellmapi/issues/293)
