@@ -384,25 +384,79 @@ function scoreChainEntry(
  * faithful reflection of the user's picked strategy, not a re-sampled draw each
  * request. Priority mode is deterministic either way.
  */
-function orderChain(chain: ChainRow[], strategy: RoutingStrategy, sampled = true): ChainRow[] {
+
+// ── Chain-ordering cache ─────────────────────────────────────────────────────
+// Re-scoring every ChainRow on every request burns CPU proportional to N×M
+// (chain length × scoring functions). The expected-value scores only change as
+// fast as the stats cache (60 s TTL), so caching the ORDER for 30 s is safe.
+//
+// Two design constraints kept us honest:
+//  1. Only cache sampled=false (the expected/deterministic path used by the
+//     fusion panel and dashboard). The sampled=true path uses Thompson sampling
+//     which needs per-call randomness for the bandit's exploration — caching
+//     it would collapse 30 s of requests onto a single draw.
+//  2. Store only the SORTED MODEL-ID SEQUENCE, not the ChainRow objects. If we
+//     cached the ChainRow objects themselves, a stale cached row (e.g. with an
+//     old context_window) would be returned even after the DB was updated in
+//     the same test / runtime. By re-mapping onto the caller's fresh chain,
+//     we get cached ORDERING with always-fresh DATA.
+interface ChainCacheEntry { order: number[]; expiresAt: number; fingerprint: string }
+const chainOrderCache = new Map<string, ChainCacheEntry>();
+const CHAIN_CACHE_TTL_MS = 30_000;
+
+function chainFingerprint(chain: ChainRow[]): string {
+  return chain.map(e => e.model_db_id).join(',');
+}
+
+// Test helpers (double-underscore prefix = not part of the public API)
+let __chainCacheHits = 0;
+export function __getChainCacheHitCountForTests(): number { return __chainCacheHits; }
+export function __resetChainCacheForTests(): void { chainOrderCache.clear(); __chainCacheHits = 0; }
+
+export function orderChain(chain: ChainRow[], strategy: RoutingStrategy, sampled = true): ChainRow[] {
+  // Thompson sampling MUST vary per call — never cache the sampled path.
+  if (!sampled) {
+    const cacheKey = `${strategy}:0`;
+    const fp = chainFingerprint(chain);
+    const cached = chainOrderCache.get(cacheKey);
+    if (cached && Date.now() < cached.expiresAt && cached.fingerprint === fp) {
+      __chainCacheHits++;
+      // Re-map onto fresh ChainRow objects so callers see current DB data.
+      const byId = new Map(chain.map(e => [e.model_db_id, e]));
+      return cached.order.map(id => byId.get(id)).filter((e): e is ChainRow => e != null);
+    }
+  }
+
   const weights = weightsFor(strategy);
+  let result: ChainRow[];
+
   if (!weights) {
     // Legacy priority mode: base priority + 429 penalty, ascending.
-    return chain
+    result = chain
       .map(e => ({ e, eff: e.priority + getPenalty(e.model_db_id) }))
       .sort((a, b) => a.eff - b.eff || a.e.priority - b.e.priority)
       .map(x => x.e);
+  } else {
+    const composites = chain.map(e => intelligenceComposite(e.size_label, e.intelligence_rank));
+    const intelMin = composites.length ? Math.min(...composites) : 0;
+    const intelMax = composites.length ? Math.max(...composites) : 0;
+
+    result = chain
+      .map(e => ({ e, s: scoreChainEntry(e, weights, intelMin, intelMax, sampled).score }))
+      // Higher score first; manual priority breaks ties so the chain still matters.
+      .sort((a, b) => b.s - a.s || a.e.priority - b.e.priority)
+      .map(x => x.e);
   }
 
-  const composites = chain.map(e => intelligenceComposite(e.size_label, e.intelligence_rank));
-  const intelMin = composites.length ? Math.min(...composites) : 0;
-  const intelMax = composites.length ? Math.max(...composites) : 0;
-
-  return chain
-    .map(e => ({ e, s: scoreChainEntry(e, weights, intelMin, intelMax, sampled).score }))
-    // Higher score first; manual priority breaks ties so the chain still matters.
-    .sort((a, b) => b.s - a.s || a.e.priority - b.e.priority)
-    .map(x => x.e);
+  // Cache only the deterministic (sampled=false) path.
+  if (!sampled) {
+    chainOrderCache.set(`${strategy}:0`, {
+      order: result.map(e => e.model_db_id),
+      expiresAt: Date.now() + CHAIN_CACHE_TTL_MS,
+      fingerprint: chainFingerprint(chain),
+    });
+  }
+  return result;
 }
 
 /**
