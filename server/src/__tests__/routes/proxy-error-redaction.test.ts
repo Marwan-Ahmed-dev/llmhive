@@ -88,7 +88,9 @@ describe('Provider error redaction', () => {
       messages: [{ role: 'user', content: 'hello' }],
     }, authHeaders());
 
-    expect(completion.status).toBe(502);
+    // Chain exhausts after the 401 (only one groq key) and falls through to
+    // the "all models tried" 429 — redaction must still apply (#337).
+    expect(completion.status).toBe(429);
     const responseText = JSON.stringify(completion.body);
     expect(responseText).not.toContain(leakedKey);
     expect(responseText).not.toContain(leakedUrl);

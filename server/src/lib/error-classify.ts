@@ -68,6 +68,20 @@ export function isModelNotFoundError(err: any): boolean {
   return msg.includes('404') || msg.includes('not found') || msg.includes('no endpoints found');
 }
 
+// A 401 Unauthorized / bad-credentials error. The SPECIFIC key is invalid but
+// the SAME model via a different provider's key (or a different model entirely)
+// may succeed — skip this model and keep walking the chain (#337).
+export function isAuthError(err: any): boolean {
+  if (err?.status === 401) return true;
+  const msg = (err?.message ?? '').toLowerCase();
+  // Match provider-formatted 401 messages ("API error 401: Invalid API key",
+  // "401: Unauthorized", etc.) but not arbitrary strings containing "401"
+  // (e.g. 4010-series model IDs, URL path components).
+  return msg.includes('401') && (
+    msg.includes('unauthorized') || msg.includes('invalid') || msg.includes('auth')
+  );
+}
+
 // A 403 Forbidden returned for a specific model behind an otherwise-valid key.
 // Drives the same whole-model skip as a 404: every key on this platform's tier
 // would be forbidden the same model, so rule it out for the rest of the request

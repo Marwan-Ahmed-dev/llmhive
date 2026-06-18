@@ -13,7 +13,7 @@ import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
 import { rescueInlineToolCalls, startsWithDialectMarker, couldBecomeDialectMarker, containsDialectMarker } from '../lib/tool-call-rescue.js';
 import { getContextHandoffMode, recordIncomingMessages, maybeInjectContextHandoff, recordSuccessfulModel, hasPriorModel, HANDOFF_MAX_TOKENS } from '../services/context-handoff.js';
 import { isFusionModel, runFusion, fusionConfigSchema, FusionError, FUSION_MODEL_ID } from '../services/fusion.js';
-import { isRetryableError, isPaymentRequiredError, isModelNotFoundError, isModelAccessForbiddenError } from '../lib/error-classify.js';
+import { isRetryableError, isPaymentRequiredError, isModelNotFoundError, isModelAccessForbiddenError, isAuthError } from '../lib/error-classify.js';
 import { logRequest } from '../lib/request-log.js';
 
 export const proxyRouter = Router();
@@ -381,7 +381,7 @@ const chatCompletionSchema = z.object({
 // service can share them without an import cycle; imported above for internal
 // use and re-exported here for existing importers (routes/responses.ts,
 // proxy-retry.test.ts) that pull them from this module.
-export { isRetryableError, isPaymentRequiredError, isModelNotFoundError, isModelAccessForbiddenError };
+export { isRetryableError, isPaymentRequiredError, isModelNotFoundError, isModelAccessForbiddenError, isAuthError };
 
 // Pull the incremental text out of a streaming chunk for token counting.
 // Must tolerate chunks that carry no `choices` array at all: some providers
@@ -1149,7 +1149,21 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         continue;
       }
 
-      // Non-retryable error (auth, 4xx, etc.): don't retry
+      // 401 credential failure: THIS key is invalid but the same model on
+      // another provider's key — or a different model entirely — may succeed.
+      // Skip this model for the rest of the request and keep walking the
+      // chain rather than aborting with a 502 (#337). Other non-retryable
+      // errors (parse failures, unsupported formats, etc.) still 502 because
+      // they are not key-specific and no fallback would fix them.
+      if (isAuthError(err)) {
+        skipModels.add(route.modelDbId);
+        skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
+        setCooldown(route.platform, route.modelId, route.keyId, MODEL_FORBIDDEN_COOLDOWN_MS);
+        lastError = err;
+        console.log(`[Proxy] Auth failure (401) from ${route.displayName} — trying next model (#337)`);
+        continue;
+      }
+
       res.status(502).json({
         error: {
           message: `Provider error (${route.displayName}): ${safeError}`,
