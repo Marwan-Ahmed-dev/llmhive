@@ -52,10 +52,12 @@ export function createApp() {
       callback(null, !origin || allowedCorsOrigins.has(origin));
     },
   }));
-  // 10mb: code agents (OpenCode, AionUI, Qwen Code) ship very large system
-  // prompts + tool schemas + repo context; 1mb cut their sessions off
-  // mid-conversation with an opaque 413. (#200)
-  app.use(express.json({ limit: '10mb' }));
+  // Code agents (OpenCode, AionUI, Qwen Code) ship very large system prompts +
+  // tool schemas + repo context — 1 MB was too small (#200). Default is 10 MB;
+  // override with BODY_LIMIT_MB (integer megabytes) for memory-constrained
+  // deployments that don't host code-agent sessions.
+  const bodyLimitMb = Number(process.env.BODY_LIMIT_MB) || 10;
+  app.use(express.json({ limit: `${bodyLimitMb}mb` }));
 
   // Dashboard auth (#35): /api/auth/{status,setup,login} bootstrap without a
   // session; everything else under /api/* requires a logged-in dashboard user.
