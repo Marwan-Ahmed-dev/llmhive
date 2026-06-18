@@ -56,9 +56,9 @@ export async function checkAllKeys(): Promise<void> {
 
   console.log(`[Health] Checking ${keys.length} keys...`);
 
-  for (const key of keys) {
-    await checkKeyHealth(key.id);
-  }
+  // Concurrent: all key probes run in parallel so N keys take max(latencies)
+  // instead of sum(latencies). allSettled so one bad probe never aborts the rest.
+  await Promise.allSettled(keys.map(key => checkKeyHealth(key.id)));
 
   console.log(`[Health] Check complete.`);
 }
@@ -71,6 +71,7 @@ export function startHealthChecker(): void {
   intervalId = setInterval(() => {
     checkAllKeys().catch(err => console.error('[Health] Check failed:', err));
   }, CHECK_INTERVAL_MS);
+  intervalId.unref();
 }
 
 export function stopHealthChecker(): void {
