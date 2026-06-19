@@ -18,7 +18,7 @@ export async function checkKeyHealth(keyId: number): Promise<KeyStatus> {
   if (!provider) return 'error';
 
   try {
-    const apiKey = decrypt(row.encrypted_key, row.iv, row.auth_tag);
+    const apiKey = decrypt(row.encrypted_key, row.iv, row.auth_tag, row.org_id);
     const isValid = await provider.validateKey(apiKey);
 
     const status: KeyStatus = isValid ? 'healthy' : 'invalid';

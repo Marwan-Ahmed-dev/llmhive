@@ -660,10 +660,10 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
     if (!canMakeRequest(entry.platform, entry.model_id, key.id, limits)) continue;
     if (!canUseTokens(entry.platform, entry.model_id, key.id, estimatedTokens, limits)) continue;
 
-    let decryptedKey: string;
-    try {
-      decryptedKey = decrypt(key.encrypted_key, key.iv, key.auth_tag);
-    } catch {
+  let decryptedKey: string;
+  try {
+    decryptedKey = decrypt(key.encrypted_key, key.iv, key.auth_tag, key.org_id);
+  } catch {
       db.prepare("UPDATE api_keys SET status = 'error', last_checked_at = datetime('now') WHERE id = ?")
         .run(key.id);
       continue;

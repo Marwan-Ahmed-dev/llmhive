@@ -30,7 +30,7 @@ const models = db.prepare(`
 `).all() as Row[];
 
 const keyStmt = db.prepare(`
-  SELECT encrypted_key, iv, auth_tag FROM api_keys
+  SELECT encrypted_key, iv, auth_tag, org_id FROM api_keys
    WHERE platform = ? AND enabled = 1 ORDER BY id LIMIT 1
 `);
 
@@ -39,7 +39,7 @@ const results: { row: Row; ok: boolean; ms: number; error?: string; reply?: stri
 for (const row of models) {
   const keyRow = keyStmt.get(row.platform) as Key | undefined;
   if (!keyRow) { results.push({ row, ok: false, ms: 0, error: 'no key' }); continue; }
-  const apiKey = decrypt(keyRow.encrypted_key, keyRow.iv, keyRow.auth_tag);
+  const apiKey = decrypt(keyRow.encrypted_key, keyRow.iv, keyRow.auth_tag, keyRow.org_id);
   const provider = getProvider(row.platform as any);
   if (!provider) { results.push({ row, ok: false, ms: 0, error: 'no provider' }); continue; }
 

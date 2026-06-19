@@ -102,7 +102,7 @@ keysRouter.post('/', (req: Request, res: Response) => {
     }
   }
 
-  const { encrypted, iv, authTag } = encrypt(keyToStore);
+  const { encrypted, iv, authTag } = encrypt(keyToStore, req.orgId!);
   const result = db.prepare(`
     INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
     VALUES (?, ?, ?, ?, ?, 'unknown', 1)
@@ -187,12 +187,12 @@ keysRouter.post('/custom', (req: Request, res: Response) => {
       .get(baseUrl) as { id: number } | undefined;
     let keyId: number;
     if (existing) {
-      const { encrypted, iv, authTag } = encrypt(rawKey);
+      const { encrypted, iv, authTag } = encrypt(rawKey, req.orgId!);
       db.prepare("UPDATE api_keys SET label = ?, encrypted_key = ?, iv = ?, auth_tag = ?, status = 'unknown', enabled = 1 WHERE id = ?")
         .run(label, encrypted, iv, authTag, existing.id);
       keyId = existing.id;
     } else {
-      const { encrypted, iv, authTag } = encrypt(rawKey);
+      const { encrypted, iv, authTag } = encrypt(rawKey, req.orgId!);
       const r = db.prepare(`
         INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled, base_url)
         VALUES ('custom', ?, ?, ?, ?, 'unknown', 1, ?)

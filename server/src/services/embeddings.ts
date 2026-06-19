@@ -67,7 +67,7 @@ function getPlatformKey(platform: string): string | null {
   ).get(platform) as { encrypted_key: string; iv: string; auth_tag: string } | undefined;
   if (!row) return null;
   try {
-    return decrypt(row.encrypted_key, row.iv, row.auth_tag);
+    return decrypt(row.encrypted_key, row.iv, row.auth_tag, row.org_id);
   } catch {
     return null;
   }

@@ -3,7 +3,7 @@ import Database from 'better-sqlite3';
 
 const ALGORITHM = 'aes-256-gcm';
 
-let cachedKey: Buffer | null = null;
+let masterKey: Buffer | null = null;
 
 /**
  * AES-256-GCM uses a 32-byte key, hex-encoded as 64 chars.
@@ -27,7 +27,7 @@ function parseHexKey(value: string, source: 'env' | 'db'): Buffer {
 }
 
 // Outside production we auto-generate and persist a key so a fresh clone
-// (`npm run dev`) boots without manual setup — the placeholder ENCRYPTION_KEY
+// (`npm run dev`) boots without manual setup – the placeholder ENCRYPTION_KEY
 // in .env.example would otherwise crash the server on boot, which surfaces in
 // the client as "Can't reach the server". Production still requires an explicit
 // env key: a generated key lives only in the local DB and silently losing it
@@ -53,7 +53,7 @@ export function initEncryptionKey(db: Database.Database): void {
   // 1. Check env var
   const envKey = process.env.ENCRYPTION_KEY;
   if (envKey && envKey !== PLACEHOLDER_KEY) {
-    cachedKey = parseHexKey(envKey, 'env');
+    masterKey = parseHexKey(envKey, 'env');
     return;
   }
 
@@ -64,26 +64,32 @@ export function initEncryptionKey(db: Database.Database): void {
   // 2. Check DB for persisted key
   const row = db.prepare("SELECT value FROM settings WHERE key = 'encryption_key'").get() as { value: string } | undefined;
   if (row) {
-    cachedKey = parseHexKey(row.value, 'db');
-    console.warn('[crypto] No ENCRYPTION_KEY set — using auto-generated key from the local DB (dev only).');
+    masterKey = parseHexKey(row.value, 'db');
+    console.warn('[crypto] No ENCRYPTION_KEY set – using auto-generated key from the local DB (dev only).');
     return;
   }
 
   // 3. Generate and persist
-  cachedKey = crypto.randomBytes(KEY_BYTES);
-  db.prepare("INSERT INTO settings (key, value) VALUES ('encryption_key', ?)").run(cachedKey.toString('hex'));
-  console.warn('[crypto] No ENCRYPTION_KEY set — generated and persisted a local dev key. Set ENCRYPTION_KEY for production.');
+  masterKey = crypto.randomBytes(KEY_BYTES);
+  db.prepare("INSERT INTO settings (key, value) VALUES ('encryption_key', ?)").run(masterKey.toString('hex'));
+  console.warn('[crypto] No ENCRYPTION_KEY set – generated and persisted a local dev key. Set ENCRYPTION_KEY for production.');
 }
 
-function getEncryptionKey(): Buffer {
-  if (!cachedKey) {
+/**
+ * Derive an organization-specific encryption key from the master key using HKDF.
+ */
+function getOrgKey(orgId: number): Buffer {
+  if (!masterKey) {
     throw new Error('Encryption key not initialized. Call initEncryptionKey() first.');
   }
-  return cachedKey;
+  // Use a fixed salt for org key derivation; in production you might want to store this salt per org or use a global pepper.
+  const salt = Buffer.from('llmhive-org-key', 'utf8');
+  const info = Buffer.from(orgId.toString(), 'utf8');
+  return crypto.hkdfSync('sha256', masterKey, salt, info, KEY_BYTES);
 }
 
-export function encrypt(text: string): { encrypted: string; iv: string; authTag: string } {
-  const key = getEncryptionKey();
+export function encrypt(text: string, orgId: number): { encrypted: string; iv: string; authTag: string } {
+  const key = getOrgKey(orgId);
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv(ALGORITHM, key, iv);
 
@@ -104,8 +110,8 @@ export function encrypt(text: string): { encrypted: string; iv: string; authTag:
 // forcing forgeries at 2^32 attempts. Pinning closes that truncation path.
 const AUTH_TAG_BYTES = 16;
 
-export function decrypt(encrypted: string, iv: string, authTag: string): string {
-  const key = getEncryptionKey();
+export function decrypt(encrypted: string, iv: string, authTag: string, orgId: number): string {
+  const key = getOrgKey(orgId);
   const decipher = crypto.createDecipheriv(ALGORITHM, key, Buffer.from(iv, 'hex'), { authTagLength: AUTH_TAG_BYTES });
   decipher.setAuthTag(Buffer.from(authTag, 'hex'));
 

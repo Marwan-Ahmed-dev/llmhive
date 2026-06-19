@@ -207,6 +207,30 @@ function createTables(db: Database.Database) {
   ensureOrgIdColumn(db, 'settings');
   ensureOrgIdColumn(db, 'custom_models');
   ensureOrgIdColumn(db, 'embedding_families');
+  // Populate org_id for existing rows with a default organization
+  populateDefaultOrgId(db);
+}
+
+function populateDefaultOrgId(db: Database.Database) {
+  // Ensure a default organization exists
+  const orgRow = db.prepare('SELECT id FROM organizations WHERE name = ? LIMIT 1').get('personal') as { id: number } | undefined;
+  let orgId: number;
+  if (orgRow) {
+    orgId = orgRow.id;
+  } else {
+    const result = db.prepare('INSERT INTO organizations (name) VALUES (?)').run('personal');
+    orgId = Number(result.lastInsertRowid);
+  }
+  // Update tables where org_id may be NULL
+  const tables = ['provider_keys', 'requests', 'fallback_chains', 'settings', 'custom_models', 'embedding_families'];
+  for (const table of tables) {
+    try {
+      db.prepare(`UPDATE ${table} SET org_id = ? WHERE org_id IS NULL`).run(orgId);
+    } catch (e) {
+      // Ignore if column doesn't exist (should not happen)
+      console.warn(`Could not update org_id for table ${table}: ${e}`);
+    }
+  }
 }
 
 function ensureOrgIdColumn(db: Database.Database, table: string) {
