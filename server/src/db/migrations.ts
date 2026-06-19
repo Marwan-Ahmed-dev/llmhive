@@ -181,6 +181,7 @@ function createTables(db: Database.Database) {
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
       label TEXT NOT NULL DEFAULT '',
+      token_prefix TEXT NOT NULL,
       token_hash TEXT NOT NULL,
       scope TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
