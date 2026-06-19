@@ -38,7 +38,13 @@ export function createUser(email: string, password: string): SessionUser {
   }
   const result = db.prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)')
     .run(normalized, hashPassword(password));
-  return { userId: Number(result.lastInsertRowid), email: normalized };
+  const userId = Number(result.lastInsertRowid);
+  // Create default personal organization and associate user as owner
+  const orgResult = db.prepare('INSERT INTO organizations (name) VALUES (?)').run('personal');
+  const orgId = Number(orgResult.lastInsertRowid);
+  db.prepare('INSERT INTO org_members (user_id, org_id, role) VALUES (?, ?, ?)')
+    .run(userId, orgId, 'owner');
+  return { userId, email: normalized };
 }
 
 /** Verify credentials. Returns the user on success, null on failure. */

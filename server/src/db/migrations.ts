@@ -80,7 +80,8 @@ function createTables(db: Database.Database) {
       status TEXT NOT NULL DEFAULT 'unknown',
       enabled INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL DEFAULT (datetime('now')),
-      last_checked_at TEXT
+      last_checked_at TEXT,
+      base_url TEXT
     );
 
     CREATE TABLE IF NOT EXISTS requests (
@@ -93,7 +94,9 @@ function createTables(db: Database.Database) {
       output_tokens INTEGER NOT NULL DEFAULT 0,
       latency_ms INTEGER NOT NULL DEFAULT 0,
       error TEXT,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      requested_model TEXT,
+      ttfb_ms INTEGER
     );
 
     CREATE TABLE IF NOT EXISTS rate_limit_usage (
@@ -151,6 +154,20 @@ function createTables(db: Database.Database) {
       value TEXT NOT NULL
     );
 
+    -- New multi‑tenant tables
+    CREATE TABLE IF NOT EXISTS organizations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS org_members (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      role TEXT NOT NULL CHECK (role IN ('owner','admin','member','viewer')),
+      UNIQUE(user_id, org_id)
+    );
+
     -- Dashboard accounts (email + password) gating the /api/* admin surface (#35).
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -159,13 +176,16 @@ function createTables(db: Database.Database) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
-    CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY,
+    CREATE TABLE IF NOT EXISTS api_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      expires_at_ms INTEGER NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+      org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      label TEXT NOT NULL DEFAULT '',
+      token_hash TEXT NOT NULL,
+      scope TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      expires_at TEXT
     );
-    CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
     CREATE INDEX IF NOT EXISTS idx_requests_created_at ON requests(created_at);
     CREATE INDEX IF NOT EXISTS idx_requests_platform ON requests(platform);
@@ -179,6 +199,20 @@ function createTables(db: Database.Database) {
   ensureModelsKeyIdColumn(db);
   ensureRequestTtfbColumn(db);
   ensureRequestRequestedModelColumn(db);
+  // Ensure org_id columns for multi‑tenant scope
+  ensureOrgIdColumn(db, 'provider_keys');
+  ensureOrgIdColumn(db, 'requests');
+  ensureOrgIdColumn(db, 'fallback_chains');
+  ensureOrgIdColumn(db, 'settings');
+  ensureOrgIdColumn(db, 'custom_models');
+  ensureOrgIdColumn(db, 'embedding_families');
+}
+
+function ensureOrgIdColumn(db: Database.Database, table: string) {
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[];
+  if (!columns.some(col => col.name === 'org_id')) {
+    db.prepare(`ALTER TABLE ${table} ADD COLUMN org_id INTEGER`).run();
+  }
 }
 
 // `requested_model` is the model id the CLIENT pinned in the request body.
