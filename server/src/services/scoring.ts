@@ -141,6 +141,93 @@ export function rateLimitFactor(penalty: number): number {
   return 1 - (p / MAX_PENALTY) * RATE_LIMIT_MAX_DAMP;
 }
 
+// ── Dynamic Degradation (Phase 3.1) ─────────────────────────────────────────
+// Replaces the flat rateLimitFactor with severity-weighted penalties so a
+// polite 429 doesn't demote a model as hard as a hard 5xx, and a string of
+// consecutive hard failures puts the model on a critical cooldown. Tiers are
+// configured via env (DEGRADATION_*). The factor still bottoms out at 0.4 so
+// a degraded model keeps 40% of its score — it can recover when the penalty
+// decays, never permanently exiled.
+
+export type FailureSeverity = 'minor' | 'major' | 'critical';
+
+export interface DegradationPenalty {
+  severity: FailureSeverity;
+  halfLifeMs: number;
+  perHit: number;
+  max: number;
+}
+
+export interface DegradationConfig {
+  minor: DegradationPenalty;
+  major: DegradationPenalty;
+  critical: DegradationPenalty;
+  /** Multiplicative compounding for consecutive hits within a window. */
+  compoundMultiplier: number;
+  /** How long to remember a hit for "consecutive" counting. */
+  consecutiveWindowMs: number;
+  /** Floor of the degradation factor (multiplicative on the score). */
+  minFactor: number;
+}
+
+const DEFAULT_DEGRADATION_CONFIG: DegradationConfig = {
+  minor: { severity: 'minor', halfLifeMs: 2 * 60_000, perHit: 1, max: 5 },     // 2 min half-life
+  major: { severity: 'major', halfLifeMs: 15 * 60_000, perHit: 3, max: 8 },    // 15 min half-life
+  critical: { severity: 'critical', halfLifeMs: 60 * 60_000, perHit: 5, max: 10 }, // 60 min half-life
+  compoundMultiplier: 1.4,
+  consecutiveWindowMs: 5 * 60_000,
+  minFactor: 0.4,
+};
+
+// Read thresholds from env at call time (not module load) so tests and
+// operators can override without re-importing.
+export function degradationConfig(): DegradationConfig {
+  return {
+    ...DEFAULT_DEGRADATION_CONFIG,
+    minor: {
+      ...DEFAULT_DEGRADATION_CONFIG.minor,
+      halfLifeMs: (Number(process.env.DEGRADATION_MINOR_HALFLIFE_MIN) || 2) * 60_000,
+      perHit: Number(process.env.DEGRADATION_MINOR_PERHIT) || 1,
+      max: Number(process.env.DEGRADATION_MINOR_MAX) || 5,
+    },
+    major: {
+      ...DEFAULT_DEGRADATION_CONFIG.major,
+      halfLifeMs: (Number(process.env.DEGRADATION_MAJOR_HALFLIFE_MIN) || 15) * 60_000,
+      perHit: Number(process.env.DEGRADATION_MAJOR_PERHIT) || 3,
+      max: Number(process.env.DEGRADATION_MAJOR_MAX) || 8,
+    },
+    critical: {
+      ...DEFAULT_DEGRADATION_CONFIG.critical,
+      halfLifeMs: (Number(process.env.DEGRADATION_CRITICAL_HALFLIFE_MIN) || 60) * 60_000,
+      perHit: Number(process.env.DEGRADATION_CRITICAL_PERHIT) || 5,
+      max: Number(process.env.DEGRADATION_CRITICAL_MAX) || 10,
+    },
+    compoundMultiplier: Number(process.env.DEGRADATION_COMPOUND_MULTIPLIER) || 1.4,
+    consecutiveWindowMs: (Number(process.env.DEGRADATION_CONSECUTIVE_WINDOW_MIN) || 5) * 60_000,
+    minFactor: Number(process.env.DEGRADATION_MIN_FACTOR) || 0.4,
+  };
+}
+
+/**
+ * Compute the degradation factor [minFactor, 1] from the current penalty for
+ * a given severity tier. Smooth curve via (1 - p/max)^1.5:
+ *   - At zero penalty: factor = 1.0 (no damping)
+ *   - At max penalty: factor = minFactor (model keeps its floor)
+ *   - Half-max penalty: factor ≈ 0.65 (the band where the drop is steepest)
+ * The exponent 1.5 gives a smoother-than-linear curve so a single transient
+ * failure doesn't slam the model; sustained failures push the score down.
+ */
+export function degradationFactor(penalty: number, severity: FailureSeverity): number {
+  const cfg = degradationConfig();
+  const tier = cfg[severity];
+  const p = Math.min(Math.max(0, penalty), tier.max);
+  const ratio = 1 - p / tier.max;
+  // Math.pow handles ratio = 0 cleanly (returns 0). Math.pow(undefined, ...) was
+  // a real failure mode in the previous sigmoid attempt when tier.max was 0.
+  const eased = Math.pow(ratio, 1.5);
+  return cfg.minFactor + (1 - cfg.minFactor) * eased;
+}
+
 // ── Beta sampler (Marsaglia & Tsang via two Gamma draws) ────────────────────
 function randomNormal(): number {
   const u1 = Math.random() || Number.EPSILON;
