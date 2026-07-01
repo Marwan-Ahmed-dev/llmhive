@@ -1,5 +1,5 @@
-# FreeLLMAPI (Forked) — Codebase Context
-**Last updated:** 2026-06-18
+# llmhive — Codebase Context
+**Last updated:** 2026-07-01
 
 ## Stack
 Language: TypeScript (ESM, Node 20+)
@@ -9,8 +9,8 @@ Desktop: Electron (separate workspace)
 State mgmt: TanStack Query (client)
 Router: react-router-dom 7 (client)
 Database: SQLite via better-sqlite3 + Drizzle ORM 0.44
-Auth: Dashboard = email/password + opaque session tokens; Proxy = unified bearer key (single-user upstream — will change in Phase 1)
-Crypto: AES-256-GCM (32-byte key from `ENCRYPTION_KEY`)
+Auth: Dashboard = email/password + opaque session tokens; Proxy = unified bearer key
+Crypto: AES-256-GCM (32-byte key from `ENCRYPTION_KEY`) + HKDF per-org derived keys (Phase 1.3)
 HTTP client: undici
 Validation: zod
 Test cmd (server): `npm run test -w server`
@@ -18,58 +18,89 @@ Test runner: vitest 3.1 (pool=forks, fileParallelism=false)
 Run cmd (dev): `npm run dev` (server + client concurrently)
 Build cmd: `npm run build`
 Package mgr: npm workspaces
-Env vars: ENCRYPTION_KEY (req), PORT, HOST_BIND, PROXY_RATE_LIMIT_RPM, REQUEST_ANALYTICS_RETENTION_DAYS, REQUEST_ANALYTICS_MAX_ROWS, FREELLMAPI_CONTEXT_HANDOFF, DASHBOARD_ORIGINS
+Env vars: ENCRYPTION_KEY (req), PORT, HOST_BIND, PROXY_RATE_LIMIT_RPM,
+  REQUEST_ANALYTICS_RETENTION_DAYS, REQUEST_ANALYTICS_MAX_ROWS,
+  FREELLMAPI_CONTEXT_HANDOFF, DASHBOARD_ORIGINS, BODY_LIMIT_MB,
+  PENALTY_PER_429, MAX_PENALTY, DECAY_INTERVAL_MINUTES, DECAY_AMOUNT
 
 ## Structure
-client/         — React 19 + Vite dashboard (Keys, Playground, Fallback, Embeddings, Analytics, Premium, Fusion)
-desktop/        — Electron wrapper (separate workspace, kept but not active focus)
+client/         — React 19 + Vite dashboard
+desktop/        — Electron wrapper (separate workspace)
 docker/         — Docker compose runtime
-docs/           — Install page + landing HTML (sparse — to be expanded)
+docs/           — Install page + landing HTML (sparse)
 repo-assets/    — Images/banner for README
 server/src/     — Express app entry
   ├── app.ts, index.ts, env.ts
-  ├── db/             — Drizzle schema + migrations (25 historical, now baseline-only)
-  ├── lib/            — crypto, budget, error-redaction, proxy-fetch, SSE reader helpers
-  ├── middleware/     — CORS, IP rate-limit, auth gates
-  ├── providers/      — base.ts + 4 native (google, cohere, cloudflare) + openai-compat shim for 15+ others
-  ├── routes/         — proxy, embeddings, responses, fallback, analytics, keys, profiles, models, health, auth, settings, premium
-  ├── services/       — router (bandit), scoring, ratelimit, health, context-handoff, fusion, quirks, catalog-sync, request-retention, auth, embeddings
-  └── __tests__/      — 48 vitest files: db, providers, routes, services, lib, integration, helpers
+  ├── db/             — Drizzle schema + migrations
+  ├── lib/            — crypto (now HKDF-aware), budget, error-redaction, proxy-fetch, SSE, tool-args, tool-call-rescue
+  ├── middleware/     — CORS, IP rate-limit, auth (now org-scoped), error handler
+  ├── providers/      — base.ts + 3 native + openai-compat shim (still 18 registered)
+  ├── routes/         — proxy, embeddings, responses, fallback, analytics, keys (mid-refactor for orgId), profiles, models, health, auth, settings, premium, api-tokens
+  ├── services/       — router (bandit), scoring, ratelimit, health, context-handoff, fusion, quirks, catalog-sync, request-retention, auth
+  └── __tests__/      — vitest files covering all the above
 shared/         — types.ts shared between server + client
-process/        — vibecode workflow scaffolding (this folder)
+process/        — vibecode workflow scaffolding
+scripts/        — sync-upstream/ (NEW — automated upstream sync system)
 
 ## Conventions
 - TypeScript strict, ESM-only (`"type": "module"`)
-- Provider adapters extend `BaseProvider` in `providers/base.ts` — add new ones there
-- New providers should usually route through `openai-compat.ts` unless format is non-OpenAI (Gemini-native, Cohere-native, Cloudflare-native)
-- Model catalog is dual-sourced: bundled migrations (baseline) + signed remote catalog (Ed25519-verified, 12h refresh)
+- Provider adapters extend `BaseProvider` in `providers/base.ts`
+- New providers route through `openai-compat.ts` unless non-OpenAI format
+- Model catalog is dual-sourced: bundled migrations + signed remote catalog (Ed25519)
 - Rate-limit signals tracked per `(platform, model_id, key_id)` in sliding windows
-- Bandit router: Thompson sampling over Beta posteriors, 4 strategy presets (`balanced`, `smartest`, `fastest`, `reliable`)
+- Bandit router: Thompson sampling, strategies: `priority`, `balanced`, `smartest`, `fastest`, `reliable`, `custom`
 - Tests live alongside code under `server/src/__tests__/<area>/`
-- Vitest runs serially (`fileParallelism=false`) — never parallelize without checking shared-state implications
-- Streaming SSE: every adapter must use the hardened `readSseStream()` helper for deadline + truncation handling
-- Tool-call rescue: inline-dialect parsing (Hermes/Qwen XML) lives in `lib/tool-call-rescue.ts` — extend there, not in adapters
-- No `git add .` — stage specific files only
+- Vitest runs serially (`fileParallelism=false`)
+- Streaming SSE: every adapter uses hardened `readSseStream()` helper
+- Tool-call rescue: inline-dialect parsing in `lib/tool-call-rescue.ts`
+- No `git add .` — stage by name
 - Conventional commits: `type(scope): description`
-- Strict TDD (this fork) — failing test before any production line
-- Off-limits without explicit ask: `lib/crypto.ts`, already-applied migrations in `db/migrations/`, ToS-sensitive provider auth flows
+- Strict TDD — failing test before any production line
+- Off-limits without explicit ask: `lib/crypto.ts` (Phase 1.3 was the documented exception), already-applied migrations in `db/migrations/`, ToS-sensitive provider auth flows
+
+## Multi-User Status (Phase 1)
+- [x] 1.1 Organizations schema + org_id columns + personal org auto-creation — commit ea9f907
+- [x] 1.2 Per-user API tokens (prefix lookup, hashed, revocable) — commit ad886ad
+- [x] 1.3 Per-org encryption via HKDF — commit 3639abe (modified lib/crypto.ts)
+- [ ] 1.4 Auth middleware refactor — every query org-scoped — **IN PROGRESS** (WIP on routes/keys.ts)
+- [ ] 1.5 Per-org rate-limit ledger
+- [ ] 1.6 Roles: owner, admin, member, viewer
+- [ ] 1.7 Email invitation flow
+- [ ] 1.8 Audit log
+- [ ] 1.9 Migration tool: existing single-user → default org
+- [ ] 1.10 Cross-org leak test suite
+
+## Sync System (Phase 0.5)
+- `.github/workflows/sync-upstream.yml` — weekly Monday 06:00 UTC + manual dispatch
+- `scripts/sync-upstream/filter.mjs` — categorizes commits as auto/review/skip
+- `scripts/sync-upstream/build-sync-pr.mjs` — creates sync branch + opens PR
+- `scripts/sync-upstream/README.md` + `conflict-recovery.md` — operator docs
+- First sync will be a "full" mode run to validate the classification logic
 
 ## Focus
-Currently working on: **Phase 0 — Foundation & quick wins**
-Master plan: `process/general-plans/active/2026-06-18-fork-master-plan.md`
-Done so far: 0.1 — Async rate-limit writes (queue + 250ms debounced flush). Reads UNION the queue; graceful-shutdown drains it.
-Next step: 0.2 — TTL sweep for sticky-session + 429 penalty maps in `server/src/services/router.ts`.
+Currently working on: **Phase 0.5 — Upstream sync system** (just built)
+Master plan: `process/general-plans/active/2026-07-01-best-fork-master-plan.md`
+Done so far in fork: Phase 0 complete (all 10 items); Phase 1.1/1.2/1.3 complete; 1.4 in progress.
+Next step: Phase 1.4 (finish auth middleware repo filter).
 
 ## Watch out for
-- ~~Synchronous SQLite writes on every request in `services/ratelimit.ts`~~ — fixed in 0.1; writes are queued + flushed every 250ms. Reads UNION the in-flight queue. Production drains on SIGINT/SIGTERM via `server/src/index.ts`.
-- Sticky-session + 429-penalty maps in `services/router.ts` never evict — slow memory leak; Phase 0 adds TTL sweep
-- Health checker blocks event loop ~2s every 5 min — Phase 0 moves it off-thread
-- `express.json({ limit: '10mb' })` is too generous — Phase 0 tightens to 1MB
-- Context-handoff message includes old model name in plaintext — could leak in logs; Phase 0 redacts
-- Provider keyless paths (Kilo, Pollinations, OVH) must never have auth headers attached — verify in tests
-- Catalog sync requires Ed25519 signature match — never bypass even in dev
-- Single-user assumption is baked deep — Phase 1 multi-user touches schema, auth, every query; expect breakage during refactor
+- Phase 1 schema migration touches every query — cross-org leak test suite (1.10) is the safety net
+- lib/crypto.ts diverged significantly from upstream in Phase 1.3 (HKDF) — sync system skips this
+- Sticky-session + penalty maps TTL sweep completed in Phase 0.2 (582bd96)
+- Health checker off main thread in Phase 0.3 (0dbcac7)
+- Chain cache 30s in Phase 0.4 (849202a)
+- Body limit configurable via BODY_LIMIT_MB in Phase 0.6 (a96753d)
+- 429 penalty decay configurable via env in Phase 0.7 (17028f0)
+- Context-handoff redaction in Phase 0.9 (5c5197e)
+- Node engine matrix expanded in Phase 0.10 (1e2ca4f)
+- Provider keyless paths (Kilo, Pollinations, OVH) must never have auth headers attached
+- Catalog sync requires Ed25519 signature match — never bypass
 - Vitest must remain serial — SQLite handles + in-memory router state share global maps
 
 ## Pending & Orphans
-*Cleared at start of fork. Will accumulate as work begins.*
+- WIP: routes/keys.ts — adding `req.orgId!` filter (Phase 1.4)
+- No P-Track providers added yet
+- No custom providers / model auto-discovery yet
+- No dynamic degradation / benchmark scoring yet
+- No dashboard polish yet (mobile, command-K)
+- No SaaS readiness (auth, billing, landing)

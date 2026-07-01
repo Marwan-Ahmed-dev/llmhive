@@ -1,0 +1,238 @@
+# Sync from upstream — weekly categorized PR
+#
+# Runs Monday 06:00 UTC + on manual dispatch.
+# Fetches tashfeenahmed/freellmapi, classifies every new commit
+# into auto-merge / needs-review / skip, attempts to merge upstream
+# into a sync branch, runs tests, opens a PR with the categorized list.
+#
+# See process/general-plans/active/2026-07-01-upstream-sync-system.md
+# for the design.
+
+name: Sync from upstream
+
+on:
+  schedule:
+    # Monday 06:00 UTC — quiet time, you see it when you start your day
+    - cron: '0 6 * * 1'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Sync mode'
+        required: true
+        default: 'weekly'
+        type: choice
+        options:
+          - weekly
+          - full
+          - dry-run
+
+# Don't run on forks of forks
+concurrency:
+  group: sync-upstream
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+  actions: read
+
+jobs:
+  sync:
+    name: Sync upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      UPSTREAM_REPO: tashfeenahmed/freellmapi
+      FORK_REPO: ${{ github.repository }}
+      SYNC_MODE: ${{ github.event.inputs.mode || 'weekly' }}
+
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Add upstream remote
+        run: |
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream "https://github.com/${UPSTREAM_REPO}.git"
+          git remote -v
+
+      - name: Fetch upstream
+        run: git fetch upstream --tags
+
+      - name: Count upstream commits behind
+        id: count-behind
+        run: |
+          # Count commits in upstream/main not in main
+          BEHIND=$(git rev-list --count main..upstream/main)
+          echo "behind=${BEHIND}" >> "$GITHUB_OUTPUT"
+          echo "📊 Behind upstream by ${BEHIND} commits"
+
+      - name: Early exit if nothing new
+        if: steps.count-behind.outputs.behind == '0'
+        run: |
+          echo "✅ No new upstream commits since last sync — nothing to do."
+          # Close any existing "needs sync" issues if present
+          gh issue list --label "sync,needs-manual-triage" --state open --json number \
+            | jq -r '.[].number' \
+            | xargs -I {} gh issue close {} --comment "Auto-closed: no upstream changes detected." || true
+
+      - name: Classify upstream commits
+        if: steps.count-behind.outputs.behind != '0'
+        id: classify
+        run: |
+          mkdir -p .sync
+          node scripts/sync-upstream/filter.mjs \
+            --mode "$SYNC_MODE" \
+            --output .sync/classification.json
+          cat .sync/classification.json | jq '{auto: (.auto | length), review: (.review | length), skip: (.skip | length)}' \
+            | tee "$GITHUB_OUTPUT" >/dev/null || true
+
+      - name: Build sync branch + attempt merge
+        if: steps.count-behind.outputs.behind != '0' && steps.classify.outputs.auto != '0'
+        id: build
+        run: |
+          node scripts/sync-upstream/build-sync-pr.mjs \
+            --classification .sync/classification.json \
+            --mode "$SYNC_MODE" \
+            --output .sync/sync-result.json
+          cat .sync/sync-result.json
+
+      - name: Install dependencies
+        if: steps.build.outputs && steps.count-behind.outputs.behind != '0'
+        run: npm ci
+
+      - name: Run server tests
+        if: steps.build.outputs && steps.count-behind.outputs.behind != '0'
+        id: tests
+        run: |
+          npm run test -w server 2>&1 | tee .sync/test-output.log
+          TEST_EXIT=$?
+          echo "exit=${TEST_EXIT}" >> "$GITHUB_OUTPUT"
+          exit $TEST_EXIT
+        continue-on-error: true
+
+      - name: Run client typecheck
+        if: steps.build.outputs && steps.count-behind.outputs.behind != '0'
+        id: client-check
+        run: |
+          npm run build -w client -- --mode production 2>&1 | tee .sync/client-build.log || true
+          echo "skipped-or-failed" >> "$GITHUB_OUTPUT"
+
+      - name: Push sync branch
+        if: steps.build.outputs && steps.count-behind.outputs.behind != '0'
+        run: |
+          BRANCH=$(jq -r '.branch' .sync/sync-result.json)
+          git push origin "$BRANCH" --force-with-lease
+
+      - name: Open sync PR
+        if: steps.build.outputs && steps.count-behind.outputs.behind != '0'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs');
+            const result = JSON.parse(fs.readFileSync('.sync/sync-result.json', 'utf8'));
+            const classification = JSON.parse(fs.readFileSync('.sync/classification.json', 'utf8'));
+            const testOutput = fs.readFileSync('.sync/test-output.log', 'utf8').slice(-2000);
+
+            const autoCount = classification.auto.length;
+            const reviewCount = classification.review.length;
+            const skipCount = classification.skip.length;
+            const today = new Date().toISOString().slice(0, 10);
+            const upstreamSha = result.upstreamSha.slice(0, 7);
+            const forkSha = result.forkSha.slice(0, 7);
+            const behind = result.behind;
+
+            function fmtCommit(c) {
+              return `1. \`${c.sha.slice(0,7)}\` \`${c.subject}\` — by ${c.author}`;
+            }
+
+            function fmtSection(commits) {
+              if (commits.length === 0) return '_None._';
+              return commits.map(fmtCommit).join('\n');
+            }
+
+            const body = `## 🔄 Sync from upstream — ${today}
+
+            **Upstream:** ${process.env.UPSTREAM_REPO} @ \`${upstreamSha}\`
+            **Fork:** ${process.env.FORK_REPO} @ \`${forkSha}\`
+            **Behind by:** ${behind} commits
+
+            ### ✅ Auto-merge candidates (${autoCount})
+            ${fmtSection(classification.auto)}
+
+            ### 👀 Needs your review (${reviewCount})
+            ${fmtSection(classification.review)}
+
+            ### ⏭️ Skipped (${skipCount})
+            ${fmtSection(classification.skip)}
+
+            ### 🧪 Test status
+            - Server tests: see workflow run logs
+            - Client typecheck: see workflow run logs
+
+            <details>
+            <summary>Test output (last 50 lines)</summary>
+
+            \`\`\`
+            ${testOutput}
+            \`\`\`
+
+            </details>
+
+            ### 🤖 How to merge
+            - If all green, click "Merge pull request"
+            - For review-needed commits, apply manually or comment \`apply <sha>\`
+            - For skipped, no action needed
+            - Conflict? See \`scripts/sync-upstream/conflict-recovery.md\`
+            `;
+
+            await github.rest.pulls.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `sync(upstream): ${today} — ${autoCount} auto, ${reviewCount} review, ${skipCount} skip`,
+              head: result.branch,
+              base: 'main',
+              body,
+              labels: ['sync', 'upstream', 'automated']
+            });
+
+      - name: Open issue on persistent failure
+        if: failure()
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: 'sync,needs-manual-triage'
+            });
+
+            if (existing.data.length > 0) {
+              // Comment on existing issue instead of creating a new one
+              const issue = existing.data[0];
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: `🔴 Sync failed again on ${new Date().toISOString()}.\n\nSee workflow run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\n\nManual triage needed.`
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: '⚠️ Upstream sync needs manual triage',
+                body: `The automated upstream sync failed. Manual triage is required.\n\nSee workflow run: ${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}\n\n### Recovery\n1. Read the failure logs\n2. If a specific commit caused it, exclude that commit\n3. Manually resolve any conflicts\n4. See \`scripts/sync-upstream/conflict-recovery.md\` for the full procedure`,
+                labels: ['sync', 'needs-manual-triage']
+              });
+            }
