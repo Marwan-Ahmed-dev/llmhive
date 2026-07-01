@@ -68,11 +68,13 @@ describe('Tool-argument repair on /v1/responses (double-encoded nested JSON)', (
 
     const db = getDb();
     setRoutingStrategy('priority');
-    const { encrypted, iv, authTag } = encrypt('test-key');
+    // Phase 1.4: encrypt + insert under the seeded "personal" org.
+    const orgId = (db.prepare("SELECT id FROM organizations WHERE name = 'personal' LIMIT 1").get() as { id: number } | undefined)?.id ?? 0;
+    const { encrypted, iv, authTag } = encrypt('test-key', orgId);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES ('groq', 'test', ?, ?, ?, 'healthy', 1)
-    `).run(encrypted, iv, authTag);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, 'groq', 'test', ?, ?, ?, 'healthy', 1)
+    `).run(orgId, encrypted, iv, authTag);
   });
 
   beforeEach(() => {

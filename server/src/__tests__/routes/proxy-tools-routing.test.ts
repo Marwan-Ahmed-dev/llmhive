@@ -87,11 +87,13 @@ describe('Tools-aware routing', () => {
 
     // One key for google, whose catalog holds both a non-tool model (gemma)
     // and tool-capable ones (gemini). Put gemma at the top of the chain.
-    const { encrypted, iv, authTag } = encrypt('test-google-key');
+    // Phase 1.4: encrypt + insert under the seeded "personal" org.
+    const orgId = (db.prepare("SELECT id FROM organizations WHERE name = 'personal' LIMIT 1").get() as { id: number } | undefined)?.id ?? 0;
+    const { encrypted, iv, authTag } = encrypt('test-google-key', orgId);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES ('google', 'test', ?, ?, ?, 'healthy', 1)
-    `).run(encrypted, iv, authTag);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, 'google', 'test', ?, ?, ?, 'healthy', 1)
+    `).run(orgId, encrypted, iv, authTag);
 
     const gemma = db.prepare("SELECT id FROM models WHERE platform = 'google' AND LOWER(model_id) LIKE '%gemma%' AND enabled = 1").get() as { id: number } | undefined;
     expect(gemma).toBeDefined();

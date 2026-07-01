@@ -21,12 +21,16 @@ import * as providers from '../../providers/index.js';
 const TEST_DB_PATH = `/tmp/llmhive-health-${Date.now()}-${Math.random()}.db`;
 
 function insertKey(platform: string, rawKey: string) {
-  const { encrypted, iv, authTag } = encrypt(rawKey);
+  // Phase 1.3: encrypt requires an orgId so the HKDF-derived key matches
+  // production. Use the seeded personal org id (the migration backfills it
+  // to api_keys.org_id as well, so the row is selectable).
+  const orgId = (getDb().prepare("SELECT id FROM organizations WHERE name = 'personal' LIMIT 1").get() as { id: number } | undefined)?.id ?? 0;
+  const { encrypted, iv, authTag } = encrypt(rawKey, orgId);
   const db = getDb();
   db.prepare(
-    `INSERT INTO api_keys (platform, encrypted_key, iv, auth_tag, label, status, enabled)
-     VALUES (?, ?, ?, ?, ?, 'unknown', 1)`
-  ).run(platform, encrypted, iv, authTag, `${platform}-test`);
+    `INSERT INTO api_keys (org_id, platform, encrypted_key, iv, auth_tag, label, status, enabled)
+     VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1)`
+  ).run(orgId, platform, encrypted, iv, authTag, `${platform}-test`);
   return (db.prepare('SELECT last_insert_rowid() AS id').get() as { id: number }).id;
 }
 
@@ -108,11 +112,12 @@ describe('health-checker concurrent execution (Phase 0.3)', () => {
     insertKey('groq', 'gsk_enabled');
     // Disable the second key
     const db = getDb();
-    const { encrypted, iv, authTag } = encrypt('gsk_disabled');
+    const orgId = (db.prepare("SELECT id FROM organizations WHERE name = 'personal' LIMIT 1").get() as { id: number } | undefined)?.id ?? 0;
+    const { encrypted, iv, authTag } = encrypt('gsk_disabled', orgId);
     db.prepare(
-      `INSERT INTO api_keys (platform, encrypted_key, iv, auth_tag, label, status, enabled)
-       VALUES ('groq', ?, ?, ?, 'disabled-key', 'unknown', 0)`
-    ).run(encrypted, iv, authTag);
+      `INSERT INTO api_keys (org_id, platform, encrypted_key, iv, auth_tag, label, status, enabled)
+       VALUES (?, 'groq', ?, ?, ?, 'disabled-key', 'unknown', 0)`
+    ).run(orgId, encrypted, iv, authTag);
 
     await checkAllKeys();
 

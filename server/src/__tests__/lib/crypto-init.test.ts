@@ -33,9 +33,10 @@ describe('initEncryptionKey — input validation', () => {
     process.env.ENCRYPTION_KEY = 'a'.repeat(64);
     const db = freshDb();
     expect(() => initEncryptionKey(db)).not.toThrow();
-    // Round-trip a value to confirm the key actually works.
-    const enc = encrypt('hello');
-    expect(decrypt(enc.encrypted, enc.iv, enc.authTag)).toBe('hello');
+    // Round-trip a value to confirm the key actually works (Phase 1.3:
+    // encrypt/decrypt now take orgId; use the seeded personal org).
+    const enc = encrypt('hello', 1);
+    expect(decrypt(enc.encrypted, enc.iv, enc.authTag, 1)).toBe('hello');
   });
 
   it('throws on too-short env key (typo guard)', () => {

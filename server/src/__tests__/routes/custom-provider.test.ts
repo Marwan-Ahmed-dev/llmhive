@@ -147,10 +147,17 @@ describe('Custom Provider Endpoints', () => {
 
   it('deleting a built-in platform key does NOT cascade its catalog models', async () => {
     const db = getDb();
+    // Phase 1.4: include the SAME org_id the dashboard user (and therefore
+    // the request's req.orgId) belongs to, so the DELETE filter matches.
+    // createUser creates a fresh "personal" org on top of the migration's
+    // seeded one — pick the org_members row, not the seeded org.
+    const orgId = (db.prepare(`
+      SELECT org_id FROM org_members WHERE user_id = (SELECT id FROM users LIMIT 1) LIMIT 1
+    `).get() as { org_id: number } | undefined)?.org_id ?? 0;
     const r = db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES ('groq', 'test', 'x', 'x', 'x', 'unknown', 1)
-    `).run();
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, 'groq', 'test', 'x', 'x', 'x', 'unknown', 1)
+    `).run(orgId);
     const groqModels = (db.prepare("SELECT COUNT(*) AS n FROM models WHERE platform = 'groq'").get() as { n: number }).n;
     expect(groqModels).toBeGreaterThan(0);
 

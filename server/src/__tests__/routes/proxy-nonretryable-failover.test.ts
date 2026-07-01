@@ -74,19 +74,21 @@ describe('non-retryable provider error failover (#337)', () => {
     setRoutingStrategy('priority');
     __resetChainCacheForTests();
 
-    const { encrypted: e1, iv: iv1, authTag: at1 } = encrypt('primary-key');
-    const { encrypted: e2, iv: iv2, authTag: at2 } = encrypt('fallback-key');
+    // Phase 1.4: encrypt + insert under the seeded "personal" org.
+    const orgId = (db.prepare("SELECT id FROM organizations WHERE name = 'personal' LIMIT 1").get() as { id: number } | undefined)?.id ?? 0;
+    const { encrypted: e1, iv: iv1, authTag: at1 } = encrypt('primary-key', orgId);
+    const { encrypted: e2, iv: iv2, authTag: at2 } = encrypt('fallback-key', orgId);
 
     // Two separate platforms so they appear as distinct chain entries.
     db.prepare(
-      `INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-       VALUES ('groq', 'primary', ?, ?, ?, 'healthy', 1)`
-    ).run(e1, iv1, at1);
+      `INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+       VALUES (?, 'groq', 'primary', ?, ?, ?, 'healthy', 1)`
+    ).run(orgId, e1, iv1, at1);
 
     db.prepare(
-      `INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-       VALUES ('mistral', 'fallback', ?, ?, ?, 'healthy', 1)`
-    ).run(e2, iv2, at2);
+      `INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+       VALUES (?, 'mistral', 'fallback', ?, ?, ?, 'healthy', 1)`
+    ).run(orgId, e2, iv2, at2);
 
     // Add two models in the fallback chain — groq at priority 1, mistral at priority 2.
     const groqModel = db.prepare(
