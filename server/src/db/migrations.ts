@@ -155,25 +155,26 @@ function createTables(db: Database.Database) {
     );
 
     -- New multi‑tenant tables
+    -- users MUST be created before org_members since org_members has a FK to users(id).
+    CREATE TABLE IF NOT EXISTS users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
     CREATE TABLE IF NOT EXISTS organizations (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT NOT NULL,
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
+
     CREATE TABLE IF NOT EXISTS org_members (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
       role TEXT NOT NULL CHECK (role IN ('owner','admin','member','viewer')),
       UNIQUE(user_id, org_id)
-    );
-
-    -- Dashboard accounts (email + password) gating the /api/* admin surface (#35).
-    CREATE TABLE IF NOT EXISTS users (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS api_tokens (
@@ -200,13 +201,16 @@ function createTables(db: Database.Database) {
   ensureModelsKeyIdColumn(db);
   ensureRequestTtfbColumn(db);
   ensureRequestRequestedModelColumn(db);
-  // Ensure org_id columns for multi‑tenant scope
-  ensureOrgIdColumn(db, 'provider_keys');
+  // Ensure org_id columns for multi‑tenant scope. These tables exist in the
+  // schema above (api_keys, requests, fallback_config, settings) — old
+  // migration code referenced names that don't exist (provider_keys,
+  // fallback_chains, custom_models, embedding_families) and broke startup.
+  // Note: embedding_models is a SHARED global catalog (like models), not
+  // per-user — it doesn't need org_id. It's created later in migrateEmbeddingsV1.
+  ensureOrgIdColumn(db, 'api_keys');
   ensureOrgIdColumn(db, 'requests');
-  ensureOrgIdColumn(db, 'fallback_chains');
+  ensureOrgIdColumn(db, 'fallback_config');
   ensureOrgIdColumn(db, 'settings');
-  ensureOrgIdColumn(db, 'custom_models');
-  ensureOrgIdColumn(db, 'embedding_families');
   // Populate org_id for existing rows with a default organization
   populateDefaultOrgId(db);
 }
@@ -221,8 +225,8 @@ function populateDefaultOrgId(db: Database.Database) {
     const result = db.prepare('INSERT INTO organizations (name) VALUES (?)').run('personal');
     orgId = Number(result.lastInsertRowid);
   }
-  // Update tables where org_id may be NULL
-  const tables = ['provider_keys', 'requests', 'fallback_chains', 'settings', 'custom_models', 'embedding_families'];
+  // Update tables where org_id may be NULL. Same name corrections as above.
+  const tables = ['api_keys', 'requests', 'fallback_config', 'settings'];
   for (const table of tables) {
     try {
       db.prepare(`UPDATE ${table} SET org_id = ? WHERE org_id IS NULL`).run(orgId);
