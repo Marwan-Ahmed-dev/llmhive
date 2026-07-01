@@ -3,6 +3,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { hasProvider } from '../providers/index.js';
+import { recomputeIntelligenceComposites } from '../db/migrations.js';
 
 export const modelsRouter = Router();
 
@@ -16,6 +17,10 @@ export const modelsRouter = Router();
 modelsRouter.get('/', (req: Request, res: Response) => {
   const db = getDb();
   const orgId = req.orgId!;
+  // Phase 3.4 — keep composite scores fresh on read. Cost is negligible
+  // (single UPDATE per row, indexed PK), and avoids stale composites after
+  // a benchmark column was set without recompute.
+  try { recomputeIntelligenceComposites(db); } catch { /* migrations module optional in early boot */ }
   const models = db.prepare(`
     SELECT m.*, fc.priority, fc.enabled as fallback_enabled
     FROM models m
@@ -55,11 +60,25 @@ modelsRouter.get('/', (req: Request, res: Response) => {
     supportsTools: m.supports_tools === 1,
     priority: m.priority,
     fallbackEnabled: m.fallback_enabled === 1,
+    // Phase 3.4 — benchmark intelligence columns
+    sweBenchScore: m.swe_bench_score,
+    mmluScore: m.mmlu_score,
+    aaIntelligence: m.aa_intelligence,
+    intelligenceComposite: m.intelligence_composite,
     hasProvider: hasProvider(m.platform),
     keyCount: keyCountMap.get(m.platform) ?? 0,
   }));
 
   res.json(result);
+});
+
+// Phase 3.4 — recompute intelligence_composite for the whole catalog. Operator
+// hits this after seeding/updating benchmark columns (or after a quarterly
+// leaderboard refresh). The migration pipeline also calls it once at startup
+// so new columns populate from the seed data without manual intervention.
+modelsRouter.post('/recompute-benchmarks', (_req: Request, res: Response) => {
+  const touched = recomputeIntelligenceComposites(getDb());
+  res.json({ success: true, recomputed: touched });
 });
 
 // Edit a model from the dashboard.

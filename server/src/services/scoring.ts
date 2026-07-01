@@ -277,3 +277,53 @@ export function combineScore(inputs: ScoreInputs, weights: RoutingWeights): numb
       weights.intelligence * inputs.intelligence) / wSum;
   return base * inputs.headroom * inputs.rateLimit;
 }
+
+// ── Phase 3.4 — Benchmark intelligence composite ─────────────────────────
+//
+// Replaces the hand-tuned `intelligence_rank` integer for routing decisions.
+// Three benchmarks get a weighted average (each [0,1]) producing a single
+// `intelligence_composite` in [0,1]:
+//
+//   composite = 0.5·swe_bench + 0.3·mmlu + 0.2·(aa_intelligence / 100)
+//
+// Weights:
+//   swe_bench_score  → most predictive of real coding utility (50%)
+//   mmlu_score       → broad knowledge coverage, easy to compare across vendors (30%)
+//   aa_intelligence  → Artificial Analysis composite (0–100, normalized) (20%)
+//
+// Returns null when nothing is known so the router can fall back to the
+// integer `intelligence_rank` for chain ordering. Missing benchmarks are
+// treated as zero — a model with only SWE-bench data still gets scored.
+export interface BenchmarkScoring {
+  swe_bench_score: number | null;
+  mmlu_score: number | null;
+  aa_intelligence: number | null;
+}
+
+const COMPOSITE_WEIGHTS = {
+  swe_bench: 0.5,
+  mmlu: 0.3,
+  aa: 0.2,
+} as const;
+
+export function intelligenceComposite(b: BenchmarkScoring): number | null {
+  const swe = b.swe_bench_score;
+  const mmlu = b.mmlu_score;
+  const aa = b.aa_intelligence;
+  if (swe == null && mmlu == null && aa == null) {
+    return null;
+  }
+  const sweTerm = (swe ?? 0) * COMPOSITE_WEIGHTS.swe_bench;
+  const mmluTerm = (mmlu ?? 0) * COMPOSITE_WEIGHTS.mmlu;
+  // AA Intelligence Index is published on a 0-100 scale; normalize.
+  const aaTerm = aa == null ? 0 : (Math.max(0, Math.min(100, aa)) / 100) * COMPOSITE_WEIGHTS.aa;
+  const raw = sweTerm + mmluTerm + aaTerm;
+  // Renormalize when one or more benchmarks are missing so a model with only
+  // SWE-bench data isn't unfairly penalised for the missing 30% of weight.
+  const providedWeight =
+    (swe != null ? COMPOSITE_WEIGHTS.swe_bench : 0) +
+    (mmlu != null ? COMPOSITE_WEIGHTS.mmlu : 0) +
+    (aa != null ? COMPOSITE_WEIGHTS.aa : 0);
+  if (providedWeight === 0) return null;
+  return Math.max(0, Math.min(1, raw / providedWeight));
+}

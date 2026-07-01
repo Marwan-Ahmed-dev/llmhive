@@ -67,6 +67,13 @@ function createTables(db: Database.Database) {
       context_window INTEGER,
       enabled INTEGER NOT NULL DEFAULT 1,
       supports_vision INTEGER NOT NULL DEFAULT 0,
+      -- Phase 3.4 — benchmark-driven intelligence scoring (nullable: fresh
+      -- catalog rows with no benchmark data should still be INSERT-able, and
+      -- composite is NULL until at least one benchmark is known)
+      swe_bench_score REAL,
+      mmlu_score REAL,
+      aa_intelligence REAL,
+      intelligence_composite REAL,
       UNIQUE(platform, model_id)
     );
 
@@ -214,6 +221,7 @@ function createTables(db: Database.Database) {
   ensureRequestTtfbColumn(db);
   ensureRequestRequestedModelColumn(db);
   ensureArchivedColumns(db);
+  ensureIntelligenceColumns(db);
   // Ensure org_id columns for multi‑tenant scope. These tables exist in the
   // schema above (api_keys, requests, fallback_config, settings) — old
   // migration code referenced names that don't exist (provider_keys,
@@ -334,6 +342,57 @@ function ensureArchivedColumns(db: Database.Database) {
   if (!modelCols.some(c => c.name === 'archived')) {
     db.prepare('ALTER TABLE models ADD COLUMN archived INTEGER NOT NULL DEFAULT 0').run();
   }
+}
+
+// Phase 3.4 — Benchmark intelligence columns on `models`. We're transitioning
+// from a hand-tuned `intelligence_rank` integer (which ages out as new models
+// ship monthly) to a composite score built from public leaderboards. Old
+// databases get the columns added on the fly; new databases get them in the
+// initial CREATE TABLE so PRAGMA table_info for fresh installs still shows
+// them.
+function ensureIntelligenceColumns(db: Database.Database) {
+  const modelCols = db.prepare('PRAGMA table_info(models)').all() as { name: string }[];
+  if (!modelCols.some(c => c.name === 'swe_bench_score')) {
+    db.prepare('ALTER TABLE models ADD COLUMN swe_bench_score REAL').run();
+  }
+  if (!modelCols.some(c => c.name === 'mmlu_score')) {
+    db.prepare('ALTER TABLE models ADD COLUMN mmlu_score REAL').run();
+  }
+  if (!modelCols.some(c => c.name === 'aa_intelligence')) {
+    db.prepare('ALTER TABLE models ADD COLUMN aa_intelligence REAL').run();
+  }
+  if (!modelCols.some(c => c.name === 'intelligence_composite')) {
+    db.prepare('ALTER TABLE models ADD COLUMN intelligence_composite REAL').run();
+  }
+  recomputeIntelligenceComposites(db);
+}
+
+// (Phase 3.4 trigger experiment removed — recompute is done on demand from the
+// GET /api/models handler and from POST /api/models/recompute-benchmarks.)
+
+// Recompute intelligence_composite for every row. Called after the column
+// migration and exposed via `POST /api/models/recompute-benchmarks` so an
+// operator can refresh scores when new leaderboard data lands. Computed in
+// JS (not SQL) so it stays in one place with the rest of the scoring math.
+import { intelligenceComposite, type BenchmarkScoring } from '../services/scoring.js';
+
+export function recomputeIntelligenceComposites(db: Database.Database): number {
+  const rows = db.prepare(
+    "SELECT id, swe_bench_score, mmlu_score, aa_intelligence FROM models"
+  ).all() as { id: number; swe_bench_score: number | null; mmlu_score: number | null; aa_intelligence: number | null }[];
+  const update = db.prepare(
+    "UPDATE models SET intelligence_composite = ? WHERE id = ?"
+  );
+  let touched = 0;
+  const txn = db.transaction((rs: typeof rows) => {
+    for (const r of rs) {
+      const composite = intelligenceComposite(r as BenchmarkScoring);
+      update.run(composite, r.id);
+      touched++;
+    }
+  });
+  txn(rows);
+  return touched;
 }
 
 function seedModels(db: Database.Database) {
