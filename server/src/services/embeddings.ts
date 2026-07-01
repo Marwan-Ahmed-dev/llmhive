@@ -63,11 +63,15 @@ export function resolveFamily(model: string | undefined): string | null {
 
 function getPlatformKey(platform: string): string | null {
   const row = getDb().prepare(
-    "SELECT encrypted_key, iv, auth_tag FROM api_keys WHERE platform = ? AND enabled = 1 AND status IN ('healthy', 'unknown') ORDER BY id LIMIT 1",
-  ).get(platform) as { encrypted_key: string; iv: string; auth_tag: string } | undefined;
+    "SELECT encrypted_key, iv, auth_tag, org_id FROM api_keys WHERE platform = ? AND enabled = 1 AND status IN ('healthy', 'unknown') ORDER BY id LIMIT 1",
+  ).get(platform) as { encrypted_key: string; iv: string; auth_tag: string; org_id: number } | undefined;
   if (!row) return null;
   try {
-    return decrypt(row.encrypted_key, row.iv, row.auth_tag, row.org_id);
+    // Phase 1.4: scope by org_id so a key from org A never decrypts under
+    // org B's HKDF-derived key. NULL org_id is treated as the seeded "personal"
+    // org (matches the populateDefaultOrgId backfill in migrations).
+    const orgId = row.org_id ?? (getDb().prepare("SELECT id FROM organizations WHERE name = 'personal' LIMIT 1").get() as { id: number } | undefined)?.id ?? 0;
+    return decrypt(row.encrypted_key, row.iv, row.auth_tag, orgId);
   } catch {
     return null;
   }

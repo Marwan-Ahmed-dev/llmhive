@@ -8,10 +8,20 @@ import {
   setRoutingStrategy,
 } from '../../services/router.js';
 
+// Phase 1.3 added per-org encryption. The schema migration auto-seeds a
+// "personal" org; tests look it up and use its id so encrypt/decrypt derive
+// matching keys (the API routes them through the same HKDF derivation that
+// production traffic uses).
+let TEST_ORG_ID = 0;
+
 describe('Router', () => {
   beforeAll(() => {
     process.env.ENCRYPTION_KEY = '0'.repeat(64);
     initDb(':memory:');
+    // Phase 1.1 schema migration auto-seeds a default "personal" organization.
+    const db = getDb();
+    const row = db.prepare("SELECT id FROM organizations WHERE name = 'personal' LIMIT 1").get() as { id: number } | undefined;
+    TEST_ORG_ID = row?.id ?? 0;
   });
 
   beforeEach(() => {
@@ -40,11 +50,11 @@ describe('Router', () => {
 
   it('should route to highest priority model with available key', () => {
     const db = getDb();
-    const { encrypted, iv, authTag } = encrypt('test-groq-key');
+    const { encrypted, iv, authTag } = encrypt('test-groq-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('groq', 'test', encrypted, iv, authTag, 'healthy', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'groq', 'test', encrypted, iv, authTag, 'healthy', 1);
 
     const result = routeRequest();
     expect(result.platform).toBe('groq');
@@ -54,17 +64,17 @@ describe('Router', () => {
   it('should prefer higher-priority model when keys exist for multiple platforms', () => {
     const db = getDb();
 
-    const googleKey = encrypt('test-google-key');
+    const googleKey = encrypt('test-google-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('google', 'test', googleKey.encrypted, googleKey.iv, googleKey.authTag, 'healthy', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'google', 'test', googleKey.encrypted, googleKey.iv, googleKey.authTag, 'healthy', 1);
 
-    const groqKey = encrypt('test-groq-key');
+    const groqKey = encrypt('test-groq-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
 
     // Post-V6: Google's gemini-3.1-pro-preview (rank 1, free-tier-eligible per
     // probe on 2026-04-25) outranks Groq's best free-tier model openai/gpt-oss-120b
@@ -76,17 +86,17 @@ describe('Router', () => {
   it('should skip disabled keys', () => {
     const db = getDb();
 
-    const googleKey = encrypt('test-google-key');
+    const googleKey = encrypt('test-google-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('google', 'disabled', googleKey.encrypted, googleKey.iv, googleKey.authTag, 'healthy', 0);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'google', 'disabled', googleKey.encrypted, googleKey.iv, googleKey.authTag, 'healthy', 0);
 
-    const groqKey = encrypt('test-groq-key');
+    const groqKey = encrypt('test-groq-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
 
     const result = routeRequest();
     expect(result.platform).toBe('groq');
@@ -95,17 +105,17 @@ describe('Router', () => {
   it('should skip invalid keys', () => {
     const db = getDb();
 
-    const invalidKey = encrypt('invalid-key');
+    const invalidKey = encrypt('invalid-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('google', 'invalid', invalidKey.encrypted, invalidKey.iv, invalidKey.authTag, 'invalid', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'google', 'invalid', invalidKey.encrypted, invalidKey.iv, invalidKey.authTag, 'invalid', 1);
 
-    const groqKey = encrypt('test-groq-key');
+    const groqKey = encrypt('test-groq-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
 
     const result = routeRequest();
     expect(result.platform).toBe('groq');
@@ -113,11 +123,11 @@ describe('Router', () => {
 
   it('skips a model whose context window cannot hold the request (#167)', () => {
     const db = getDb();
-    const groqKey = encrypt('test-groq-key');
+    const groqKey = encrypt('test-groq-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
 
     // Remove token rate-limit interference so we isolate the context-window
     // behavior (canUseTokens would otherwise also skip on a large estimate).
@@ -137,11 +147,11 @@ describe('Router', () => {
 
   it('still routes a model with an unknown (null) context window (#167)', () => {
     const db = getDb();
-    const groqKey = encrypt('test-groq-key');
+    const groqKey = encrypt('test-groq-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
     db.prepare("UPDATE models SET tpm_limit = NULL, tpd_limit = NULL WHERE platform = 'groq'").run();
     // A null context_window means "unknown" — never filtered out, even for a huge request.
     db.prepare("UPDATE models SET context_window = NULL WHERE platform = 'groq'").run();
@@ -152,15 +162,15 @@ describe('Router', () => {
     const db = getDb();
 
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('google', 'corrupt', 'not-hex', 'not-hex', 'not-hex', 'healthy', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'google', 'corrupt', 'not-hex', 'not-hex', 'not-hex', 'healthy', 1);
 
-    const groqKey = encrypt('test-groq-key');
+    const groqKey = encrypt('test-groq-key', TEST_ORG_ID);
     db.prepare(`
-      INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run('groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
+      INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(TEST_ORG_ID, 'groq', 'test', groqKey.encrypted, groqKey.iv, groqKey.authTag, 'healthy', 1);
 
     const result = routeRequest();
     const corruptKey = db.prepare("SELECT status FROM api_keys WHERE label = 'corrupt'").get() as { status: string };

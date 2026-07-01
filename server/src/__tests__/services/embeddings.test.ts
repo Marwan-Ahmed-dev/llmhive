@@ -5,12 +5,19 @@ import { resolveFamily, getDefaultFamily, runEmbeddings, EmbeddingsError } from 
 
 const realFetch = globalThis.fetch;
 
+// The migration seeds a "personal" organization; the embeddings service runs
+// per-org and per-key, so every test key needs to belong to it (Phase 1.4).
+function seededOrgId(): number {
+  const row = getDb().prepare("SELECT id FROM organizations WHERE name = 'personal' LIMIT 1").get() as { id: number } | undefined;
+  return row?.id ?? 0;
+}
+
 function addKey(platform: string, raw = `${platform}-test-key`) {
-  const { encrypted, iv, authTag } = encrypt(raw);
+  const { encrypted, iv, authTag } = encrypt(raw, seededOrgId());
   getDb().prepare(`
-    INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-    VALUES (?, 'test', ?, ?, ?, 'healthy', 1)
-  `).run(platform, encrypted, iv, authTag);
+    INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+    VALUES (?, ?, 'test', ?, ?, ?, 'healthy', 1)
+  `).run(seededOrgId(), platform, encrypted, iv, authTag);
 }
 
 function okEmbeddingResponse(dims: number, count = 1) {
