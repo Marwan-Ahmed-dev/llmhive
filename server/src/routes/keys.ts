@@ -251,6 +251,84 @@ keysRouter.post('/custom', (req: Request, res: Response) => {
   });
 });
 
+// Phase 2.4 — auto-discover models from a custom endpoint by calling its
+// /v1/models. POST /api/keys/custom/:id/sync-models re-runs discovery and
+// inserts any new model ids (existing ones are kept untouched via the
+// ON CONFLICT clause). Discovered models are inserted disabled by default
+// — the operator enables them in the dashboard. Matches api-gateway's
+// "auto-discover on custom provider creation" behavior, but re-runnable.
+keysRouter.post('/custom/:id/sync-models', async (req: Request, res: Response) => {
+  console.error('[sync-models] entered, id:', req.params.id, 'orgId:', req.orgId);
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: { message: 'Invalid key ID' } });
+    return;
+  }
+
+  const db = getDb();
+  const row = db.prepare(
+    "SELECT base_url FROM api_keys WHERE id = ? AND platform = 'custom' AND org_id = ?"
+  ).get(id, req.orgId!) as { base_url: string } | undefined;
+  if (!row || !row.base_url) {
+    res.status(404).json({ error: { message: 'Custom provider not found' } });
+    return;
+  }
+
+  // Hard timeout via AbortSignal so a dead endpoint can't hang the dashboard.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10_000);
+  try {
+    const r = await fetch(`${row.base_url.replace(/\/+$/, '')}/models`, { signal: controller.signal });
+    clearTimeout(timer);
+    if (!r.ok) {
+      res.status(502).json({ error: { message: `Upstream returned ${r.status} on /v1/models` } });
+      return;
+    }
+    const payload = await r.json() as { data?: { id: string }[] };
+    const discovered = (payload.data ?? []).map(m => m.id).filter(Boolean);
+    if (discovered.length === 0) {
+      res.status(200).json({ success: true, added: 0, message: 'No models returned by endpoint' });
+      return;
+    }
+    const insert = db.prepare(`
+      INSERT OR IGNORE INTO models
+        (platform, model_id, display_name, intelligence_rank, speed_rank, size_label,
+         rpm_limit, rpd_limit, tpm_limit, tpd_limit, monthly_token_budget, context_window, enabled, key_id)
+      VALUES ('custom', ?, ?, 50, 50, 'Custom', NULL, NULL, NULL, NULL, '', NULL, 0, ?)
+    `);
+    const appendChain = db.prepare(`
+      INSERT OR IGNORE INTO fallback_config (model_db_id, priority, enabled)
+      SELECT id, COALESCE((SELECT MAX(priority) + 1 FROM fallback_config), 1), 0
+      FROM models WHERE platform = 'custom' AND model_id = ? AND key_id = ?
+    `);
+    let added = 0;
+    const txn = db.transaction(() => {
+      for (const modelId of discovered) {
+        const result = insert.run(modelId, modelId, id);
+        if (result.changes > 0) {
+          added++;
+          // Re-fetch to get the model id for chain append (no-op on conflict).
+          const modelRow = db.prepare(
+            "SELECT id FROM models WHERE platform = 'custom' AND model_id = ? AND key_id = ?"
+          ).get(modelId, id) as { id: number } | undefined;
+          if (modelRow) {
+            appendChain.run(modelId, id);
+          }
+        }
+      }
+    });
+    txn();
+    res.status(200).json({ success: true, added, total: discovered.length, models: discovered });
+  } catch (err: any) {
+    clearTimeout(timer);
+    if (err?.name === 'AbortError') {
+      res.status(504).json({ error: { message: 'Discovery timed out after 10s' } });
+    } else {
+      res.status(502).json({ error: { message: `Discovery failed: ${err.message}` } });
+    }
+  }
+});
+
 // Delete a key
 keysRouter.delete('/:id', (req: Request, res: Response) => {
   const id = parseInt(req.params.id as string, 10);
