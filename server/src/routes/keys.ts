@@ -263,7 +263,6 @@ keysRouter.post('/custom', (req: Request, res: Response) => {
 // — the operator enables them in the dashboard. Matches api-gateway's
 // "auto-discover on custom provider creation" behavior, but re-runnable.
 keysRouter.post('/custom/:id/sync-models', async (req: Request, res: Response) => {
-  console.error('[sync-models] entered, id:', req.params.id, 'orgId:', req.orgId);
   const id = parseInt(req.params.id as string, 10);
   if (isNaN(id)) {
     res.status(400).json({ error: { message: 'Invalid key ID' } });
@@ -272,12 +271,19 @@ keysRouter.post('/custom/:id/sync-models', async (req: Request, res: Response) =
 
   const db = getDb();
   const row = db.prepare(
-    "SELECT base_url FROM api_keys WHERE id = ? AND platform = 'custom' AND org_id = ?"
-  ).get(id, req.orgId!) as { base_url: string } | undefined;
+    "SELECT base_url, platform FROM api_keys WHERE id = ? AND org_id = ? AND platform IN ('custom', 'openrouter', 'opencode')"
+  ).get(id, req.orgId!) as { base_url: string | null; platform: string } | undefined;
   if (!row || !row.base_url) {
     res.status(404).json({ error: { message: 'Custom provider not found' } });
     return;
   }
+
+  // Phase 3.6 — free-only enforcement on OpenRouter / OpenCode. The whole
+  // point of this fork is to ride free tiers; allowing paid models in
+  // silently turns us into a credit-burner with no rate-limit tracking.
+  // Reject the whole sync if any non-free model_id sneaks through.
+  const isFreeOnlyPlatform = row.platform === 'openrouter' || row.platform === 'opencode';
+  const freeOnly = (modelId: string) => modelId.endsWith(':free');
 
   // Hard timeout via AbortSignal so a dead endpoint can't hang the dashboard.
   const controller = new AbortController();
@@ -291,6 +297,24 @@ keysRouter.post('/custom/:id/sync-models', async (req: Request, res: Response) =
     }
     const payload = await r.json() as { data?: { id: string }[] };
     const discovered = (payload.data ?? []).map(m => m.id).filter(Boolean);
+
+    // Phase 3.6 enforcement — reject the whole sync if any non-free model
+    // slipped through. Refuse to insert anything rather than partial success,
+    // so an operator who mistakenly points a sync at a paid-tier endpoint
+    // sees a clear failure instead of a half-empty catalog.
+    if (isFreeOnlyPlatform && process.env.ALLOW_PAID_MODELS !== '1') {
+      const paid = discovered.filter(m => !freeOnly(m));
+      if (paid.length > 0) {
+        res.status(400).json({
+          error: {
+            message: `Discovery returned ${paid.length} non-':free' model(s) for ${row.platform}; refusing to insert. Free-only is required. Set ALLOW_PAID_MODELS=1 to bypass.`,
+            paid,
+          },
+        });
+        return;
+      }
+    }
+
     if (discovered.length === 0) {
       res.status(200).json({ success: true, added: 0, message: 'No models returned by endpoint' });
       return;
@@ -299,25 +323,25 @@ keysRouter.post('/custom/:id/sync-models', async (req: Request, res: Response) =
       INSERT OR IGNORE INTO models
         (platform, model_id, display_name, intelligence_rank, speed_rank, size_label,
          rpm_limit, rpd_limit, tpm_limit, tpd_limit, monthly_token_budget, context_window, enabled, key_id)
-      VALUES ('custom', ?, ?, 50, 50, 'Custom', NULL, NULL, NULL, NULL, '', NULL, 0, ?)
+      VALUES (?, ?, ?, 50, 50, 'Custom', NULL, NULL, NULL, NULL, '', NULL, 0, ?)
     `);
     const appendChain = db.prepare(`
       INSERT OR IGNORE INTO fallback_config (model_db_id, priority, enabled)
       SELECT id, COALESCE((SELECT MAX(priority) + 1 FROM fallback_config), 1), 0
-      FROM models WHERE platform = 'custom' AND model_id = ? AND key_id = ?
+      FROM models WHERE platform = ? AND model_id = ? AND key_id = ?
     `);
     let added = 0;
     const txn = db.transaction(() => {
       for (const modelId of discovered) {
-        const result = insert.run(modelId, modelId, id);
+        const result = insert.run(row.platform, modelId, modelId, id);
         if (result.changes > 0) {
           added++;
           // Re-fetch to get the model id for chain append (no-op on conflict).
           const modelRow = db.prepare(
-            "SELECT id FROM models WHERE platform = 'custom' AND model_id = ? AND key_id = ?"
-          ).get(modelId, id) as { id: number } | undefined;
+            "SELECT id FROM models WHERE platform = ? AND model_id = ? AND key_id = ?"
+          ).get(row.platform, modelId, id) as { id: number } | undefined;
           if (modelRow) {
-            appendChain.run(modelId, id);
+            appendChain.run(row.platform, modelId, id);
           }
         }
       }
