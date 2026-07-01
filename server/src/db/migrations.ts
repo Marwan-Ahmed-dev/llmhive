@@ -213,6 +213,7 @@ function createTables(db: Database.Database) {
   ensureModelsKeyIdColumn(db);
   ensureRequestTtfbColumn(db);
   ensureRequestRequestedModelColumn(db);
+  ensureArchivedColumns(db);
   // Ensure org_id columns for multi‑tenant scope. These tables exist in the
   // schema above (api_keys, requests, fallback_config, settings) — old
   // migration code referenced names that don't exist (provider_keys,
@@ -318,6 +319,20 @@ function ensureModelsKeyIdColumn(db: Database.Database) {
          SET key_id = (SELECT id FROM api_keys WHERE platform = 'custom' ORDER BY id LIMIT 1)
        WHERE platform = 'custom' AND key_id IS NULL
     `).run();
+  }
+}
+
+// Phase 2.6 — soft-delete (archive) support for custom providers and their
+// models. Operators can hide an endpoint from the dashboard + /v1/models
+// without losing the row (so they can un-archive later or recover the key).
+function ensureArchivedColumns(db: Database.Database) {
+  const apiKeyCols = db.prepare('PRAGMA table_info(api_keys)').all() as { name: string }[];
+  if (!apiKeyCols.some(c => c.name === 'archived')) {
+    db.prepare('ALTER TABLE api_keys ADD COLUMN archived INTEGER NOT NULL DEFAULT 0').run();
+  }
+  const modelCols = db.prepare('PRAGMA table_info(models)').all() as { name: string }[];
+  if (!modelCols.some(c => c.name === 'archived')) {
+    db.prepare('ALTER TABLE models ADD COLUMN archived INTEGER NOT NULL DEFAULT 0').run();
   }
 }
 

@@ -39,7 +39,12 @@ const updateKeySchema = z.object({
 keysRouter.get('/', (req: Request, res: Response) => {
   const db = getDb();
   const orgId = req.orgId!;
-  const rows = db.prepare('SELECT * FROM api_keys WHERE org_id = ? ORDER BY created_at DESC').all(orgId) as any[];
+  // Filter out archived keys (Phase 2.6) — they remain in the table so the
+  // operator can un-archive them via POST /api/keys/:id/unarchive, but they
+  // don't pollute the dashboard list.
+  const rows = db.prepare(
+    "SELECT * FROM api_keys WHERE org_id = ? AND archived = 0 ORDER BY created_at DESC"
+  ).all(orgId) as any[];
 
   const keys = rows.map(row => {
     let maskedKey = '****';
@@ -327,6 +332,59 @@ keysRouter.post('/custom/:id/sync-models', async (req: Request, res: Response) =
       res.status(502).json({ error: { message: `Discovery failed: ${err.message}` } });
     }
   }
+});
+
+// Phase 2.6 — Soft-delete (archive) for keys. Hides a key from the dashboard
+// list and from the model's available-keys check, but keeps the row so the
+// operator can un-archive later and recover any custom models that depended
+// on this endpoint. Org-scoped: you can only archive your own keys.
+keysRouter.post('/:id/archive', (req: Request, res: Response) => {
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: { message: 'Invalid key ID' } });
+    return;
+  }
+  const db = getDb();
+  const row = db.prepare(
+    'SELECT id, org_id FROM api_keys WHERE id = ? AND org_id = ? AND archived = 0'
+  ).get(id, req.orgId!) as { id: number; org_id: number } | undefined;
+  if (!row) {
+    // Either the key doesn't exist, belongs to a different org, or is
+    // already archived. Treat all of those as 404 to avoid leaking info.
+    res.status(404).json({ error: { message: 'Key not found' } });
+    return;
+  }
+  // Mark archived + mark all models tied to this key archived too, so they
+  // drop out of /v1/models and the dashboard's model list. Re-discovering
+  // (via sync-models) on an unarchived key will restore the models.
+  const txn = db.transaction(() => {
+    db.prepare('UPDATE api_keys SET archived = 1 WHERE id = ?').run(id);
+    db.prepare('UPDATE models SET archived = 1 WHERE key_id = ?').run(id);
+  });
+  txn();
+  res.status(200).json({ success: true, archived: true });
+});
+
+keysRouter.post('/:id/unarchive', (req: Request, res: Response) => {
+  const id = parseInt(req.params.id as string, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: { message: 'Invalid key ID' } });
+    return;
+  }
+  const db = getDb();
+  const row = db.prepare(
+    'SELECT id, org_id FROM api_keys WHERE id = ? AND org_id = ? AND archived = 1'
+  ).get(id, req.orgId!) as { id: number; org_id: number } | undefined;
+  if (!row) {
+    res.status(404).json({ error: { message: 'Archived key not found' } });
+    return;
+  }
+  const txn = db.transaction(() => {
+    db.prepare('UPDATE api_keys SET archived = 0 WHERE id = ?').run(id);
+    db.prepare('UPDATE models SET archived = 0 WHERE key_id = ?').run(id);
+  });
+  txn();
+  res.status(200).json({ success: true, archived: false });
 });
 
 // Delete a key

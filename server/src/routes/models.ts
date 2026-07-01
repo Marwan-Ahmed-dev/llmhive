@@ -20,8 +20,9 @@ modelsRouter.get('/', (req: Request, res: Response) => {
     SELECT m.*, fc.priority, fc.enabled as fallback_enabled
     FROM models m
     LEFT JOIN fallback_config fc ON fc.model_db_id = m.id
-    WHERE m.key_id IS NULL
-       OR m.key_id IN (SELECT id FROM api_keys WHERE org_id = ?)
+    WHERE m.archived = 0
+      AND (m.key_id IS NULL
+           OR m.key_id IN (SELECT id FROM api_keys WHERE org_id = ?))
     ORDER BY COALESCE(fc.priority, m.intelligence_rank) ASC
   `).all(orgId) as any[];
 

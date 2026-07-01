@@ -147,10 +147,11 @@ proxyRouter.get('/models', (req: Request, res: Response) => {
   // "enabled AND an enabled key can serve it"; dedup prefers an available
   // instance of a model id over a disabled/keyless one.
   const availableExpr = `
-    (CASE WHEN m.enabled = 1 AND EXISTS (
+    (CASE WHEN m.enabled = 1 AND m.archived = 0 AND EXISTS (
         SELECT 1 FROM api_keys k
         WHERE k.platform = m.platform
           AND k.enabled = 1
+          AND k.archived = 0
           AND (m.key_id IS NULL OR k.id = m.key_id)
       ) THEN 1 ELSE 0 END)`;
   const db = getDb();
@@ -165,6 +166,7 @@ proxyRouter.get('/models', (req: Request, res: Response) => {
                ORDER BY ${availableExpr} DESC, m.intelligence_rank ASC, m.id ASC
              ) AS rn
       FROM models m
+      WHERE m.archived = 0
     )
     WHERE rn = 1
     ORDER BY available DESC, enabled DESC, intelligence_rank ASC, id ASC
