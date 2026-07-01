@@ -33,9 +33,10 @@ const updateKeySchema = z.object({
 });
 
 // List all keys (masked)
-keysRouter.get('/', (_req: Request, res: Response) => {
+keysRouter.get('/', (req: Request, res: Response) => {
   const db = getDb();
-  const rows = db.prepare('SELECT * FROM api_keys ORDER BY created_at DESC').all() as any[];
+  const orgId = req.orgId!;
+  const rows = db.prepare('SELECT * FROM api_keys WHERE org_id = ? ORDER BY created_at DESC').all(orgId) as any[];
 
   const keys = rows.map(row => {
     let maskedKey = '****';
@@ -87,7 +88,7 @@ keysRouter.post('/', (req: Request, res: Response) => {
   // A keyless provider needs only one sentinel row — re-enable an existing one
   // instead of piling up duplicates each time the user clicks "Add".
   if (isKeyless) {
-    const existing = db.prepare('SELECT id FROM api_keys WHERE platform = ? LIMIT 1').get(platform) as { id: number } | undefined;
+    const existing = db.prepare('SELECT id FROM api_keys WHERE platform = ? AND org_id = ? LIMIT 1').get(platform, orgId) as { id: number } | undefined;
     if (existing) {
       db.prepare("UPDATE api_keys SET enabled = 1, status = 'unknown' WHERE id = ?").run(existing.id);
       res.status(200).json({
@@ -104,9 +105,9 @@ keysRouter.post('/', (req: Request, res: Response) => {
 
   const { encrypted, iv, authTag } = encrypt(keyToStore, req.orgId!);
   const result = db.prepare(`
-    INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled)
-    VALUES (?, ?, ?, ?, ?, 'unknown', 1)
-  `).run(platform, label ?? '', encrypted, iv, authTag);
+    INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+    VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1)
+  `).run(req.orgId!, platform, label ?? '', encrypted, iv, authTag);
 
   res.status(201).json({
     id: result.lastInsertRowid,
@@ -183,8 +184,8 @@ keysRouter.post('/custom', (req: Request, res: Response) => {
     // One 'custom' key row PER ENDPOINT (matched on base_url). Re-submitting
     // the same endpoint updates its key/label; a new base_url gets its own
     // row instead of clobbering the previous provider. (#212)
-    const existing = db.prepare("SELECT id FROM api_keys WHERE platform = 'custom' AND base_url = ? LIMIT 1")
-      .get(baseUrl) as { id: number } | undefined;
+    const existing = db.prepare("SELECT id FROM api_keys WHERE platform = 'custom' AND base_url = ? AND org_id = ? LIMIT 1")
+      .get(baseUrl, req.orgId!) as { id: number } | undefined;
     let keyId: number;
     if (existing) {
       const { encrypted, iv, authTag } = encrypt(rawKey, req.orgId!);
@@ -194,9 +195,9 @@ keysRouter.post('/custom', (req: Request, res: Response) => {
     } else {
       const { encrypted, iv, authTag } = encrypt(rawKey, req.orgId!);
       const r = db.prepare(`
-        INSERT INTO api_keys (platform, label, encrypted_key, iv, auth_tag, status, enabled, base_url)
-        VALUES ('custom', ?, ?, ?, ?, 'unknown', 1, ?)
-      `).run(label, encrypted, iv, authTag, baseUrl);
+        INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled, base_url)
+        VALUES (?, 'custom', ?, ?, ?, ?, 'unknown', 1, ?)
+      `).run(req.orgId!, label, encrypted, iv, authTag, baseUrl);
       keyId = Number(r.lastInsertRowid);
     }
 
@@ -256,14 +257,15 @@ keysRouter.delete('/:id', (req: Request, res: Response) => {
   }
 
   const db = getDb();
-  const row = db.prepare('SELECT platform FROM api_keys WHERE id = ?').get(id) as { platform: string } | undefined;
+  // Phase 1.4: scope by org_id so a request from org A cannot delete org B's key.
+  const row = db.prepare('SELECT platform FROM api_keys WHERE id = ? AND org_id = ?').get(id, req.orgId!) as { platform: string } | undefined;
   if (!row) {
     res.status(404).json({ error: { message: 'Key not found' } });
     return;
   }
 
   const remove = db.transaction(() => {
-    db.prepare('DELETE FROM api_keys WHERE id = ?').run(id);
+    db.prepare('DELETE FROM api_keys WHERE id = ? AND org_id = ?').run(id, req.orgId!);
     // Custom models exist only because POST /custom registered them alongside
     // their endpoint key (#117) — they can't route without it. Cascade away
     // the models bound to THIS endpoint (#212); other custom providers keep
@@ -299,7 +301,8 @@ keysRouter.patch('/platform/:platform', (req: Request, res: Response) => {
   }
 
   const db = getDb();
-  const result = db.prepare('UPDATE api_keys SET enabled = ? WHERE platform = ?').run(enabled ? 1 : 0, platform);
+  // Phase 1.4: scope platform-toggle by org_id.
+  const result = db.prepare('UPDATE api_keys SET enabled = ? WHERE platform = ? AND org_id = ?').run(enabled ? 1 : 0, platform, req.orgId!);
 
   res.json({ success: true, enabled, updatedKeys: result.changes });
 });
@@ -334,7 +337,8 @@ keysRouter.patch('/:id', (req: Request, res: Response) => {
   values.push(id);
 
   const db = getDb();
-  const result = db.prepare(`UPDATE api_keys SET ${updates.join(', ')} WHERE id = ?`).run(...values);
+  // Phase 1.4: scope by org_id so updates cannot leak across orgs.
+  const result = db.prepare(`UPDATE api_keys SET ${updates.join(', ')} WHERE id = ? AND org_id = ?`).run(...values, req.orgId!);
 
   if (result.changes === 0) {
     res.status(404).json({ error: { message: 'Key not found' } });
