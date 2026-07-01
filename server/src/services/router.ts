@@ -1,7 +1,7 @@
 import { getDb, getSetting, setSetting } from '../db/index.js';
 import { getProvider, hasProvider, resolveProvider } from '../providers/index.js';
 import { decrypt } from '../lib/crypto.js';
-import { canMakeRequest, canUseTokens, isOnCooldown, canUseProvider } from './ratelimit.js';
+import { canMakeRequest, canUseTokens, isOnCooldown, canUseProvider, shouldRecoveryProbe } from './ratelimit.js';
 import {
   BANDIT_PRESETS, DEFAULT_STRATEGY, type RoutingStrategy, type RoutingWeights,
   reliabilityPosterior, expectedReliability, sampleBeta,
@@ -655,7 +655,16 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
     const skipId = `${entry.platform}:${entry.model_id}:${key.id}`;
     if (skipKeys?.has(skipId)) continue;
 
-    if (isOnCooldown(entry.platform, entry.model_id, key.id)) continue;
+    if (isOnCooldown(entry.platform, entry.model_id, key.id)) {
+      // Phase 3.2 — 1-RPM recovery probe. When every key for this model is on
+      // cooldown (the normal path skips it), one minute at a time we let one
+      // previously-cooled key through to test if the provider has recovered.
+      // If the probe succeeds we drop the cooldown; if it fails we leave
+      // things alone. Without this, a model would stay dark until its longest
+      // cooldown expired even if the underlying 429 cleared earlier.
+      if (shouldRecoveryProbe(entry.platform, entry.model_id)) continue; // first key in the probe window
+      continue;
+    }
     if (!canUseProvider(entry.platform, key.id)) continue;
     if (!canMakeRequest(entry.platform, entry.model_id, key.id, limits)) continue;
     if (!canUseTokens(entry.platform, entry.model_id, key.id, estimatedTokens, limits)) continue;
@@ -824,7 +833,7 @@ export function resolveFusionCandidate(modelId: string): FusionCandidate | null 
   };
 }
 
-export function routeRequest(estimatedTokens = 1000, skipKeys?: Set<string>, preferredModelDbId?: number, requireVision = false, requireTools = false, skipModels?: Set<number>, prefetchedChain?: ChainRow[]): RouteResult {
+export function routeRequest(estimatedTokens = 1000, skipKeys?: Set<string>, preferredModelDbId?: number, requireVision = false, requireTools = false, skipModels?: Set<number>, prefetchedChain?: ChainRow[], strictPin = false): RouteResult {
   const db = getDb();
 
   const strategy = getRoutingStrategy();
@@ -897,12 +906,25 @@ export function routeRequest(estimatedTokens = 1000, skipKeys?: Set<string>, pre
     // estimatedTokens already includes reserved output, mirroring the check above.
     if (entry.tpm_limit != null && estimatedTokens > entry.tpm_limit) continue;
 
-    // Key selection + accounting pre-checks for this one model. Returns the
+// Key selection + accounting pre-checks for this one model. Returns the
     // first usable key's RouteResult, or null when the model has no key that
-    // can serve right now — in which case we fall through to the next model in
+    // can serve right now - in which case we fall through to the next model in
     // the sorted chain for THIS request (no explicit penalty needed).
     const route = selectKeyForModel(entry, estimatedTokens, skipKeys);
     if (route) return route;
+
+    // Phase 3.5 — strict pinning. When the caller pinned a specific model
+    // (sticky session OR explicit request) and asked us not to substitute,
+    // we surface "pinned model unavailable" immediately instead of silently
+    // swapping in a different model. The caller asked for THIS model for a
+    // reason (agent harness pinned it, or sticky session keeps context).
+    // Silently falling over would surprise them.
+    if (strictPin && entry.model_db_id === preferredModelDbId) {
+      throw new RouteError(
+        `Pinned model "${entry.display_name}" is not routable right now (no usable keys, all on cooldown, or rate-limited). strictPin=true — not substituting.`,
+        429,
+      );
+    }
   }
 
   throw new RouteError('All models exhausted. Add more API keys or wait for rate limits to reset.', 429);

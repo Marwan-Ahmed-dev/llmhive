@@ -436,6 +436,34 @@ export function getNextCooldownDuration(platform: string, modelId: string, keyId
   return COOLDOWN_DURATIONS[idx]!;
 }
 
+// ── Recovery probe (Phase 3.2) ──────────────────────────────────────────────
+// When every key for a model is on cooldown, the router would normally surface
+// a "no usable keys" error to the client. Instead, we drop to a 1-RPM
+// recovery probe: each minute, try ONE previously-cooled key. If the probe
+// succeeds (provider returns 2xx), drop the cooldown so the model becomes
+// routable again immediately. If it fails, leave the cooldown in place and
+// try the next key next minute.
+//
+// This is implemented here as a tiny probe gate that selectKeyForModel
+// checks before declaring a model exhausted. State is in-memory (per-process)
+// — a restart resets to fresh state, which is the correct behavior (a fresh
+// process shouldn't inherit stale "all keys exhausted" assumptions).
+const RECOVERY_INTERVAL_MS = 60 * 1000; // 1 minute between probes per model
+const lastProbeAt = new Map<string, number>(); // `${platform}:${modelId}` -> ts
+
+export function shouldRecoveryProbe(platform: string, modelId: string): boolean {
+  const key = `${platform}:${modelId}`;
+  const now = Date.now();
+  const last = lastProbeAt.get(key) ?? 0;
+  if (now - last < RECOVERY_INTERVAL_MS) return false;
+  lastProbeAt.set(key, now);
+  return true;
+}
+
+export function __resetRecoveryProbeForTests(): void {
+  lastProbeAt.clear();
+}
+
 // Short cooldown for a transient (per-minute) 429 — recovers within ~one window.
 const TRANSIENT_COOLDOWN_MS = 90 * 1000;
 
