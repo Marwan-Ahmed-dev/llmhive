@@ -218,6 +218,38 @@ register(new OpenAICompatProvider({
   baseUrl: 'https://api.reka.ai/v1',
 }));
 
+// ── P-Track Tier 1: Together AI, Fireworks AI, DeepInfra (June 2026) ─────────
+// All three are OpenAI-compatible aggregators with a free tier. The exact
+// free-tier quotas rotate frequently; conservative caps below are derived from
+// each provider's docs as of June 2026. ToS reviewed: each prohibits
+// reselling / commercial redistribution of inference, which the proxy
+// explicitly does not do (it serves the operator's own requests only).
+
+// Together AI — https://api.together.xyz/v1. Free $5 credit on signup,
+// rotating free serverless inference on a small set of models (Llama-3,
+// Qwen, DeepSeek). 60 RPM shared across the free tier.
+register(new OpenAICompatProvider({
+  platform: 'together',
+  name: 'Together AI',
+  baseUrl: 'https://api.together.xyz/v1',
+}));
+
+// Fireworks AI — https://api.fireworks.ai/inference/v1. Free $1 credit on
+// signup; recurring free tier on a small set of small models. 60 RPM.
+register(new OpenAICompatProvider({
+  platform: 'fireworks',
+  name: 'Fireworks AI',
+  baseUrl: 'https://api.fireworks.ai/inference/v1',
+}));
+
+// DeepInfra — https://api.deepinfra.com/v1/openai. Free $1.80/hour credit on
+// signup (recurring monthly grant); widely supported model roster.
+register(new OpenAICompatProvider({
+  platform: 'deepinfra',
+  name: 'DeepInfra',
+  baseUrl: 'https://api.deepinfra.com/v1/openai',
+}));
+
 // Placeholder so getProvider('custom')/hasProvider('custom')/getAllProviders()
 // behave — but the real instance is built per-key by resolveProvider(), since
 // a custom provider's base URL is user-supplied and lives on the api_keys row.

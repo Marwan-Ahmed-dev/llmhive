@@ -37,6 +37,11 @@ export type Platform =
   // image/video); free via a recurring monthly credit grant, key from
   // platform.reka.ai (no card).
   | 'reka'
+  // P-Track Tier 1 — Together AI, Fireworks AI, DeepInfra. OpenAI-compatible
+  // with signup credits and recurring free tiers. See providers/index.ts.
+  | 'together'
+  | 'fireworks'
+  | 'deepinfra'
   // User-configured OpenAI-compatible endpoint (llama.cpp, LM Studio, vLLM,
   // Ollama, any base_url). The endpoint URL lives on the api_keys row; see #117.
   | 'custom';
