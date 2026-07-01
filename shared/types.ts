@@ -42,6 +42,10 @@ export type Platform =
   | 'together'
   | 'fireworks'
   | 'deepinfra'
+  // P-Track Tier 1.5 — Vercel AI Gateway (meta-router, free tier credit)
+  // and Perplexity Sonar (grounded chat with live web search).
+  | 'vercel'
+  | 'perplexity'
   // User-configured OpenAI-compatible endpoint (llama.cpp, LM Studio, vLLM,
   // Ollama, any base_url). The endpoint URL lives on the api_keys row; see #117.
   | 'custom';

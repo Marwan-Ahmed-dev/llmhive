@@ -250,6 +250,27 @@ register(new OpenAICompatProvider({
   baseUrl: 'https://api.deepinfra.com/v1/openai',
 }));
 
+// Vercel AI Gateway — https://ai-gateway.vercel.sh/v1. OpenAI-compatible
+// meta-router that fronts 100+ providers through one key. Free tier: $5/month
+// of inference credit, no card required (Vercel account only). ToS permits
+// personal/development use; reselling is forbidden. Same proxy model we
+// already use.
+register(new OpenAICompatProvider({
+  platform: 'vercel',
+  name: 'Vercel AI Gateway',
+  baseUrl: 'https://ai-gateway.vercel.sh/v1',
+}));
+
+// Perplexity Sonar — https://api.perplexity.ai. OpenAI-compatible chat with
+// grounding in live web search built into the model output. Free tier: $5
+// credit on signup via api.perplexity.ai (no card). 50 req/day post-credit
+// is documented, treat the credit grant as the recurring-free component.
+register(new OpenAICompatProvider({
+  platform: 'perplexity',
+  name: 'Perplexity Sonar',
+  baseUrl: 'https://api.perplexity.ai',
+}));
+
 // Placeholder so getProvider('custom')/hasProvider('custom')/getAllProviders()
 // behave — but the real instance is built per-key by resolveProvider(), since
 // a custom provider's base URL is user-supplied and lives on the api_keys row.

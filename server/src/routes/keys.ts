@@ -16,6 +16,7 @@ const PLATFORMS = [
   'openrouter', 'github', 'cohere', 'cloudflare', 'zhipu', 'ollama',
   'kilo', 'pollinations', 'llm7', 'huggingface', 'opencode', 'ovh', 'agnes', 'reka',
   'together', 'fireworks', 'deepinfra',  // P-Track Tier 1 (June 2026)
+  'vercel', 'perplexity',                // P-Track Tier 1.5 (June 2026)
   'custom',
 ] as const;
 

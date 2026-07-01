@@ -139,6 +139,32 @@ async function callProvider(row: EmbeddingModelRow, key: string, inputs: string[
         token, row.model_id, inputs, {},
       );
     }
+    case 'voyage': {
+      // Voyage AI (https://www.voyageai.com) — 200M free tokens/month, no
+      // card required for the free tier. Uses its own request shape (input_type
+      // is required, output uses `data[*].embedding` not `embedding` directly).
+      const r = await proxyFetch('https://api.voyageai.com/v1/embeddings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({ model: row.model_id, input: inputs, input_type: 'document' }),
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+      if (!r.ok) throw new EmbeddingsError(`upstream ${r.status}: ${(await r.text()).slice(0, 200)}`, r.status);
+      const j = (await r.json()) as { data?: { embedding: number[] }[]; usage?: { total_tokens?: number } };
+      const vectors = (j.data ?? []).map(d => d.embedding);
+      return { vectors, inputTokens: j.usage?.total_tokens ?? null };
+    }
+    case 'jina': {
+      // Jina AI (https://jina.ai/embeddings) — 1M free tokens/month, no card.
+      // Their /v1/embeddings endpoint is OpenAI-compatible.
+      return openAiStyleEmbed('https://api.jina.ai/v1/embeddings', key, row.model_id, inputs, {});
+    }
+    case 'nomic': {
+      // Nomic Atlas (https://atlas.nomic.ai) — 1M free tokens/month on the
+      // public free tier, no card. Their /v1/embeddings endpoint accepts the
+      // OpenAI-compatible request shape.
+      return openAiStyleEmbed('https://api-atlas.nomic.ai/v1/embeddings', key, row.model_id, inputs, {});
+    }
     case 'huggingface': {
       // HF serves embeddings as the feature-extraction task, not /v1/embeddings.
       const r = await proxyFetch(

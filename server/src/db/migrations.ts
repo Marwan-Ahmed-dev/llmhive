@@ -2042,6 +2042,13 @@ function migrateEmbeddingsV1(db: Database.Database) {
     // Cohere trial keys allow 1,000 calls/month TOTAL shared with chat —
     // disabled by default so embedding traffic can't silently eat chat quota.
     ['embed-v4.0', 'cohere', 'embed-v4.0', 'Cohere Embed v4', 1536, 128000, 1, 0, '1K calls/mo (shared w/ chat)'],
+
+  // P-Track Tier 1.5 — Voyage AI, Jina AI, Nomic Atlas. Embeddings-only with
+  // recurring free monthly token grants, no card required.
+  ['voyage-3', 'voyage', 'voyage-3',          'Voyage 3',                  1024, 32000, 1, 1, '200M free/mo'],
+  ['voyage-3-lite', 'voyage', 'voyage-3-lite', 'Voyage 3 Lite',             512,  32000, 2, 1, '200M free/mo'],
+  ['jina-embeddings-v3', 'jina', 'jina-embeddings-v3', 'Jina Embeddings v3',  1024, 8192,  1, 1, '1M free/mo'],
+  ['nomic-embed-text-v1.5', 'nomic', 'nomic-embed-text-v1.5', 'Nomic Embed Text v1.5', 768, 8192, 1, 1, '1M free/mo'],
   ];
   const apply = db.transaction(() => { for (const r of rows) seed.run(...r); });
   apply();
