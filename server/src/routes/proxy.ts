@@ -832,6 +832,11 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         let totalOutputTokens = 0;
         let headerSent = false;
         let ttfbMs: number | null = null;
+        // Phase 3.3: reasoning_tokens are emitted by thinking models (o1, deepseek-r1,
+        // kimi-k2-thinking). They show up as reasoning_content deltas in the
+        // stream; track them separately so they contribute to the model's
+        // tokPerSec and aren't lost when speed is computed.
+        let totalReasoningTokens = 0;
 
         // Hold-window state: 'undecided' until the first text either matches
         // a dialect marker (→ 'dialect': buffer everything, rescue at end) or
@@ -929,6 +934,13 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
 
             totalOutputTokens += Math.ceil(text.length / 4);
 
+            // Some providers (Anthropic, OpenAI o-series) emit reasoning as
+            // distinct deltas; count them separately so speed fairness works.
+            const reasoningDelta = (choice.delta as any)?.reasoning_content ?? (choice.delta as any)?.reasoning;
+            if (typeof reasoningDelta === 'string' && reasoningDelta.length > 0) {
+              totalReasoningTokens += Math.ceil(reasoningDelta.length / 4);
+            }
+
             if (mode === 'passthrough') {
               writeChunk({ ...anyChunk, choices: [{ ...choice, delta: { ...choice.delta, tool_calls: undefined }, finish_reason: null }] });
               continue;
@@ -1014,7 +1026,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
           recordSuccess(route.modelDbId);
           setStickyModel(messages, route.modelDbId, sessionIdHeader, strategyKey);
           if (handoffMode !== 'off' && sessionKey) recordSuccessfulModel({ sessionKey, modelKey });
-          logRequest(route.platform, route.modelId, route.keyId, 'success', estimatedInputTokens + injectedHandoffTokens, totalOutputTokens, Date.now() - start, null, ttfbMs, pinnedModelId);
+          logRequest(route.platform, route.modelId, route.keyId, 'success', estimatedInputTokens + injectedHandoffTokens, totalOutputTokens, Date.now() - start, null, ttfbMs, pinnedModelId, totalReasoningTokens);
           return;
         } catch (streamErr: any) {
           if (headerSent) {
@@ -1101,11 +1113,18 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         // Normalize array-shaped message.content to a string on the way out (#166).
         res.json(normalizeOutboundContent(result));
 
+        // Phase 3.3: reasoning_tokens fairness. Pull reasoning tokens from the
+        // OpenAI-style usage block (OpenAI: completion_tokens_details.reasoning_tokens;
+        // Claude: usage.reasoning_tokens; Anthropic Messages has it directly).
+        const reasoningTokens = (result.usage as any)?.completion_tokens_details?.reasoning_tokens
+          ?? (result.usage as any)?.reasoning_tokens
+          ?? null;
         logRequest(
           route.platform, route.modelId, route.keyId, 'success',
           result.usage?.prompt_tokens ?? 0,
           result.usage?.completion_tokens ?? 0,
           Date.now() - start, null, null, pinnedModelId,
+          reasoningTokens,
         );
         return;
       }

@@ -223,8 +223,18 @@ function createTables(db: Database.Database) {
   ensureOrgIdColumn(db, 'requests');
   ensureOrgIdColumn(db, 'fallback_config');
   ensureOrgIdColumn(db, 'settings');
+  // Phase 3.3: reasoning_tokens column for thinking-model fairness. NULL
+  // means "not reported" (non-reasoning model); analytics treats it as 0.
+  ensureReasoningTokensColumn(db);
   // Populate org_id for existing rows with a default organization
   populateDefaultOrgId(db);
+}
+
+function ensureReasoningTokensColumn(db: Database.Database) {
+  const columns = db.prepare('PRAGMA table_info(requests)').all() as { name: string }[];
+  if (!columns.some(col => col.name === 'reasoning_tokens')) {
+    db.prepare('ALTER TABLE requests ADD COLUMN reasoning_tokens INTEGER').run();
+  }
 }
 
 function populateDefaultOrgId(db: Database.Database) {
