@@ -198,6 +198,7 @@ async function runModelCall(
   options: CompletionOptions,
   estimatedTokens: number,
   maxAttempts: number,
+  orgId?: number,
 ): Promise<CallOutcome> {
   const skipKeys = new Set<string>();
   const skipModels = new Set<number>();
@@ -221,7 +222,7 @@ async function runModelCall(
 
       if (!text) {
         // Empty completion — fail over like the main proxy path does.
-        logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, 'empty completion (fusion)', null, FUSION_TAG);
+        logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, 'empty completion (fusion)', null, FUSION_TAG, null, orgId);
         skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
         setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
         recordRateLimitHit(route.modelDbId);
@@ -233,11 +234,11 @@ async function runModelCall(
       recordRequest(route.platform, route.modelId, route.keyId);
       recordTokens(route.platform, route.modelId, route.keyId, usage.total_tokens);
       recordSuccess(route.modelDbId);
-      logRequest(route.platform, route.modelId, route.keyId, 'success', usage.prompt_tokens ?? 0, usage.completion_tokens ?? 0, Date.now() - startedAt, null, null, FUSION_TAG);
+      logRequest(route.platform, route.modelId, route.keyId, 'success', usage.prompt_tokens ?? 0, usage.completion_tokens ?? 0, Date.now() - startedAt, null, null, FUSION_TAG, null, orgId);
       return { ok: true, route, text, usage };
     } catch (err: any) {
       const safe = sanitizeProviderErrorMessage(err?.message);
-      logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, safe, null, FUSION_TAG);
+      logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, safe, null, FUSION_TAG, null, orgId);
       lastError = safe;
 
       if (isRetryableError(err)) {
@@ -276,6 +277,7 @@ async function runJudgeStreaming(
   estimatedTokens: number,
   maxAttempts: number,
   cb: { onStart?: (r: { platform: string; model: string }) => void; onDelta?: (t: string) => void },
+  orgId?: number,
 ): Promise<CallOutcome> {
   const skipKeys = new Set<string>();
   const skipModels = new Set<number>();
@@ -299,7 +301,7 @@ async function runJudgeStreaming(
         }
       }
       if (!text) {
-        logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, 'empty completion (fusion judge)', null, FUSION_TAG);
+        logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, 'empty completion (fusion judge)', null, FUSION_TAG, null, orgId);
         skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
         setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
         recordRateLimitHit(route.modelDbId);
@@ -311,11 +313,11 @@ async function runJudgeStreaming(
       recordRequest(route.platform, route.modelId, route.keyId);
       recordTokens(route.platform, route.modelId, route.keyId, usage.total_tokens);
       recordSuccess(route.modelDbId);
-      logRequest(route.platform, route.modelId, route.keyId, 'success', estimatedTokens, out, Date.now() - startedAt, null, null, FUSION_TAG);
+      logRequest(route.platform, route.modelId, route.keyId, 'success', estimatedTokens, out, Date.now() - startedAt, null, null, FUSION_TAG, null, orgId);
       return { ok: true, route, text, usage };
     } catch (err: any) {
       const safe = sanitizeProviderErrorMessage(err?.message);
-      logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, safe, null, FUSION_TAG);
+      logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, safe, null, FUSION_TAG, null, orgId);
       lastError = safe;
       // Already streamed bytes — can't fail over without duplicating output.
       // Keep whatever the client already received.
@@ -354,7 +356,7 @@ async function runJudgeStreaming(
  * Diversity = one model per platform first, so both the panel and its refills
  * span genuinely different backends before doubling up on a platform.
  */
-function selectPanel(config: FusionConfig): { panel: FusionCandidate[]; overflow: FusionCandidate[]; dropped: string[] } {
+function selectPanel(config: FusionConfig, orgId?: number): { panel: FusionCandidate[]; overflow: FusionCandidate[]; dropped: string[] } {
   const maxK = panelMaxK();
 
   if (config.models && config.models.length > 0) {
@@ -374,7 +376,7 @@ function selectPanel(config: FusionConfig): { panel: FusionCandidate[]; overflow
   }
 
   const k = Math.min(Math.max(config.k ?? panelDefaultK(), 1), maxK);
-  const ordered = getOrderedFusionChain();
+  const ordered = getOrderedFusionChain(orgId);
 
   // Diversity-first ordering of the whole servable chain: one model per distinct
   // platform (strategy order), then the remaining models. The first K are the
@@ -464,14 +466,20 @@ export async function runFusion(params: {
   options: CompletionOptions;
   estimatedTokens: number;
   hooks?: FusionHooks;
+  // Phase 1.10: org scoping. When the caller passes an orgId, every routed
+  // sub-request stays inside that org's keys — panel dispatches, judge
+  // dispatches, and the auto-fallback chain for the judge. Without this the
+  // fusion panel would silently borrow whichever org's key happened to share
+  // the platform name.
+  orgId?: number;
 }): Promise<FusionResult> {
-  const { messages, options, estimatedTokens, hooks } = params;
+  const { messages, options, estimatedTokens, hooks, orgId } = params;
   // Apply the dashboard-saved default; the request's inline fusion field (if
   // any) has already-merged precedence field-by-field.
   const config = resolveEffectiveConfig(params.config);
   const strategy = config.strategy ?? 'synthesize';
 
-  const { panel, overflow, dropped } = selectPanel(config);
+  const { panel, overflow, dropped } = selectPanel(config, orgId);
   if (panel.length === 0) {
     throw new FusionError(
       'fusion: no usable models for the panel. Provide `fusion.models` with enabled model ids, or enable models in the Fallback Chain.',
@@ -485,8 +493,8 @@ export async function runFusion(params: {
   // settles so a streaming client sees answers arrive one by one.
   const runSlot = (cand: FusionCandidate): Promise<PanelAnswer> =>
     runModelCall(
-      (skipKeys) => routePinnedModel(cand.modelDbId, estimatedTokens, skipKeys),
-      messages, options, estimatedTokens, MAX_SLOT_ATTEMPTS,
+      (skipKeys) => routePinnedModel(cand.modelDbId, estimatedTokens, skipKeys, orgId),
+      messages, options, estimatedTokens, MAX_SLOT_ATTEMPTS, orgId,
     ).then((outcome): PanelAnswer => {
       const answer: PanelAnswer = outcome.ok
         ? { modelDbId: cand.modelDbId, platform: cand.platform, modelId: cand.modelId, displayName: cand.displayName, status: 'ok', content: outcome.text, usage: outcome.usage }
@@ -550,9 +558,9 @@ export async function runFusion(params: {
     const getJudgeRoute = config.judge
       ? (skipKeys: Set<string>) => {
           const cand = resolveFusionCandidate(config.judge!);
-          return cand ? routePinnedModel(cand.modelDbId, judgeEstimate, skipKeys) : null;
+          return cand ? routePinnedModel(cand.modelDbId, judgeEstimate, skipKeys, orgId) : null;
         }
-      : (skipKeys: Set<string>, skipModels: Set<number>) => routeRequest(judgeEstimate, skipKeys.size ? skipKeys : undefined, undefined, false, false, skipModels.size ? skipModels : undefined);
+      : (skipKeys: Set<string>, skipModels: Set<number>) => routeRequest(judgeEstimate, skipKeys.size ? skipKeys : undefined, undefined, false, false, skipModels.size ? skipModels : undefined, undefined, false, orgId);
 
     // Stream the judge when the caller wants live tokens (Playground); otherwise
     // a single buffered call (plain API clients hitting fusion non-streaming).
@@ -562,8 +570,8 @@ export async function runFusion(params: {
           // shows it while the answer is still streaming.
           onStart: (r) => { judgeRoute = r; judgeModelLabel = `${r.platform}/${r.model}`; hooks.onJudge?.(r); },
           onDelta: hooks.onJudgeDelta,
-        })
-      : await runModelCall(getJudgeRoute, judgeMessages, options, judgeEstimate, MAX_JUDGE_ATTEMPTS);
+        }, orgId)
+      : await runModelCall(getJudgeRoute, judgeMessages, options, judgeEstimate, MAX_JUDGE_ATTEMPTS, orgId);
 
     if (judge.ok && judge.text) {
       finalText = judge.text;

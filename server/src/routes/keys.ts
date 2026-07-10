@@ -49,7 +49,11 @@ keysRouter.get('/', (req: Request, res: Response) => {
   const keys = rows.map(row => {
     let maskedKey = '****';
     try {
-      const realKey = decrypt(row.encrypted_key, row.iv, row.auth_tag);
+      // Phase 1.3: org-scoped HKDF — pass req.orgId so the dashboard's
+      // masked display matches what was stored at POST time. Without it,
+      // getOrgKey(undefined).toString() throws and the catch block stamps
+      // every row as '[decrypt failed]'.
+      const realKey = decrypt(row.encrypted_key, row.iv, row.auth_tag, req.orgId!);
       maskedKey = maskKey(realKey);
     } catch {
       maskedKey = '[decrypt failed]';
@@ -96,7 +100,7 @@ keysRouter.post('/', (req: Request, res: Response) => {
   // A keyless provider needs only one sentinel row — re-enable an existing one
   // instead of piling up duplicates each time the user clicks "Add".
   if (isKeyless) {
-    const existing = db.prepare('SELECT id FROM api_keys WHERE platform = ? AND org_id = ? LIMIT 1').get(platform, orgId) as { id: number } | undefined;
+    const existing = db.prepare('SELECT id FROM api_keys WHERE platform = ? AND org_id = ? LIMIT 1').get(platform, req.orgId!) as { id: number } | undefined;
     if (existing) {
       db.prepare("UPDATE api_keys SET enabled = 1, status = 'unknown' WHERE id = ?").run(existing.id);
       res.status(200).json({

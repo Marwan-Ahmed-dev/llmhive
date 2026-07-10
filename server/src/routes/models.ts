@@ -31,13 +31,17 @@ modelsRouter.get('/', (req: Request, res: Response) => {
     ORDER BY COALESCE(fc.priority, m.intelligence_rank) ASC
   `).all(orgId) as any[];
 
-  // Count keys per platform
+  // Count keys per platform, scoped to the calling org. Previously this
+  // counted ALL keys across orgs, which let org A's dashboard reveal that
+  // org B had (e.g.) 3 custom endpoints configured — a small but real
+  // cross-org info leak. Now each row reflects only the keys that belong
+  // to req.orgId, matching the row-level filter above.
   const keyCounts = db.prepare(`
     SELECT platform, COUNT(*) as count
     FROM api_keys
-    WHERE enabled = 1
+    WHERE enabled = 1 AND org_id = ?
     GROUP BY platform
-  `).all() as { platform: string; count: number }[];
+  `).all(orgId) as { platform: string; count: number }[];
 
   const keyCountMap = new Map(keyCounts.map(k => [k.platform, k.count]));
 

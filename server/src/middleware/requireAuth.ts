@@ -18,7 +18,22 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
   const db = getDb();
   const orgRow = db.prepare('SELECT org_id FROM org_members WHERE user_id = ? LIMIT 1').get(session.userId) as { org_id: number } | undefined;
   const orgId = orgRow?.org_id;
-  (req as Request & { user?: typeof session; orgId?: number }).user = session;
-  (req as Request & { orgId?: number }).orgId = orgId;
+  // Phase 1.10 — refuse to authenticate a session whose user is not a member of
+  // any org. Previously the request would proceed with req.orgId = undefined and
+  // every org-scoped query (`WHERE org_id = ?` bound to undefined) would match
+  // zero rows, leaving the user with an empty dashboard and INSERTs that fail
+  // with a cryptic FOREIGN KEY constraint error. Rejecting up front is clearer
+  // and avoids the silent-failure trap.
+  if (orgId === undefined) {
+    res.status(403).json({
+      error: {
+        message: 'Account is not associated with an organization. Re-run setup or contact support.',
+        type: 'forbidden',
+      },
+    });
+    return;
+  }
+  req.user = session;
+  req.orgId = orgId;
   next();
 }

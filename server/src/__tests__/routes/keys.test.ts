@@ -72,6 +72,24 @@ describe('Keys API', () => {
     expect(body[0].platform).toBe('groq');
   });
 
+  it('GET /api/keys returns a properly masked key (regression for decrypt arg count bug)', async () => {
+    // The dashboard relies on the masked value to show which key is configured.
+    // Phase 1.3 changed `decrypt()` to take 4 args (added orgId for HKDF) — if
+    // any caller forgets the new arg, decrypt throws and the catch block stamps
+    // every row's maskedKey as '[decrypt failed]'. This test guards the GET
+    // path specifically because the cross-org-leak suite doesn't read maskedKey.
+    await request(app, 'POST', '/api/keys', {
+      platform: 'groq',
+      key: 'gsk_abcdefghij1234567890',
+    });
+
+    const { body: keys } = await request(app, 'GET', '/api/keys');
+    expect(keys).toHaveLength(1);
+    expect(keys[0].maskedKey).not.toBe('[decrypt failed]');
+    // maskKey format: first 4 chars + '...' + last 4 chars. 'gsk_a...7890'
+    expect(keys[0].maskedKey).toBe('gsk_...7890');
+  });
+
   it('POST /api/keys rejects invalid platform', async () => {
     const { status } = await request(app, 'POST', '/api/keys', {
       platform: 'invalid_platform',

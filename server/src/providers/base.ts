@@ -149,7 +149,7 @@ export abstract class BaseProvider {
           if (data === '[DONE]') return;
           try {
             const chunk = JSON.parse(data) as ChatCompletionChunk;
-            if (chunk.choices?.some(c => c.finish_reason != null)) sawFinishReason = true;
+            if (chunk.choices?.some((c: { finish_reason: string | null }) => c.finish_reason != null)) sawFinishReason = true;
             yield chunk;
           } catch {
             // Skip malformed chunks

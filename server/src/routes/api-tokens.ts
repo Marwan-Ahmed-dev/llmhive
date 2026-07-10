@@ -32,7 +32,7 @@ router.post('/', asyncHandler(async (req: Request, res: Response) => {
 
 // DELETE /api/api-tokens/:id - revoke a token
 router.delete('/:id', asyncHandler(async (req: Request, res: Response) => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(String(req.params.id), 10);
   if (isNaN(id)) {
     res.status(400).json({ error: { message: 'Invalid token ID', type: 'invalid_request_error' } });
     return;

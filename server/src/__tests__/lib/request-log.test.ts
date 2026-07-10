@@ -36,4 +36,16 @@ describe('Reasoning-token fairness (Phase 3.3)', () => {
     expect(row.output_tokens).toBe(200);
     expect(row.reasoning_tokens).toBe(200);
   });
+
+  it('records org_id when provided (Phase 1.10)', () => {
+    // Phase 1.10 — the requests table has an org_id column so multi-tenant
+    // analytics can attribute usage. Before this, every new row landed with
+    // org_id = NULL until the next migration backfill, which made the column
+    // useless for per-org dashboards. This test pins the new contract.
+    logRequest('groq', 'org-scoped-test', 1, 'success', 10, 20, 100, null, null, null, null, 42);
+    const row = getDb().prepare(
+      "SELECT org_id FROM requests WHERE model_id = 'org-scoped-test' ORDER BY id DESC LIMIT 1"
+    ).get() as { org_id: number | null };
+    expect(row.org_id).toBe(42);
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import type { Express } from 'express';
+import crypto from 'crypto';
 import { createApp } from '../../app.js';
 import { initDb, getDb } from '../../db/index.js';
 import { encrypt } from '../../lib/crypto.js';
@@ -28,7 +29,6 @@ async function call(method: string, path: string, body?: any) {
 }
 
 function dashboardOrgId(): number {
-  const crypto = require('crypto');
   const tokenHash = crypto.createHash('sha256').update(dashToken).digest('hex');
   const sessionRow = getDb().prepare(
     "SELECT user_id FROM sessions WHERE token_hash = ?"

@@ -13,6 +13,7 @@
 
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
 import type { Express } from 'express';
+import crypto from 'crypto';
 import { createApp } from '../../app.js';
 import { initDb, getDb } from '../../db/index.js';
 import { encrypt } from '../../lib/crypto.js';
@@ -42,15 +43,7 @@ async function call(method: string, path: string, body?: any) {
 
 // Two distinct orgs so we can verify cross-org isolation: the second org
 // gets its own dashboard session + custom provider key + a custom model.
-function dashboardOrgId(): number {
-  const session = (getDb().prepare(
-    "SELECT s.user_id FROM sessions s WHERE s.token_hash = ?"
-  ).get as any);
-  return 0; // placeholder; helper below resolves it
-}
-
 function dashboardUserIdByToken(token: string): number {
-  const crypto = require('crypto');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
   const row = getDb().prepare(
     "SELECT user_id FROM sessions WHERE token_hash = ?"

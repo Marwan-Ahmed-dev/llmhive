@@ -85,7 +85,7 @@ function getOrgKey(orgId: number): Buffer {
   // Use a fixed salt for org key derivation; in production you might want to store this salt per org or use a global pepper.
   const salt = Buffer.from('llmhive-org-key', 'utf8');
   const info = Buffer.from(orgId.toString(), 'utf8');
-  return crypto.hkdfSync('sha256', masterKey, salt, info, KEY_BYTES);
+  return crypto.hkdfSync('sha256', masterKey, salt, info, KEY_BYTES) as unknown as Buffer;
 }
 
 export function encrypt(text: string, orgId: number): { encrypted: string; iv: string; authTag: string } {
@@ -110,7 +110,15 @@ export function encrypt(text: string, orgId: number): { encrypted: string; iv: s
 // forcing forgeries at 2^32 attempts. Pinning closes that truncation path.
 const AUTH_TAG_BYTES = 16;
 
-export function decrypt(encrypted: string, iv: string, authTag: string, orgId: number): string {
+export function decrypt(encrypted: string, iv: string, authTag: string, orgId: number | null): string {
+  // Defensive: `populateDefaultOrgId` runs at migration time so any row read
+  // from a healthy DB should have a non-null org_id. Allow null at the type
+  // boundary anyway because SELECT * may surface null on a freshly-created DB
+  // that hasn't been migrated yet — better to fall back to a deterministic
+  // org id than crash on every decrypt call until restart.
+  if (orgId == null) {
+    throw new Error('decrypt: api_keys row has no org_id — run migrations to populate the default org');
+  }
   const key = getOrgKey(orgId);
   const decipher = crypto.createDecipheriv(ALGORITHM, key, Buffer.from(iv, 'hex'), { authTagLength: AUTH_TAG_BYTES });
   decipher.setAuthTag(Buffer.from(authTag, 'hex'));

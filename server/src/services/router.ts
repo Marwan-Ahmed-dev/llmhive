@@ -29,6 +29,10 @@ interface KeyRow {
   status: string;
   enabled: number;
   base_url: string | null;
+  // Phase 1.4: every row carries its org id so HKDF-decrypt (Phase 1.3) works
+  // without an extra lookup. SELECT * returns this implicitly; the explicit
+  // field closes the TS2339 gap that hid the cross-org key-borrow bug.
+  org_id: number | null;
 }
 
 // Chain row joined with the model fields the bandit needs to score it.
@@ -623,15 +627,24 @@ export function resolveRoutingChain(modelString: string | undefined): ResolvedCh
  * context window) stay in the caller; this only does key selection + accounting
  * pre-checks.
  */
-function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: Set<string>): RouteResult | null {
+function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: Set<string>, orgId?: number): RouteResult | null {
   const db = getDb();
 
   if (!hasProvider(entry.platform as Platform)) return null;
   const provider = getProvider(entry.platform as Platform)!;
 
-  const keys = db.prepare(
-    "SELECT * FROM api_keys WHERE platform = ? AND enabled = 1 AND status IN ('healthy', 'unknown')"
-  ).all(entry.platform) as KeyRow[];
+  // Phase 1.10 — scope the key query by org_id when the caller provides one.
+  // Without this, an org-A request would happily borrow org-B's key (different
+  // HKDF-encrypted ciphertext, so decrypt fails — but only AFTER round-robin
+  // state is poisoned). Passing orgId=undefined preserves the legacy global
+  // path used by a few unit tests that don't care about isolation.
+  const keys = (orgId !== undefined
+    ? db.prepare(
+        "SELECT * FROM api_keys WHERE platform = ? AND org_id = ? AND enabled = 1 AND status IN ('healthy', 'unknown')"
+      ).all(entry.platform, orgId)
+    : db.prepare(
+        "SELECT * FROM api_keys WHERE platform = ? AND enabled = 1 AND status IN ('healthy', 'unknown')"
+      ).all(entry.platform)) as KeyRow[];
   if (keys.length === 0) return null;
 
   const limits = {
@@ -726,13 +739,13 @@ function getModelChainRow(db: Database, modelDbId: number): ChainRow | undefined
  * silently collapsed onto whatever else is available. `skipKeys` lets a slot
  * exclude keys it already failed on this request.
  */
-export function routePinnedModel(modelDbId: number, estimatedTokens = 1000, skipKeys?: Set<string>): RouteResult | null {
+export function routePinnedModel(modelDbId: number, estimatedTokens = 1000, skipKeys?: Set<string>, orgId?: number): RouteResult | null {
   const db = getDb();
   const entry = getModelChainRow(db, modelDbId);
   if (!entry) return null;
   if (entry.context_window != null && estimatedTokens > entry.context_window) return null;
   if (entry.tpm_limit != null && estimatedTokens > entry.tpm_limit) return null;
-  return selectKeyForModel(entry, estimatedTokens, skipKeys);
+  return selectKeyForModel(entry, estimatedTokens, skipKeys, orgId);
 }
 
 // A panel candidate surfaced to the fusion layer: enough to pick a diverse set
@@ -753,7 +766,7 @@ export interface FusionCandidate {
  * so the panel's auto-pick draws from the highest-scored models first and the
  * fusion layer just needs to apply provider-diversity on top.
  */
-export function getOrderedFusionChain(): FusionCandidate[] {
+export function getOrderedFusionChain(orgId?: number): FusionCandidate[] {
   const db = getDb();
   const strategy = getRoutingStrategy();
   if (strategy !== 'priority') refreshStatsCache(db);
@@ -768,9 +781,17 @@ export function getOrderedFusionChain(): FusionCandidate[] {
   // currently cooled down (huggingface/Kimi-K2.6) would claim a panel slot it
   // can't fill — surfacing as "no available key" and pushing out a usable model,
   // which also makes the panel look like it's ignoring the routing strategy.
-  const usableKeys = db.prepare(
-    "SELECT id, platform FROM api_keys WHERE enabled = 1 AND status IN ('healthy', 'unknown')"
-  ).all() as { id: number; platform: string }[];
+  //
+  // Phase 1.10 — same org scoping as selectKeyForModel: when orgId is provided
+  // (the fusion panel route passes req.orgId), the panel only considers keys
+  // belonging to the calling org. Otherwise the global view is used.
+  const usableKeys = (orgId !== undefined
+    ? db.prepare(
+        "SELECT id, platform FROM api_keys WHERE org_id = ? AND enabled = 1 AND status IN ('healthy', 'unknown')"
+      ).all(orgId)
+    : db.prepare(
+        "SELECT id, platform FROM api_keys WHERE enabled = 1 AND status IN ('healthy', 'unknown')"
+      ).all()) as { id: number; platform: string }[];
   const keysByPlatform = new Map<string, number[]>();
   for (const k of usableKeys) {
     const arr = keysByPlatform.get(k.platform);
@@ -833,7 +854,7 @@ export function resolveFusionCandidate(modelId: string): FusionCandidate | null 
   };
 }
 
-export function routeRequest(estimatedTokens = 1000, skipKeys?: Set<string>, preferredModelDbId?: number, requireVision = false, requireTools = false, skipModels?: Set<number>, prefetchedChain?: ChainRow[], strictPin = false): RouteResult {
+export function routeRequest(estimatedTokens = 1000, skipKeys?: Set<string>, preferredModelDbId?: number, requireVision = false, requireTools = false, skipModels?: Set<number>, prefetchedChain?: ChainRow[], strictPin = false, orgId?: number): RouteResult {
   const db = getDb();
 
   const strategy = getRoutingStrategy();
@@ -910,7 +931,7 @@ export function routeRequest(estimatedTokens = 1000, skipKeys?: Set<string>, pre
     // first usable key's RouteResult, or null when the model has no key that
     // can serve right now - in which case we fall through to the next model in
     // the sorted chain for THIS request (no explicit penalty needed).
-    const route = selectKeyForModel(entry, estimatedTokens, skipKeys);
+    const route = selectKeyForModel(entry, estimatedTokens, skipKeys, orgId);
     if (route) return route;
 
     // Phase 3.5 — strict pinning. When the caller pinned a specific model

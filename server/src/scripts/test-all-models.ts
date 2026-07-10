@@ -19,6 +19,8 @@ interface Key {
   encrypted_key: string;
   iv: string;
   auth_tag: string;
+  // Phase 1.4: every api_keys row carries an org_id used for HKDF key derivation.
+  org_id: number | null;
 }
 
 const models = db.prepare(`

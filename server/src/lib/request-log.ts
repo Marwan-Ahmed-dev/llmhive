@@ -13,6 +13,11 @@ import { pruneRequestAnalytics } from '../services/request-retention.js';
 // penalized as "slow" — a model that emits 100 tok/s of reasoning + 30 tok/s
 // of visible text is faster than a 40 tok/s non-reasoning model that emits
 // the same visible content.
+//
+// `orgId` (Phase 1.10 — multi-tenant analytics): the request's org id, so
+// analytics can attribute usage to the right org. Nullable for legacy callers
+// (the /v1/* proxy uses a deployment-wide unified API key today); the migration
+// backfill maps NULL to the seeded "personal" org.
 export function logRequest(
   platform: string,
   modelId: string,
@@ -28,6 +33,7 @@ export function logRequest(
   // (requested_model set but != model_id).
   requestedModel: string | null = null,
   reasoningTokens: number | null = null,
+  orgId: number | null = null,
 ) {
   try {
     const db = getDb();
@@ -36,9 +42,9 @@ export function logRequest(
     // separate column for analytics / dashboards that want to surface it.
     const totalOutput = outputTokens + (reasoningTokens ?? 0);
     db.prepare(`
-      INSERT INTO requests (platform, model_id, key_id, status, input_tokens, output_tokens, reasoning_tokens, latency_ms, error, ttfb_ms, requested_model)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(platform, modelId, keyId, status, inputTokens, totalOutput, reasoningTokens, latencyMs, error, ttfbMs, requestedModel);
+      INSERT INTO requests (platform, model_id, key_id, status, input_tokens, output_tokens, reasoning_tokens, latency_ms, error, ttfb_ms, requested_model, org_id)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(platform, modelId, keyId, status, inputTokens, totalOutput, reasoningTokens, latencyMs, error, ttfbMs, requestedModel, orgId);
     pruneRequestAnalytics({ db });
   } catch (e) {
     console.error('Failed to log request:', e);
