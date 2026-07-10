@@ -48,6 +48,13 @@ const ACTION_MIN_ROLE: Record<OrgAction, Role> = {
   'org:delete': 'owner',
 };
 
+/** Roles that an admin/owner can INVITE into an org. 'owner' is reserved —
+ *  transferring ownership is a separate (Phase 1.7+future) flow. */
+export const INVITABLE_ROLES: Role[] = ['admin', 'member', 'viewer'];
+export function isInvitableRole(role: string): role is Role {
+  return (INVITABLE_ROLES as string[]).includes(role);
+}
+
 /** Returns the role of (userId, orgId) or null if not a member. */
 export function getUserRole(userId: number, orgId: number): Role | null {
   const row = getDb().prepare(

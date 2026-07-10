@@ -2,6 +2,10 @@ import crypto from 'crypto';
 import { getDb } from '../db/index.js';
 import { hashPassword, verifyPassword } from '../lib/password.js';
 
+// Re-export password helpers so other services (e.g. invitations) can
+// import them from a single place.
+export { hashPassword, verifyPassword };
+
 // Dashboard authentication: email + password accounts with opaque session
 // tokens. Distinct from the unified API key, which authenticates the /v1 proxy
 // for apps — this gates the /api/* admin surface for the human operator (#35).
@@ -17,7 +21,7 @@ function sha256(s: string): string {
   return crypto.createHash('sha256').update(s).digest('hex');
 }
 
-function normalizeEmail(email: string): string {
+export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 

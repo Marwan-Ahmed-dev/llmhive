@@ -208,6 +208,26 @@ function createTables(db: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at_ms);
 
+    -- Phase 1.7 — org invitations. The token is a 32-byte hex; we hash it
+    -- at rest so a leaked DB cannot be used to forge accepts. The email
+    -- column is normalized to lowercase; the org owner / admin can change
+    -- role on accept if they want.
+    CREATE TABLE IF NOT EXISTS org_invitations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      email TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('admin','member','viewer')),
+      token_hash TEXT NOT NULL UNIQUE,
+      invited_by_user_id INTEGER NOT NULL REFERENCES users(id),
+      expires_at_ms INTEGER NOT NULL,
+      accepted_at_ms INTEGER,
+      accepted_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_org_invitations_org ON org_invitations(org_id);
+    CREATE INDEX IF NOT EXISTS idx_org_invitations_email ON org_invitations(email);
+    CREATE INDEX IF NOT EXISTS idx_org_invitations_expires ON org_invitations(expires_at_ms);
+
     CREATE INDEX IF NOT EXISTS idx_requests_created_at ON requests(created_at);
     CREATE INDEX IF NOT EXISTS idx_requests_platform ON requests(platform);
     CREATE INDEX IF NOT EXISTS idx_rate_limit_usage_lookup ON rate_limit_usage(platform, model_id, key_id, kind, created_at_ms);
