@@ -24,6 +24,7 @@ import { getDb } from '../db/index.js';
 import { createUser, createSession, hashPassword, normalizeEmail } from './auth.js';
 import type { Role } from './roles.js';
 import { INVITABLE_ROLES, isInvitableRole } from './roles.js';
+import { recordAudit } from './audit.js';
 
 const INVITE_TTL_MS = 7 * 24 * 60 * 60 * 1000; // 7 days
 // (re-exported helpers from auth.js)
@@ -74,6 +75,15 @@ export function createInvite(
       (org_id, email, role, token_hash, invited_by_user_id, expires_at_ms)
     VALUES (?, ?, ?, ?, ?, ?)
   `).run(orgId, normalized, role, sha256(token), invitedByUserId, expiresAtMs);
+  // Phase 1.8 — record the invite creation in the audit log.
+  recordAudit({
+    orgId,
+    userId: invitedByUserId,
+    action: 'invite.create',
+    targetType: 'invitation',
+    targetId: normalized,
+    after: { role, email: normalized, expiresAtMs },
+  });
   return {
     id: Number(result.lastInsertRowid),
     orgId,
@@ -115,12 +125,26 @@ export function listInvites(orgId: number): Invite[] {
   }));
 }
 
-export function cancelInvite(orgId: number, inviteId: number): void {
+export function cancelInvite(orgId: number, inviteId: number, cancelledByUserId?: number): void {
+  // Read first so we can capture the before-state for the audit log.
+  const before = getDb().prepare(
+    "SELECT email, role FROM org_invitations WHERE id = ? AND org_id = ?"
+  ).get(inviteId, orgId) as { email: string; role: Role } | undefined;
   const result = getDb().prepare(
     "DELETE FROM org_invitations WHERE id = ? AND org_id = ?"
   ).run(inviteId, orgId);
   if (result.changes === 0) {
     throw new InviteError(404, 'not_found', 'Invitation not found');
+  }
+  if (cancelledByUserId !== undefined && before) {
+    recordAudit({
+      orgId,
+      userId: cancelledByUserId,
+      action: 'invite.cancel',
+      targetType: 'invitation',
+      targetId: String(inviteId),
+      before,
+    });
   }
 }
 
@@ -193,6 +217,20 @@ export function acceptInvite(
   getDb().prepare(
     "UPDATE org_invitations SET accepted_at_ms = ?, accepted_by_user_id = ? WHERE id = ?"
   ).run(now, userId, row.id);
+
+  // Phase 1.8 — record the accept in the audit log. If the user already
+  // existed (no sessionToken issued), this is purely a membership grant;
+  // either way, the before-state is the absent membership and the
+  // after-state is the membership row we just wrote.
+  recordAudit({
+    orgId: row.org_id,
+    userId,
+    action: 'invite.accept',
+    targetType: 'invitation',
+    targetId: String(row.id),
+    before: existingMember ? { role: existingMember.role } : null,
+    after: { role: row.role, userId, email: normalized },
+  });
 
   return {
     userId,

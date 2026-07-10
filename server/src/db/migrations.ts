@@ -228,6 +228,24 @@ function createTables(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_org_invitations_email ON org_invitations(email);
     CREATE INDEX IF NOT EXISTS idx_org_invitations_expires ON org_invitations(expires_at_ms);
 
+    -- Phase 1.8 — audit log. Records every privileged action with
+    -- before/after JSON for diff display. The org_id + user_id indexes
+    -- make "show me what happened in this org" and "what did this user
+    -- do" both O(log n).
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE SET NULL,
+      action TEXT NOT NULL,
+      target_type TEXT,
+      target_id TEXT,
+      before_json TEXT,
+      after_json TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_audit_log_org ON audit_log(org_id, id DESC);
+    CREATE INDEX IF NOT EXISTS idx_audit_log_user ON audit_log(user_id, id DESC);
+
     CREATE INDEX IF NOT EXISTS idx_requests_created_at ON requests(created_at);
     CREATE INDEX IF NOT EXISTS idx_requests_platform ON requests(platform);
     CREATE INDEX IF NOT EXISTS idx_rate_limit_usage_lookup ON rate_limit_usage(platform, model_id, key_id, kind, created_at_ms);

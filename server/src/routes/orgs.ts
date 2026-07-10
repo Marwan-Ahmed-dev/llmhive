@@ -12,6 +12,7 @@ import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { getDb } from '../db/index.js';
 import { getUserRole, canPerform, ForbiddenError, type Role } from '../services/roles.js';
+import { listAudit } from '../services/audit.js';
 
 export const orgsRouter = Router();
 
@@ -99,6 +100,34 @@ orgsRouter.get('/:id/members', handle(async (req, res) => {
       userId: m.user_id,
       email: m.email,
       role: m.role,
+    })),
+  });
+}));
+
+// GET /api/orgs/:id/audit — admin+ reads the audit log for the org.
+orgsRouter.get('/:id/audit', handle(async (req, res) => {
+  const { userId } = requireUser(req);
+  const orgId = Number(req.params.id);
+  if (!Number.isFinite(orgId)) {
+    res.status(400).json({ error: { message: 'Invalid org id', type: 'invalid_request' } });
+    return;
+  }
+  // audit read is admin+ — viewer can see members but not what changed
+  if (!canPerform(userId, orgId, 'org:manage_members')) {
+    res.status(403).json({ error: { message: 'Cannot read audit log', type: 'forbidden' } });
+    return;
+  }
+  const entries = listAudit(orgId, userId);
+  res.json({
+    entries: entries.map((e) => ({
+      id: e.id,
+      action: e.action,
+      actor: e.userId,
+      targetType: e.targetType,
+      targetId: e.targetId,
+      before: e.before,
+      after: e.after,
+      createdAt: e.createdAt,
     })),
   });
 }));

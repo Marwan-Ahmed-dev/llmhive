@@ -103,7 +103,7 @@ orgInvitationsRouter.delete('/:inviteId', handle(async (req, res) => {
     return;
   }
   try {
-    cancelInvite(orgId, inviteId);
+    cancelInvite(orgId, inviteId, req.user.userId);
     res.json({ ok: true });
   } catch (err) {
     if (handleInviteError(err, res)) return;
