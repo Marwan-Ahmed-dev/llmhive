@@ -126,6 +126,38 @@ export function sweepStickySessions(): void {
 export function __getStickyMapSizeForTests(): number { return stickySessionMap.size; }
 export function __resetStickyMapForTests(): void { stickySessionMap.clear(); }
 
+// Phase 1.5 — the proxy's unified API key is bound to the operator's
+// organization (the one that owns the API keys). The /v1/* routes do NOT
+// go through requireAuth (the dashboard session middleware), so we resolve
+// the org here so downstream rate-limit / log writers have a non-null
+// req.orgId.
+//
+// Resolution: prefer the org that owns the most api_keys (that's the
+// operator's working org in a real install). Falls back to the most recent
+// 'personal' org (the one createUser auto-inserts for the active user).
+// Falls back to 1 for the single-user install baseline (org_id=1 is always
+// the first personal org because AUTOINCREMENT starts at 1).
+function setUnifiedRequestOrg(req: Request): void {
+  if (req.orgId !== undefined) return;
+  try {
+    const db = getDb();
+    const keyed = db.prepare(`
+      SELECT org_id FROM api_keys
+       WHERE org_id IS NOT NULL
+       GROUP BY org_id
+       ORDER BY COUNT(*) DESC, MAX(id) DESC
+       LIMIT 1
+    `).get() as { org_id: number } | undefined;
+    if (keyed) { req.orgId = keyed.org_id; return; }
+    const personal = db.prepare(
+      "SELECT id FROM organizations WHERE name = 'personal' ORDER BY id DESC LIMIT 1"
+    ).get() as { id: number } | undefined;
+    req.orgId = personal?.id ?? 1;
+  } catch {
+    req.orgId = 1;
+  }
+}
+
 // Background sweep — unref'd so the timer never blocks process exit
 setInterval(sweepStickySessions, 5 * 60 * 1000).unref();
 
@@ -138,8 +170,7 @@ proxyRouter.get('/models', (req: Request, res: Response) => {
     res.status(401).json({ error: { message: 'Invalid API key', type: 'authentication_error' } });
     return;
   }
-
-  // By default we return the WHOLE catalog (one row per model id), each tagged
+  setUnifiedRequestOrg(req);
   // with whether it is currently usable, so a client can see everything and know
   // what's connected vs. disabled/keyless (#242). `?available=true` (alias
   // `?connected=true`) narrows the list to only models that can serve a request
@@ -412,6 +443,7 @@ proxyRouter.post('/embeddings', async (req: Request, res: Response) => {
     res.status(401).json({ error: { message: 'Invalid API key', type: 'authentication_error' } });
     return;
   }
+  setUnifiedRequestOrg(req);
   const parsed = EmbeddingsBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: { message: 'Invalid request: `input` is required', type: 'invalid_request_error' } });
@@ -448,6 +480,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
     });
     return;
   }
+  setUnifiedRequestOrg(req);
 
   // Validate request
   const parsed = chatCompletionSchema.safeParse(req.body);
@@ -1025,8 +1058,8 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
           res.write('data: [DONE]\n\n');
           res.end();
 
-          recordRequest(route.platform, route.modelId, route.keyId);
-          recordTokens(route.platform, route.modelId, route.keyId, estimatedInputTokens + injectedHandoffTokens + totalOutputTokens);
+          recordRequest(route.platform, route.modelId, route.keyId, req.orgId!);
+          recordTokens(route.platform, route.modelId, route.keyId, req.orgId!, estimatedInputTokens + injectedHandoffTokens + totalOutputTokens);
           recordSuccess(route.modelDbId);
           setStickyModel(messages, route.modelDbId, sessionIdHeader, strategyKey);
           if (handoffMode !== 'off' && sessionKey) recordSuccessfulModel({ sessionKey, modelKey });
@@ -1063,7 +1096,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         if (!respText && (respMsg?.tool_calls?.length ?? 0) === 0) {
           logRequest(route.platform, route.modelId, route.keyId, 'error', estimatedInputTokens, 0, Date.now() - start, 'empty completion (no content, no tool_calls)', null, pinnedModelId, null, req.orgId);
           skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
-          setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
+          setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, req.orgId!, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
           recordRateLimitHit(route.modelDbId);
           lastError = new Error(`empty completion from ${route.displayName}`);
           continue;
@@ -1094,8 +1127,8 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         }
 
         const totalTokens = result.usage?.total_tokens ?? 0;
-        recordRequest(route.platform, route.modelId, route.keyId);
-        recordTokens(route.platform, route.modelId, route.keyId, totalTokens);
+        recordRequest(route.platform, route.modelId, route.keyId, req.orgId!);
+        recordTokens(route.platform, route.modelId, route.keyId, req.orgId!, totalTokens);
         recordSuccess(route.modelDbId);
         setStickyModel(messages, route.modelDbId, sessionIdHeader, strategyKey);
         if (handoffMode !== 'off' && sessionKey) recordSuccessfulModel({ sessionKey, modelKey });
@@ -1162,7 +1195,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
             // instead of re-trying it every request. See issue #256.
             : isModelAccessForbiddenError(err)
             ? MODEL_FORBIDDEN_COOLDOWN_MS
-            : getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, {
+            : getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, req.orgId!, {
                 rpd: route.rpdLimit,
                 tpd: route.tpdLimit,
               }, err.retryAfterMs),

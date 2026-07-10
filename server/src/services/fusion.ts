@@ -224,15 +224,15 @@ async function runModelCall(
         // Empty completion — fail over like the main proxy path does.
         logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, 'empty completion (fusion)', null, FUSION_TAG, null, orgId);
         skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
-        setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
+        setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, orgId ?? 1, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
         recordRateLimitHit(route.modelDbId);
         lastError = `empty completion from ${route.displayName}`;
         continue;
       }
 
       const usage = result.usage ?? ZERO_USAGE;
-      recordRequest(route.platform, route.modelId, route.keyId);
-      recordTokens(route.platform, route.modelId, route.keyId, usage.total_tokens);
+      recordRequest(route.platform, route.modelId, route.keyId, orgId ?? 1);
+      recordTokens(route.platform, route.modelId, route.keyId, orgId ?? 1, usage.total_tokens);
       recordSuccess(route.modelDbId);
       logRequest(route.platform, route.modelId, route.keyId, 'success', usage.prompt_tokens ?? 0, usage.completion_tokens ?? 0, Date.now() - startedAt, null, null, FUSION_TAG, null, orgId);
       return { ok: true, route, text, usage };
@@ -250,7 +250,7 @@ async function runModelCall(
             ? PAYMENT_REQUIRED_COOLDOWN_MS
             : isModelAccessForbiddenError(err)
             ? MODEL_FORBIDDEN_COOLDOWN_MS
-            : getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }, err.retryAfterMs),
+            : getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, orgId ?? 1, { rpd: route.rpdLimit, tpd: route.tpdLimit }, err.retryAfterMs),
         );
         recordRateLimitHit(route.modelDbId);
         continue;
@@ -303,15 +303,15 @@ async function runJudgeStreaming(
       if (!text) {
         logRequest(route.platform, route.modelId, route.keyId, 'error', 0, 0, Date.now() - startedAt, 'empty completion (fusion judge)', null, FUSION_TAG, null, orgId);
         skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
-        setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
+        setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, orgId ?? 1, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
         recordRateLimitHit(route.modelDbId);
         lastError = `empty judge completion from ${route.displayName}`;
         continue;
       }
       const out = Math.ceil(text.length / 4);
       const usage: TokenUsage = { prompt_tokens: estimatedTokens, completion_tokens: out, total_tokens: estimatedTokens + out };
-      recordRequest(route.platform, route.modelId, route.keyId);
-      recordTokens(route.platform, route.modelId, route.keyId, usage.total_tokens);
+      recordRequest(route.platform, route.modelId, route.keyId, orgId ?? 1);
+      recordTokens(route.platform, route.modelId, route.keyId, orgId ?? 1, usage.total_tokens);
       recordSuccess(route.modelDbId);
       logRequest(route.platform, route.modelId, route.keyId, 'success', estimatedTokens, out, Date.now() - startedAt, null, null, FUSION_TAG, null, orgId);
       return { ok: true, route, text, usage };
@@ -335,7 +335,7 @@ async function runJudgeStreaming(
           route.platform, route.modelId, route.keyId,
           isPaymentRequiredError(err) ? PAYMENT_REQUIRED_COOLDOWN_MS
             : isModelAccessForbiddenError(err) ? MODEL_FORBIDDEN_COOLDOWN_MS
-            : getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }, err.retryAfterMs),
+            : getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, orgId ?? 1, { rpd: route.rpdLimit, tpd: route.tpdLimit }, err.retryAfterMs),
         );
         recordRateLimitHit(route.modelDbId);
         continue;

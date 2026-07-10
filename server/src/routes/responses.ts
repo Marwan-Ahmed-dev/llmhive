@@ -10,7 +10,7 @@ import type {
 } from '@freellmapi/shared/types.js';
 import { routeRequest, recordRateLimitHit, recordSuccess, hasEnabledToolsModel, type RouteResult } from '../services/router.js';
 import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit, PAYMENT_REQUIRED_COOLDOWN_MS } from '../services/ratelimit.js';
-import { getUnifiedApiKey } from '../db/index.js';
+import { getDb, getUnifiedApiKey } from '../db/index.js';
 import { contentToString } from '../lib/content.js';
 import { repairToolArguments, toolSchemaMap } from '../lib/tool-args.js';
 import { rescueInlineToolCalls, startsWithDialectMarker, couldBecomeDialectMarker, containsDialectMarker } from '../lib/tool-call-rescue.js';
@@ -272,6 +272,28 @@ responsesRouter.post('/responses', async (req: Request, res: Response) => {
     res.status(401).json({ error: { message: 'Invalid API key', type: 'authentication_error' } });
     return;
   }
+  // Phase 1.5: /v1/* routes do not go through requireAuth (the dashboard
+  // session middleware), so resolve the unified key's org here so
+  // downstream rate-limit writers get a non-null req.orgId. Same logic as
+  // the proxy: prefer the org that owns the most api_keys.
+  if (req.orgId === undefined) {
+    const db = getDb();
+    const keyed = db.prepare(`
+      SELECT org_id FROM api_keys
+       WHERE org_id IS NOT NULL
+       GROUP BY org_id
+       ORDER BY COUNT(*) DESC, MAX(id) DESC
+       LIMIT 1
+    `).get() as { org_id: number } | undefined;
+    if (keyed) {
+      req.orgId = keyed.org_id;
+    } else {
+      const personal = db.prepare(
+        "SELECT id FROM organizations WHERE name = 'personal' ORDER BY id DESC LIMIT 1"
+      ).get() as { id: number } | undefined;
+      req.orgId = personal?.id ?? 1;
+    }
+  }
 
   const parsed = responsesRequestSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -512,7 +534,7 @@ responsesRouter.post('/responses', async (req: Request, res: Response) => {
           if (rescue.detected && !rescue.calls) {
             logRequest(route.platform, route.modelId, route.keyId, 'error', estimatedInputTokens, 0, Date.now() - start, `unparseable inline tool-call dialect: ${heldText.slice(0, 120)}`, null, null, req.orgId);
             skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
-            setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
+          setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, req.orgId!, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
             recordRateLimitHit(route.modelDbId);
             lastError = new Error(`unparseable inline tool-call dialect from ${route.displayName}`);
             continue;
@@ -553,7 +575,7 @@ responsesRouter.post('/responses', async (req: Request, res: Response) => {
         if (msgText.length === 0 && toolAcc.size === 0) {
           logRequest(route.platform, route.modelId, route.keyId, 'error', estimatedInputTokens, 0, Date.now() - start, 'empty completion (no content, no tool_calls)');
           skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
-          setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
+          setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, req.orgId!, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
           recordRateLimitHit(route.modelDbId);
           lastError = new Error(`empty completion from ${route.displayName}`);
           continue;
@@ -586,8 +608,8 @@ responsesRouter.post('/responses', async (req: Request, res: Response) => {
         sse('response.completed', { response: finalResponse });
         res.end();
 
-        recordRequest(route.platform, route.modelId, route.keyId);
-        recordTokens(route.platform, route.modelId, route.keyId, estimatedInputTokens + totalOutputTokens);
+        recordRequest(route.platform, route.modelId, route.keyId, req.orgId!);
+        recordTokens(route.platform, route.modelId, route.keyId, req.orgId!, estimatedInputTokens + totalOutputTokens);
         recordSuccess(route.modelDbId);
         setStickyModel(messages, route.modelDbId, sessionIdHeader);
         logRequest(route.platform, route.modelId, route.keyId, 'success', estimatedInputTokens, totalOutputTokens, Date.now() - start, null, null, null, null, req.orgId);
@@ -625,14 +647,14 @@ responsesRouter.post('/responses', async (req: Request, res: Response) => {
         if (!text && toolCalls.length === 0) {
           logRequest(route.platform, route.modelId, route.keyId, 'error', estimatedInputTokens, 0, Date.now() - start, 'empty completion (no content, no tool_calls)', null, null, req.orgId);
           skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
-          setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
+          setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, req.orgId!, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
           recordRateLimitHit(route.modelDbId);
           lastError = new Error(`empty completion from ${route.displayName}`);
           continue;
         }
 
-        recordRequest(route.platform, route.modelId, route.keyId);
-        recordTokens(route.platform, route.modelId, route.keyId, result.usage?.total_tokens ?? 0);
+        recordRequest(route.platform, route.modelId, route.keyId, req.orgId!);
+        recordTokens(route.platform, route.modelId, route.keyId, req.orgId!, result.usage?.total_tokens ?? 0);
         recordSuccess(route.modelDbId);
         setStickyModel(messages, route.modelDbId, sessionIdHeader);
 
@@ -666,7 +688,7 @@ responsesRouter.post('/responses', async (req: Request, res: Response) => {
         skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
         setCooldown(route.platform, route.modelId, route.keyId, isPaymentRequiredError(err)
           ? PAYMENT_REQUIRED_COOLDOWN_MS
-          : getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
+          : getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, req.orgId!, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
         recordRateLimitHit(route.modelDbId);
         lastError = err;
         continue;

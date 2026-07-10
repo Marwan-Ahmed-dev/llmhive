@@ -232,11 +232,20 @@ function createTables(db: Database.Database) {
   ensureOrgIdColumn(db, 'requests');
   ensureOrgIdColumn(db, 'fallback_config');
   ensureOrgIdColumn(db, 'settings');
+  // Phase 1.5: per-org rate-limit ledger. Before this, every recordRequest
+  // wrote an unscoped row, so org A's usage leaked into org B's dashboard
+  // and canMakeRequest returned false for org B once org A hit a limit.
+  ensureOrgIdColumn(db, 'rate_limit_usage');
   // Phase 3.3: reasoning_tokens column for thinking-model fairness. NULL
   // means "not reported" (non-reasoning model); analytics treats it as 0.
   ensureReasoningTokensColumn(db);
   // Populate org_id for existing rows with a default organization
   populateDefaultOrgId(db);
+  // Phase 1.5: index that makes per-org lookups on rate_limit_usage O(log n)
+  // and the cross-org contention scan (used by getSharedKeyContention) cheap.
+  db.exec(
+    'CREATE INDEX IF NOT EXISTS idx_rate_limit_usage_org_key ON rate_limit_usage(org_id, key_id, created_at_ms);'
+  );
 }
 
 function ensureReasoningTokensColumn(db: Database.Database) {

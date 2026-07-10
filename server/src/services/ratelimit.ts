@@ -1,6 +1,12 @@
 // Sliding window rate limit tracker with SQLite persistence.
 //
 // Phase 0.1: writes are batched off the hot path.
+// Phase 1.5: ledger is per-org so org A's quota burn does not leak into
+//   org B's dashboard, and canMakeRequest(orgId) only counts THIS org's
+//   usage on the key. Shared-upstream-key contention (one key, many orgs)
+//   is surfaced via getSharedKeyContention — the dashboard can warn an
+//   operator "other orgs are using 80% of this key's daily cap".
+//
 // recordRequest/recordTokens push to an in-memory queue (zero DB I/O on the
 // caller's tick). A debounced flush worker drains the queue into a single
 // batched INSERT, plus one DELETE-pruning sweep per minute. Reads remain
@@ -15,7 +21,8 @@ interface Window {
   tokenTimestamps: { ts: number; tokens: number }[];
 }
 
-// Key format: "platform:modelId:keyId:type" where type is rpm|rpd|tpm|tpd
+// In-memory window keys: include orgId so two orgs sharing a key get
+// independent rolling counts. Format: "platform:modelId:keyId:orgId:type".
 const windows = new Map<string, Window>();
 type RateLimitDb = ReturnType<typeof getDb>;
 type UsageKind = 'request' | 'tokens';
@@ -57,6 +64,7 @@ interface PendingUsageEvent {
   platform: string;
   modelId: string;
   keyId: number;
+  orgId: number;
   kind: UsageKind;
   tokens: number;
   createdAtMs: number;
@@ -73,11 +81,12 @@ function queueUsage(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   kind: UsageKind,
   tokens: number,
   now: number,
 ) {
-  pendingUsage.push({ platform, modelId, keyId, kind, tokens, createdAtMs: now });
+  pendingUsage.push({ platform, modelId, keyId, orgId, kind, tokens, createdAtMs: now });
   scheduleFlush();
 }
 
@@ -96,12 +105,12 @@ export async function flushPendingUsageWrites(): Promise<void> {
   const batch = pendingUsage.splice(0, pendingUsage.length);
   withDb(db => {
     const insert = db.prepare(`
-      INSERT INTO rate_limit_usage (platform, model_id, key_id, kind, tokens, created_at_ms)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO rate_limit_usage (platform, model_id, key_id, org_id, kind, tokens, created_at_ms)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
     const tx = db.transaction((events: PendingUsageEvent[]) => {
       for (const e of events) {
-        insert.run(e.platform, e.modelId, e.keyId, e.kind, e.tokens, e.createdAtMs);
+        insert.run(e.platform, e.modelId, e.keyId, e.orgId, e.kind, e.tokens, e.createdAtMs);
       }
     });
     tx(batch);
@@ -113,53 +122,6 @@ export async function flushPendingUsageWrites(): Promise<void> {
       usagePruneCountForTests++;
     }
   });
-}
-
-// Sum queued (un-flushed) events matching a predicate. Reads use this to
-// stay consistent with writes that are still in the queue.
-function queuedCount(
-  platform: string,
-  modelId: string,
-  keyId: number,
-  kind: UsageKind,
-  windowMs: number,
-  now: number,
-): number {
-  const cutoff = now - windowMs;
-  let n = 0;
-  for (const e of pendingUsage) {
-    if (
-      e.platform === platform &&
-      e.modelId === modelId &&
-      e.keyId === keyId &&
-      e.kind === kind &&
-      e.createdAtMs > cutoff
-    ) {
-      n += kind === 'tokens' ? e.tokens : 1;
-    }
-  }
-  return n;
-}
-
-function queuedProviderRequestCount(
-  platform: string,
-  keyId: number,
-  windowMs: number,
-  now: number,
-): number {
-  const cutoff = now - windowMs;
-  let n = 0;
-  for (const e of pendingUsage) {
-    if (
-      e.platform === platform &&
-      e.keyId === keyId &&
-      e.kind === 'request' &&
-      e.createdAtMs > cutoff
-    ) {
-      n++;
-    }
-  }
-  return n;
 }
 
 // ── Test-only helpers ─────────────────────────────────────────────────────
@@ -187,10 +149,61 @@ export function __resetUsagePruneCountForTests(): void {
   lastPruneAtMs = 0;
 }
 
+function queuedCount(
+  platform: string,
+  modelId: string,
+  keyId: number,
+  orgId: number,
+  kind: UsageKind,
+  windowMs: number,
+  now: number,
+): number {
+  const cutoff = now - windowMs;
+  let n = 0;
+  for (const e of pendingUsage) {
+    if (
+      e.platform === platform &&
+      e.modelId === modelId &&
+      e.keyId === keyId &&
+      e.orgId === orgId &&
+      e.kind === kind &&
+      e.createdAtMs > cutoff
+    ) {
+      n += kind === 'tokens' ? e.tokens : 1;
+    }
+  }
+  return n;
+}
+
+function queuedProviderRequestCount(
+  platform: string,
+  keyId: number,
+  windowMs: number,
+  now: number,
+): number {
+  // Provider-wide count is the SUM across every org sharing the key — that
+  // is what the upstream provider sees. Per-org breakdown is exposed via
+  // getSharedKeyContention.
+  const cutoff = now - windowMs;
+  let n = 0;
+  for (const e of pendingUsage) {
+    if (
+      e.platform === platform &&
+      e.keyId === keyId &&
+      e.kind === 'request' &&
+      e.createdAtMs > cutoff
+    ) {
+      n++;
+    }
+  }
+  return n;
+}
+
 function countPersistedRequests(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   windowMs: number,
   now: number,
 ): number | undefined {
@@ -201,19 +214,21 @@ function countPersistedRequests(
        WHERE platform = ?
          AND model_id = ?
          AND key_id = ?
+         AND org_id = ?
          AND kind = 'request'
          AND created_at_ms > ?
-    `).get(platform, modelId, keyId, now - windowMs) as { used: number };
+    `).get(platform, modelId, keyId, orgId, now - windowMs) as { used: number };
     return row.used;
   });
   if (persisted === undefined) return undefined;
-  return persisted + queuedCount(platform, modelId, keyId, 'request', windowMs, now);
+  return persisted + queuedCount(platform, modelId, keyId, orgId, 'request', windowMs, now);
 }
 
 function sumPersistedTokens(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   windowMs: number,
   now: number,
 ): number | undefined {
@@ -224,13 +239,14 @@ function sumPersistedTokens(
        WHERE platform = ?
          AND model_id = ?
          AND key_id = ?
+         AND org_id = ?
          AND kind = 'tokens'
          AND created_at_ms > ?
-    `).get(platform, modelId, keyId, now - windowMs) as { used: number };
+    `).get(platform, modelId, keyId, orgId, now - windowMs) as { used: number };
     return row.used;
   });
   if (persisted === undefined) return undefined;
-  return persisted + queuedCount(platform, modelId, keyId, 'tokens', windowMs, now);
+  return persisted + queuedCount(platform, modelId, keyId, orgId, 'tokens', windowMs, now);
 }
 
 function memoryRequestCount(key: string, windowMs: number, now: number): number {
@@ -249,42 +265,45 @@ function requestCount(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   windowMs: number,
   now: number,
 ): number {
-  const persisted = countPersistedRequests(platform, modelId, keyId, windowMs, now);
+  const persisted = countPersistedRequests(platform, modelId, keyId, orgId, windowMs, now);
   if (persisted !== undefined) return persisted;
   const type = windowMs === MINUTE ? 'rpm' : 'rpd';
-  return memoryRequestCount(`${platform}:${modelId}:${keyId}:${type}`, windowMs, now);
+  return memoryRequestCount(`${platform}:${modelId}:${keyId}:${orgId}:${type}`, windowMs, now);
 }
 
 function tokenCount(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   windowMs: number,
   now: number,
 ): number {
-  const persisted = sumPersistedTokens(platform, modelId, keyId, windowMs, now);
+  const persisted = sumPersistedTokens(platform, modelId, keyId, orgId, windowMs, now);
   if (persisted !== undefined) return persisted;
   const type = windowMs === MINUTE ? 'tpm' : 'tpd';
-  return memoryTokenCount(`${platform}:${modelId}:${keyId}:${type}`, windowMs, now);
+  return memoryTokenCount(`${platform}:${modelId}:${keyId}:${orgId}:${type}`, windowMs, now);
 }
 
 export function canMakeRequest(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   limits: { rpm: number | null; rpd: number | null; tpm: number | null; tpd: number | null },
 ): boolean {
   const now = Date.now();
 
   if (limits.rpm !== null) {
-    if (requestCount(platform, modelId, keyId, MINUTE, now) >= limits.rpm) return false;
+    if (requestCount(platform, modelId, keyId, orgId, MINUTE, now) >= limits.rpm) return false;
   }
 
   if (limits.rpd !== null) {
-    if (requestCount(platform, modelId, keyId, DAY, now) >= limits.rpd) return false;
+    if (requestCount(platform, modelId, keyId, orgId, DAY, now) >= limits.rpd) return false;
   }
 
   return true;
@@ -294,18 +313,19 @@ export function canUseTokens(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   estimatedTokens: number,
   limits: { tpm: number | null; tpd: number | null },
 ): boolean {
   const now = Date.now();
 
   if (limits.tpm !== null) {
-    const used = tokenCount(platform, modelId, keyId, MINUTE, now);
+    const used = tokenCount(platform, modelId, keyId, orgId, MINUTE, now);
     if (used + estimatedTokens > limits.tpm) return false;
   }
 
   if (limits.tpd !== null) {
-    const used = tokenCount(platform, modelId, keyId, DAY, now);
+    const used = tokenCount(platform, modelId, keyId, orgId, DAY, now);
     if (used + estimatedTokens > limits.tpd) return false;
   }
 
@@ -317,8 +337,13 @@ export function canUseTokens(
 // shared by every model — not per model. OpenRouter's free tier is the classic
 // case: ~1000 requests/day total (50/day if you've bought <10 credits) no
 // matter how many different free models you spread them across. The
-// per-(platform,model,key) rpd ledger can't see that, so without a provider-wide
-// gate the router happily fires (models × rpd) requests and earns surprise 429s.
+// per-(platform,model,key,org) rpd ledger can't see that, so without a
+// provider-wide gate the router happily fires (models × rpd) requests and
+// earns surprise 429s.
+//
+// Phase 1.5: provider-wide count remains the SUM across all orgs sharing
+// the key — that is what the upstream provider sees. Per-org breakdown is
+// exposed separately via getSharedKeyContention.
 //
 // Defaults below; override per provider with an env var, e.g.
 //   PROVIDER_DAILY_REQUEST_CAP_OPENROUTER=50   (set 0 to disable the cap)
@@ -356,17 +381,26 @@ function countPersistedProviderRequests(
   return persisted + queuedProviderRequestCount(platform, keyId, windowMs, now);
 }
 
-// Total requests today for a provider account+key, summed across every model.
+// Total requests today for a provider account+key, summed across every model
+// AND every org (provider-wide is intentionally unscoped by org — the
+// upstream provider sees one account).
 export function providerDailyRequestCount(platform: string, keyId: number, now = Date.now()): number {
   const persisted = countPersistedProviderRequests(platform, keyId, DAY, now);
   if (persisted !== undefined) return persisted;
   // DB-unavailable fallback: sum the per-model rpd windows for this platform+key.
-  // Window key format is "platform:modelId:keyId:rpd" (modelId may contain ':').
+  // Window key format is "platform:modelId:keyId:orgId:rpd" (modelId may contain
+  // ':' — e.g. "deepseek/deepseek-v3.1:free" — so we match the trailing
+  // segments rather than endsWith the whole tail).
+  //   parts[parts.length - 1] === 'rpd'
+  //   parts[parts.length - 3] === String(keyId)
   let total = 0;
   for (const [key, w] of windows) {
-    if (key.startsWith(`${platform}:`) && key.endsWith(`:${keyId}:rpd`)) {
-      total += pruneTimestamps(w.timestamps, DAY, now).length;
-    }
+    if (!key.startsWith(`${platform}:`)) continue;
+    const parts = key.split(':');
+    if (parts.length < 5) continue;
+    if (parts[parts.length - 1] !== 'rpd') continue;
+    if (Number(parts[parts.length - 3]) !== keyId) continue;
+    total += pruneTimestamps(w.timestamps, DAY, now).length;
   }
   return total;
 }
@@ -379,33 +413,119 @@ export function canUseProvider(platform: string, keyId: number, now = Date.now()
   return providerDailyRequestCount(platform, keyId, now) < cap;
 }
 
-export function recordRequest(platform: string, modelId: string, keyId: number) {
+// ── Shared-upstream-key contention (Phase 1.5) ──
+//
+// When multiple orgs share the same upstream API key (a common pattern: a
+// friend group runs their own orgs but pools one free-tier key), the
+// per-org ledger alone hides the upstream-side reality. This helper
+// decomposes the day's usage on a (platform, keyId) into "this org" vs
+// "other orgs" so the dashboard can warn operators they're sharing a
+// saturating key.
+//
+// Returns null when no other orgs share the key (no contention to surface).
+// Otherwise returns counts in the day window. The router does NOT block on
+// contention — this is a reporting/UI concern; the operator can choose to
+// rotate the key or split the pool.
+export interface SharedKeyContention {
+  thisOrg: number;
+  others: number;
+  total: number;
+  /** Number of distinct other orgs sharing the key. */
+  otherOrgCount: number;
+}
+export function getSharedKeyContention(
+  platform: string,
+  keyId: number,
+  orgId: number,
+  now: number = Date.now(),
+): SharedKeyContention | null {
+  // Persisted + queued counts per org for the day window.
+  const withDbRow = withDb(db => {
+    return db.prepare(`
+      SELECT org_id, COUNT(*) AS used
+        FROM rate_limit_usage
+       WHERE platform = ?
+         AND key_id = ?
+         AND kind = 'request'
+         AND created_at_ms > ?
+       GROUP BY org_id
+    `).all(platform, keyId, now - DAY) as { org_id: number; used: number }[];
+  });
+  const byOrg: Map<number, number> = new Map();
+  if (withDbRow) {
+    for (const r of withDbRow) byOrg.set(r.org_id, r.used);
+  } else {
+    // DB unavailable — sum from the in-memory windows keyed by orgId.
+    for (const [key, w] of windows) {
+      // Window key: "platform:modelId:keyId:orgId:rpd"
+      // modelId may contain ':', so use endsWith + a manual prefix match.
+      if (!key.startsWith(`${platform}:`)) continue;
+      if (!key.endsWith(`:${keyId}:rpd`)) continue;
+      const parts = key.split(':');
+      // parts = [platform, ...modelId, keyId, orgId, 'rpd'] — modelId may be multi-segment
+      const orgIdStr = parts[parts.length - 2];
+      const o = Number(orgIdStr);
+      if (!Number.isFinite(o)) continue;
+      byOrg.set(o, (byOrg.get(o) ?? 0) + pruneTimestamps(w.timestamps, DAY, now).length);
+    }
+  }
+  // Include any queued events that haven't flushed yet.
+  for (const e of pendingUsage) {
+    if (
+      e.platform === platform &&
+      e.keyId === keyId &&
+      e.kind === 'request' &&
+      e.createdAtMs > now - DAY
+    ) {
+      byOrg.set(e.orgId, (byOrg.get(e.orgId) ?? 0) + 1);
+    }
+  }
+
+  const thisOrg = byOrg.get(orgId) ?? 0;
+  let others = 0;
+  let otherOrgCount = 0;
+  for (const [o, n] of byOrg) {
+    if (o === orgId) continue;
+    others += n;
+    otherOrgCount += 1;
+  }
+  if (otherOrgCount === 0) return null;
+  return { thisOrg, others, total: thisOrg + others, otherOrgCount };
+}
+
+export function recordRequest(
+  platform: string,
+  modelId: string,
+  keyId: number,
+  orgId: number,
+) {
   const now = Date.now();
 
-  const rpmKey = `${platform}:${modelId}:${keyId}:rpm`;
+  const rpmKey = `${platform}:${modelId}:${keyId}:${orgId}:rpm`;
   getWindow(rpmKey).timestamps.push(now);
 
-  const rpdKey = `${platform}:${modelId}:${keyId}:rpd`;
+  const rpdKey = `${platform}:${modelId}:${keyId}:${orgId}:rpd`;
   getWindow(rpdKey).timestamps.push(now);
 
-  queueUsage(platform, modelId, keyId, 'request', 0, now);
+  queueUsage(platform, modelId, keyId, orgId, 'request', 0, now);
 }
 
 export function recordTokens(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   tokens: number,
 ) {
   const now = Date.now();
 
-  const tpmKey = `${platform}:${modelId}:${keyId}:tpm`;
+  const tpmKey = `${platform}:${modelId}:${keyId}:${orgId}:tpm`;
   getWindow(tpmKey).tokenTimestamps.push({ ts: now, tokens });
 
-  const tpdKey = `${platform}:${modelId}:${keyId}:tpd`;
+  const tpdKey = `${platform}:${modelId}:${keyId}:${orgId}:tpd`;
   getWindow(tpdKey).tokenTimestamps.push({ ts: now, tokens });
 
-  queueUsage(platform, modelId, keyId, 'tokens', tokens, now);
+  queueUsage(platform, modelId, keyId, orgId, 'tokens', tokens, now);
 }
 
 // Cooldown: when a provider returns 429, block that model+key for a period
@@ -499,14 +619,15 @@ export function getCooldownDurationForLimit(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   limits: { rpd: number | null; tpd: number | null },
   retryAfterMs?: number | null,
 ): number {
   const now = Date.now();
   const rpdExhausted =
-    limits.rpd !== null && requestCount(platform, modelId, keyId, DAY, now) >= limits.rpd;
+    limits.rpd !== null && requestCount(platform, modelId, keyId, orgId, DAY, now) >= limits.rpd;
   const tpdExhausted =
-    limits.tpd !== null && tokenCount(platform, modelId, keyId, DAY, now) >= limits.tpd;
+    limits.tpd !== null && tokenCount(platform, modelId, keyId, orgId, DAY, now) >= limits.tpd;
   const base = (rpdExhausted || tpdExhausted)
     ? getNextCooldownDuration(platform, modelId, keyId)
     : TRANSIENT_COOLDOWN_MS;
@@ -590,13 +711,27 @@ export function getRateLimitStatus(
   platform: string,
   modelId: string,
   keyId: number,
+  orgId: number,
   limits: { rpm: number | null; rpd: number | null; tpm: number | null; tpd: number | null },
 ) {
   const now = Date.now();
 
-  return {
-    rpm: { used: requestCount(platform, modelId, keyId, MINUTE, now), limit: limits.rpm },
-    rpd: { used: requestCount(platform, modelId, keyId, DAY, now), limit: limits.rpd },
-    tpm: { used: tokenCount(platform, modelId, keyId, MINUTE, now), limit: limits.tpm },
+  const status: {
+    rpm: { used: number; limit: number | null };
+    rpd: { used: number; limit: number | null };
+    tpm: { used: number; limit: number | null };
+    tpd: { used: number; limit: number | null };
+    sharedContention?: SharedKeyContention;
+  } = {
+    rpm: { used: requestCount(platform, modelId, keyId, orgId, MINUTE, now), limit: limits.rpm },
+    rpd: { used: requestCount(platform, modelId, keyId, orgId, DAY, now), limit: limits.rpd },
+    tpm: { used: tokenCount(platform, modelId, keyId, orgId, MINUTE, now), limit: limits.tpm },
+    tpd: { used: tokenCount(platform, modelId, keyId, orgId, DAY, now), limit: limits.tpd },
   };
+  // Surface the shared-key warning so the dashboard can render it. We always
+  // attach the field when there ARE other orgs sharing the key (even if
+  // others is small) so the UI has the data to decide its own threshold.
+  const contention = getSharedKeyContention(platform, keyId, orgId, now);
+  if (contention !== null) status.sharedContention = contention;
+  return status;
 }

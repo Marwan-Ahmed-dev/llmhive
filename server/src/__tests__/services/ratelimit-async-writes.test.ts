@@ -1,4 +1,5 @@
 // Phase 0.1: rate-limit writes must come off the hot request path.
+// Phase 1.5: ledger rows are now per-org (org_id is part of the row).
 //
 // Upstream `recordUsage()` (services/ratelimit.ts:49-54) ran an INSERT and a
 // DELETE on SQLite synchronously for every recorded request/token usage event.
@@ -10,6 +11,7 @@
 //      (so the router's quota math stays correct between writes and flushes)
 //   3. flushPendingUsageWrites() persists everything queued, deterministically
 //   4. the "prune stale rows" DELETE is debounced — not run on every write
+//   5. org_id is part of every persisted row (Phase 1.5)
 //
 // Tests must be deterministic on a serial in-memory SQLite (vitest fileParallelism=false).
 
@@ -29,6 +31,7 @@ import {
 } from '../../services/ratelimit.js';
 
 const TEST_DB_PATH = `/tmp/llmhive-ratelimit-async-${Date.now()}-${Math.random()}.db`;
+const TEST_ORG = 1;
 
 function removeDbFile(dbPath: string) {
   for (const suffix of ['', '-shm', '-wal']) {
@@ -40,13 +43,11 @@ function removeDbFile(dbPath: string) {
   }
 }
 
-describe('rate-limit async writes (Phase 0.1)', () => {
+describe('rate-limit async writes (Phase 0.1 / 1.5 per-org)', () => {
   let testId: number;
 
   beforeAll(() => {
     process.env.ENCRYPTION_KEY = '0'.repeat(64);
-    // Use a real file so we can verify SQLite-side state. :memory: is fine too
-    // but a file makes the "flushed rows are queryable" assertion unambiguous.
     initDb(TEST_DB_PATH);
   });
 
@@ -65,9 +66,8 @@ describe('rate-limit async writes (Phase 0.1)', () => {
     const db = getDb();
     const prepareSpy = vi.spyOn(db, 'prepare');
 
-    recordRequest('groq', `async-${testId}`, testId);
+    recordRequest('groq', `async-${testId}`, testId, TEST_ORG);
 
-    // Hot path must be a pure queue push — zero DB statements prepared.
     expect(prepareSpy).not.toHaveBeenCalled();
     expect(__getUsageQueueSizeForTests()).toBe(1);
 
@@ -78,7 +78,7 @@ describe('rate-limit async writes (Phase 0.1)', () => {
     const db = getDb();
     const prepareSpy = vi.spyOn(db, 'prepare');
 
-    recordTokens('groq', `async-${testId}`, testId, 1234);
+    recordTokens('groq', `async-${testId}`, testId, TEST_ORG, 1234);
 
     expect(prepareSpy).not.toHaveBeenCalled();
     expect(__getUsageQueueSizeForTests()).toBe(1);
@@ -91,15 +91,12 @@ describe('rate-limit async writes (Phase 0.1)', () => {
     const model = `consistency-${testId}`;
     const limits = { rpm: 1, rpd: null, tpm: null, tpd: null };
 
-    // Before any record, room for 1 request.
-    expect(canMakeRequest(platform, model, testId, limits)).toBe(true);
+    expect(canMakeRequest(platform, model, testId, TEST_ORG, limits)).toBe(true);
 
-    recordRequest(platform, model, testId);
+    recordRequest(platform, model, testId, TEST_ORG);
 
-    // The write is still in the queue (not flushed), but the limiter must
-    // already count it — otherwise the router would burst past the RPM cap.
     expect(__getUsageQueueSizeForTests()).toBeGreaterThan(0);
-    expect(canMakeRequest(platform, model, testId, limits)).toBe(false);
+    expect(canMakeRequest(platform, model, testId, TEST_ORG, limits)).toBe(false);
   });
 
   it('canUseTokens sees a queued (un-flushed) recordTokens in the same tick', () => {
@@ -107,22 +104,21 @@ describe('rate-limit async writes (Phase 0.1)', () => {
     const model = `consistency-${testId}`;
     const limits = { tpm: 1000, tpd: null };
 
-    expect(canUseTokens(platform, model, testId, 500, limits)).toBe(true);
+    expect(canUseTokens(platform, model, testId, TEST_ORG, 500, limits)).toBe(true);
 
-    recordTokens(platform, model, testId, 600);
+    recordTokens(platform, model, testId, TEST_ORG, 600);
 
     expect(__getUsageQueueSizeForTests()).toBeGreaterThan(0);
-    // 600 already used; 500 more would exceed 1000.
-    expect(canUseTokens(platform, model, testId, 500, limits)).toBe(false);
+    expect(canUseTokens(platform, model, testId, TEST_ORG, 500, limits)).toBe(false);
   });
 
   it('flushPendingUsageWrites persists everything queued and empties the queue', async () => {
     const platform = 'openrouter';
     const model = `flush-${testId}`;
 
-    recordRequest(platform, model, testId);
-    recordRequest(platform, model, testId);
-    recordTokens(platform, model, testId, 500);
+    recordRequest(platform, model, testId, TEST_ORG);
+    recordRequest(platform, model, testId, TEST_ORG);
+    recordTokens(platform, model, testId, TEST_ORG, 500);
 
     expect(__getUsageQueueSizeForTests()).toBe(3);
 
@@ -138,25 +134,35 @@ describe('rate-limit async writes (Phase 0.1)', () => {
           COALESCE(SUM(CASE WHEN kind = 'request' THEN 1 ELSE 0 END), 0) AS reqs,
           COALESCE(SUM(CASE WHEN kind = 'tokens'  THEN tokens ELSE 0 END), 0) AS tokens
         FROM rate_limit_usage
-        WHERE platform = ? AND model_id = ? AND key_id = ?
+        WHERE platform = ? AND model_id = ? AND key_id = ? AND org_id = ?
       `)
-      .get(platform, model, testId) as { rows: number; reqs: number; tokens: number };
+      .get(platform, model, testId, TEST_ORG) as { rows: number; reqs: number; tokens: number };
 
     expect(row.rows).toBe(3);
     expect(row.reqs).toBe(2);
     expect(row.tokens).toBe(500);
   });
 
+  it('persisted rows carry org_id (Phase 1.5 — per-org ledger)', async () => {
+    const platform = 'groq';
+    const model = `orgtag-${testId}`;
+
+    recordRequest(platform, model, testId, TEST_ORG);
+    await flushPendingUsageWrites();
+
+    const row = getDb()
+      .prepare('SELECT org_id FROM rate_limit_usage WHERE model_id = ? LIMIT 1')
+      .get(model) as { org_id: number };
+    expect(row.org_id).toBe(TEST_ORG);
+  });
+
   it('prune of stale rows is debounced — not invoked on every write', async () => {
     const platform = 'groq';
     const model = `prune-${testId}`;
 
-    // 50 writes in a tight loop: previously each call did an INSERT + DELETE.
-    // Post-refactor, the DELETE side should fire at most once per flush.
-    for (let i = 0; i < 50; i++) recordRequest(platform, model, testId);
+    for (let i = 0; i < 50; i++) recordRequest(platform, model, testId, TEST_ORG);
     await flushPendingUsageWrites();
 
-    // Prune is allowed to run zero or one time during a single flush burst.
     expect(__getUsagePruneCountForTests()).toBeLessThanOrEqual(1);
   });
 });

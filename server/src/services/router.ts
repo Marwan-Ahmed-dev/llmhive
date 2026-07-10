@@ -679,8 +679,13 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
       continue;
     }
     if (!canUseProvider(entry.platform, key.id)) continue;
-    if (!canMakeRequest(entry.platform, entry.model_id, key.id, limits)) continue;
-    if (!canUseTokens(entry.platform, entry.model_id, key.id, estimatedTokens, limits)) continue;
+    // key.org_id is non-null in the schema (api_keys.org_id NOT NULL after the
+    // Phase 1.1 migration + backfill), but TypeScript's row type still
+    // allows null. Fall back to the seeded "personal" org (1) if a row
+    // somehow ended up with a NULL org_id.
+    const keyOrgId = key.org_id ?? 1;
+    if (!canMakeRequest(entry.platform, entry.model_id, key.id, keyOrgId, limits)) continue;
+    if (!canUseTokens(entry.platform, entry.model_id, key.id, keyOrgId, estimatedTokens, limits)) continue;
 
   let decryptedKey: string;
   try {
@@ -805,7 +810,7 @@ export function getOrderedFusionChain(orgId?: number): FusionCandidate[] {
       (e.key_id == null || kid === e.key_id) &&
       !isOnCooldown(e.platform, e.model_id, kid) &&
       canUseProvider(e.platform, kid) &&
-      canMakeRequest(e.platform, e.model_id, kid, limits),
+      canMakeRequest(e.platform, e.model_id, kid, orgId ?? 1, limits),
     );
   });
 
