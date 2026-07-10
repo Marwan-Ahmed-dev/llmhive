@@ -16,6 +16,7 @@ import { settingsRouter } from './routes/settings.js';
 import { premiumRouter } from './routes/premium.js';
 import { authRouter } from './routes/auth.js';
 import { apiTokensRouter } from './routes/api-tokens.js';
+import { orgsRouter } from './routes/orgs.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -76,6 +77,7 @@ export function createApp() {
   app.use('/api/settings', requireAuth, settingsRouter);
   app.use('/api/premium', requireAuth, premiumRouter);
   app.use('/api/api-tokens', requireAuth, apiTokensRouter);
+  app.use('/api/orgs', requireAuth, orgsRouter);
 
   // OpenAI-compatible proxy. Per-IP rate limiting (#35 item #6) runs first so
   // it throttles unauthenticated brute-force / flood attempts before any
