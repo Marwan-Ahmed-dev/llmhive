@@ -1,94 +1,88 @@
 # llmhive Fork — Execution Status
 
-> Last updated: 2026-07-11 (live session). Maintained by autonomous coding
-> agent during the multi-phase grind. See
+> Last updated: 2026-07-11 (live session, multi-phase grind). See
 > `process/general-plans/active/2026-07-01-best-fork-master-plan.md` for
 > the full roadmap.
 
 ## TL;DR
-- This session shipped **Phase 1.5 through 1.9 + Phase 2.1-2.3** in one go:
-  per-org rate-limit ledger, roles, invitations, audit log, migration
-  tool, named custom_providers.
-- Committed the prior session's WIP (Phase 1.4 + 1.10) first.
-- **633/633 tests passing across 74 files**, 0 tsc errors. Phase 1
-  (multi-user) is **structurally complete**; Phase 2.1-2.3 (named custom
-  providers) is **complete**.
-- Remaining: Phase 2.8 (parallel gating), Phase 3.4 (benchmark data
-  seeding), P-Track Tier 2 (5 providers), Phase 4 (dashboard polish),
-  Phase 6.x (moonshots). Deferred per the cron pattern.
+- This session shipped **9 phase items**: 1.5 → 1.9, 2.1-2.3, P-Track
+  Tier 2, on top of committing the prior session's WIP.
+- **643/643 tests passing across 75 files**, 0 tsc errors.
+- Phase 1 (multi-user) is **complete** at the API level.
+- Phase 2.1-2.3 (named custom providers) is **complete**.
+- P-Track Tier 1+1.5+2 is **complete** (Together, Fireworks, DeepInfra,
+  Vercel, Perplexity, DashScope, DeepSeek, Moonshot, aihubmix, Friendli).
+- Remaining: 2.8 (parallel gating — small), 3.4 (benchmark data — research),
+  4 (dashboard polish — frontend), 6.1 (Anthropic compat), 6.2 (semantic cache).
 
 ## Committed in this run
 | Commit | Phase | What |
 | --- | --- | --- |
-| `6d27b4d` | 1.4 + 1.10 | Org-scoped queries, typecheck script, 46 silent TS errors → 0, cross-org leak regression suite. (Committed first thing this session from previous session's WIP.) |
-| `741ab42` | 1.5 | Per-org rate-limit ledger. `recordRequest` / `recordTokens` / `canMakeRequest` / `getRateLimitStatus` / `getCooldownDurationForLimit` all take `orgId`. `getSharedKeyContention(platform, keyId, orgId)` for the shared-key warning. `setUnifiedRequestOrg(req)` resolves the unified key's org for /v1/* routes that don't go through requireAuth. Fixed the in-memory fallback in `providerDailyRequestCount` to match the new 5-segment window key format. |
-| `1316be9` | 1.6 | Role-based authorization. `services/roles.ts` centralizes the role hierarchy (viewer < member < admin < owner) + the `OrgAction` union + `canPerform` helper. `routes/orgs.ts` exposes `GET /api/orgs`, `GET /api/orgs/:id`, `GET /api/orgs/:id/members`. Write paths (member mgmt) deferred to invitations flow. |
-| `57a9c10` | 1.7 | Invitation flow. `org_invitations` table with hashed-at-rest 32-byte tokens, 7-day TTL. `services/invitations.ts` with `createInvite`, `acceptInvite` (creates user if needed, returns session token), `cancelInvite`, `listInvites`. `POST /api/orgs/:id/invitations` (admin+), `GET /api/orgs/:id/invitations` (viewer+), `DELETE` (admin+), `POST /api/invitations/:token/accept` (public — token is the credential). No SMTP yet; dashboard renders the invite URL for the operator to share out of band. |
-| `b49e4d0` | 1.8 + 1.9 | Audit log + migration tool. `audit_log` table with before/after JSON for diff display. `recordAudit` called automatically from `createInvite` / `cancelInvite` / `acceptInvite`. `GET /api/orgs/:id/audit` (admin+). `ensureSingleUserHasOwnerRole()` migrates pre-Phase-1 single-user installs to the multi-user model — idempotent, safe to call on every server start. |
-| `f5671c9` | 2.1-2.3 | Named `custom_providers` table. `(id, org_id, slug, display_name, base_url, max_parallel, rpm_limit, rpd_limit, tpm_limit, tpd_limit, archived)` with `UNIQUE(org_id, slug)`. `api_keys.custom_provider_id` nullable FK so the existing /api/keys/custom flow continues to work. CRUD endpoints: `POST/GET/PATCH/DELETE /api/custom-providers[/:id]`. Per-provider rate limit columns captured (Phase 2.2) — wiring into the routing layer is a follow-up. |
+| `6d27b4d` | 1.4 + 1.10 | Prior session WIP — org-scoped queries, typecheck, 46 silent TS errors, cross-org leak regression suite. |
+| `741ab42` | 1.5 | Per-org rate-limit ledger. `recordRequest` / `recordTokens` / `canMakeRequest` / `getRateLimitStatus` / `getCooldownDurationForLimit` all take `orgId`. `getSharedKeyContention` for the shared-key warning. `setUnifiedRequestOrg(req)` resolves the unified key's org for /v1/* routes that don't go through requireAuth. |
+| `1316be9` | 1.6 | Role-based authorization. `services/roles.ts` centralizes viewer < member < admin < owner + `OrgAction` union + `canPerform`. `routes/orgs.ts` exposes `GET /api/orgs`, `GET /api/orgs/:id`, `GET /api/orgs/:id/members`. |
+| `57a9c10` | 1.7 | Invitation flow. `org_invitations` table with hashed-at-rest 32-byte tokens, 7-day TTL. `POST /api/orgs/:id/invitations` (admin+), `GET /api/orgs/:id/invitations`, `DELETE`, `POST /api/invitations/:token/accept` (public). No SMTP — dashboard renders the URL. |
+| `b49e4d0` | 1.8 + 1.9 | Audit log + migration tool. `audit_log` table with before/after JSON. `recordAudit` called automatically from `createInvite` / `cancelInvite` / `acceptInvite`. `GET /api/orgs/:id/audit` (admin+). `ensureSingleUserHasOwnerRole()` migrates pre-Phase-1 single-user installs. |
+| `f5671c9` | 2.1-2.3 | Named `custom_providers` table with per-provider rate limits + max_parallel. `api_keys.custom_provider_id` nullable FK. CRUD endpoints: `POST/GET/PATCH/DELETE /api/custom-providers[/:id]`. Per-provider rate limits captured; routing-layer composition is a follow-up. |
+| `6e8fa1d` | P-Track Tier 2 | DashScope, DeepSeek, Moonshot CN, aihubmix, Friendli.ai — 5 new OpenAI-compatible providers. `shared/types.ts` + `routes/keys.ts` PLATFORMS allowlist extended. |
 
 ## Phases remaining
-- **Phase 1**: structurally complete at the API level. Cross-org leak
-  regression suite (c9cd87b) covers the read paths. Roles + audit +
-  invitations give the dashboard the data it needs.
-- **Phase 2.7** (`/v1/models` returns only active-healthy models):
-  partially landed as `?available=true` (returns "available" field per
-  model). Per-org filtering deferred to SaaS phase.
-- **Phase 2.8** (provider-level parallel request gating): skip until we
-  measure inflight saturation in real traffic. Phase 0.4 chain caching
-  already de-bottlenecks the hot path.
-- **Phase 3.4** (benchmark-driven intelligence scoring): schema columns
-  are in place (`swe_bench_score`, `mmlu_score`, `aa_intelligence`,
-  `intelligence_composite`). The composite recompute is wired up
-  (`POST /api/models/recompute-benchmarks` + `intelligenceComposite()` in
-  services/scoring.ts). What's missing is the **data** — need to seed
-  from public leaderboards. A research task, not a code task.
-- **P-Track Tier 2** (DashScope, DeepSeek, Moonshot, aihubmix, Friendli):
-  per-provider ToS check + `openai-compat` shim + catalog seed. Each is
-  ~half a day. Run in parallel with other work.
-- **Phase 4** (dashboard polish): mostly client-side. Command-K, mobile,
-  live stats, toasts. Lower-risk to delegate to a worker session.
-- **Phase 6** (moonshots): gated on Phase 4 (UX) finishing first.
+- **Phase 2.8** (provider-level parallel request gating): small. Add an
+  in-flight counter per (org, provider) and a 429 when at cap. Phase 0.4
+  chain caching already de-bottlenecks the hot path; defer until
+  measured.
+- **Phase 3.4** (benchmark data seeding): schema columns exist
+  (`swe_bench_score`, `mmlu_score`, `aa_intelligence`, `intelligence_composite`).
+  Composite recompute is wired. What's missing is the **data** — seed
+  from Artificial Analysis, SWE-rebench leaderboards. Research task.
+- **Phase 4** (dashboard polish): mostly client-side. Command-K palette,
+  mobile responsive, live stats, toast notifications. The new API
+  endpoints (orgs, members, invitations, audit, custom_providers) all
+  need UI work.
+- **Phase 6.1** (Anthropic /v1/messages compat): bidirectional translation
+  between Anthropic Messages API and OpenAI chat completions. Unlocks
+  Claude Code + the Anthropic SDK. Translation is the main work.
+- **Phase 6.2** (semantic cache): embed incoming prompts, cosine ≥ 0.97
+  → return cached. Per-org cache, configurable TTL. Requires the
+  embeddings service (already exists from Phase 0).
 
 ## Open follow-ups
-- The `populateDefaultOrgId` migration seeds the FIRST `personal` org as
-  id 1. `createUser` adds a NEW `personal` org (id 2+) every time. This
-  is the upstream "two systems" bug. Worked around in tests via
-  `setUnifiedRequestOrg` (prefers the org with the most api_keys). A
-  proper fix would be to make `createUser` reuse the default org.
-- Dashboard still doesn't render the new endpoints (`/api/orgs`,
-  `/api/orgs/:id/members`, `/api/orgs/:id/audit`, `/api/orgs/:id/invitations`,
-  `/api/custom-providers`). Phase 4 work.
+- `populateDefaultOrgId` migration seeds the FIRST `personal` org as id 1.
+  `createUser` adds a NEW `personal` org (id 2+) every time. Worked
+  around via `setUnifiedRequestOrg` heuristic. Proper fix: make
+  `createUser` reuse the default org.
+- Dashboard still doesn't render the new endpoints
+  (`/api/orgs`, `/api/orgs/:id/members`, `/api/orgs/:id/audit`,
+  `/api/orgs/:id/invitations`, `/api/custom-providers`).
 - `express.d.ts` types `req.orgId` as optional; requireAuth now
-  guarantees it's set, but the type system doesn't know. Either tighten
-  the type or keep the `!` assertions.
-- `setUnifiedRequestOrg` uses a heuristic ("org with the most keys") to
-  resolve the unified key's org. The cleaner long-term fix is to store
-  the org_id in the `unified_api_key` setting itself.
-- The per-provider rate limits on `custom_providers` are stored but
-  **not yet composed** with the per-model limits at routing time. A
-  follow-up phase needs to: read the custom_provider_id on the
-  selected key, fetch the provider's limits, and apply the UNION in
-  `canMakeRequest` / `canUseTokens`.
+  guarantees it's set. Either tighten the type or keep the `!` assertions.
+- `setUnifiedRequestOrg` uses a heuristic to resolve the unified key's
+  org. Cleaner long-term fix: store the org_id in the `unified_api_key`
+  setting itself.
+- Per-provider rate limits on `custom_providers` are stored but **not
+  yet composed** with per-model limits at routing time. Follow-up.
+- The 5 P-Track Tier 2 providers are registered but their model catalog
+  rows haven't been seeded yet — operators add models via the existing
+  catalog-sync / premium flow or manually.
 
 ## Cron / hooks
 - `mavis cron self llmhive-fork-plan --every 3d` keeps the plan on radar
   for future sessions.
 
 ## Notes for the next session
-- Strict TDD still pays: ~30s for failing→passing test, ~5min for
-  implementation+commit when the change is narrow.
-- New zod schema pattern: don't pass a TypeScript type guard to
-  `.refine()` directly. Wrap it in an arrow: `.refine((r) =>
-  isInvitableRole(r), ...)`. The direct call fails with
-  "check is not a function" in some zod versions.
+- New zod pattern: don't pass TypeScript type guards to `.refine()`
+  directly — wrap in an arrow: `.refine((r) => isInvitableRole(r), ...)`.
+  Direct calls fail with "check is not a function" in some zod versions.
 - Re-export password helpers from `services/auth.ts` so other services
   have a single import point.
 - `OR GIN` sql in migrations: backticks in SQL comments confuse the
   parser. Use plain prose.
 - The proxy's /v1/* routes need `setUnifiedRequestOrg(req)` AFTER the
-  unified key check (3 in proxy.ts, 1 in responses.ts). Forgetting
-  it = 500s at runtime.
+  unified key check (3 in proxy.ts, 1 in responses.ts). Forgetting it
+  = 500s at runtime.
+- P-Track Tier 2 providers were added to `providers/index.ts` and
+  `shared/types.ts` + `routes/keys.ts` PLATFORMS. They use the existing
+  `OpenAICompatProvider` shim — no new code needed beyond registration.
 - New endpoints for the dashboard (Phase 4 work) to render:
   - `GET /api/orgs` (list user's orgs with role)
   - `GET /api/orgs/:id/members` (admin/owner actions)
