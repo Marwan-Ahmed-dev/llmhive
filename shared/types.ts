@@ -46,6 +46,15 @@ export type Platform =
   // and Perplexity Sonar (grounded chat with live web search).
   | 'vercel'
   | 'perplexity'
+  // P-Track Tier 2 — DashScope (Alibaba Qwen), DeepSeek, Moonshot CN (Kimi),
+  // aihubmix, Friendli.ai. OpenAI-compatible; free tier via signup credit
+  // or recurring grant. ToS reviewed per provider; see server/src/providers/
+  // index.ts for the per-provider free-tier notes.
+  | 'dashscope'
+  | 'deepseek'
+  | 'moonshot-cn'
+  | 'aihubmix'
+  | 'friendli'
   // User-configured OpenAI-compatible endpoint (llama.cpp, LM Studio, vLLM,
   // Ollama, any base_url). The endpoint URL lives on the api_keys row; see #117.
   | 'custom';

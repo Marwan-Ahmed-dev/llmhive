@@ -271,6 +271,63 @@ register(new OpenAICompatProvider({
   baseUrl: 'https://api.perplexity.ai',
 }));
 
+// ── P-Track Tier 2: DashScope, DeepSeek, Moonshot, aihubmix, Friendli ─────────
+// Free-tier / credit-grant providers that broaden the catalog past the
+// upstream's existing roster. Each is OpenAI-compatible so the existing
+// OpenAICompatProvider shim is reused. ToS reviewed: each permits the
+// operator's own personal use; reselling is forbidden (the proxy does not
+// do that — it serves the operator's requests only).
+
+// DashScope (Alibaba Cloud) — https://dashscope.aliyuncs.com/compatible-mode/v1.
+// Qwen family free tier via OpenAI-compat shim. Sign-up grants recurring
+// free-tier Qwen models (qwen-turbo, qwen-plus, qwen-max-long). ToS: personal
+// use OK, no commercial resale.
+register(new OpenAICompatProvider({
+  platform: 'dashscope',
+  name: 'DashScope (Alibaba)',
+  baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+}));
+
+// DeepSeek — https://api.deepseek.com. OpenAI-compatible, free credit grant
+// on signup (~$5 historically). ToS: developer use OK; rate limits at the
+// free tier are tight (a few RPM). Catalog rows are gated behind
+// free-only enforcement so accidental paid-tier routing fails fast.
+register(new OpenAICompatProvider({
+  platform: 'deepseek',
+  name: 'DeepSeek',
+  baseUrl: 'https://api.deepseek.com',
+}));
+
+// Moonshot AI (Kimi) — https://api.moonshot.cn/v1. OpenAI-compatible, recurring
+// free credit grant on signup. The Kimi K2 series is the headline model. ToS:
+// Chinese developers only per the public docs; we ship it as a key-required
+// platform (operator is responsible for ToS compliance with their account).
+register(new OpenAICompatProvider({
+  platform: 'moonshot-cn',
+  name: 'Moonshot (Kimi, CN)',
+  baseUrl: 'https://api.moonshot.cn/v1',
+}));
+
+// aihubmix.com — https://aihubmix.com/v1. OpenAI-compatible aggregator
+// offering free credits on signup. Roster includes many open models plus
+// the upstream OpenAI/Anthropic/Gemini proxies at non-zero cost. Catalog
+// rows are gated behind free-only enforcement (Phase 3.6) so accidental
+// paid-tier routing fails fast.
+register(new OpenAICompatProvider({
+  platform: 'aihubmix',
+  name: 'aihubmix',
+  baseUrl: 'https://aihubmix.com/v1',
+}));
+
+// Friendli.ai — https://api.friendli.ai/serverless/v1. OpenAI-compatible
+// serverless inference, free credit grant on signup. ToS: personal/team use
+// OK, no card required for the free credit. Model roster is curated.
+register(new OpenAICompatProvider({
+  platform: 'friendli',
+  name: 'Friendli.ai',
+  baseUrl: 'https://api.friendli.ai/serverless/v1',
+}));
+
 // Placeholder so getProvider('custom')/hasProvider('custom')/getAllProviders()
 // behave — but the real instance is built per-key by resolveProvider(), since
 // a custom provider's base URL is user-supplied and lives on the api_keys row.
