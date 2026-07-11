@@ -25,11 +25,13 @@ interface CommandItem {
 }
 
 const ITEMS: CommandItem[] = [
+  { id: 'p-dashboard', label: 'Dashboard', description: 'Overview, traffic, key health', group: 'Pages', path: '/', keywords: ['home', 'overview', 'status'] },
   { id: 'p-models', label: 'Models', description: 'Catalog + fallback chain', group: 'Pages', path: '/models', keywords: ['catalog', 'fallback', 'chain'] },
   { id: 'p-playground', label: 'Playground', description: 'Try a prompt against any model', group: 'Pages', path: '/playground', keywords: ['chat', 'try', 'prompt'] },
   { id: 'p-keys', label: 'Keys', description: 'API key + provider keys', group: 'Pages', path: '/keys', keywords: ['api', 'provider', 'credentials'] },
   { id: 'p-analytics', label: 'Analytics', description: 'Request volume + per-model stats', group: 'Pages', path: '/analytics', keywords: ['stats', 'usage', 'requests'] },
-  { id: 'p-premium', label: 'Premium', description: 'Catalog sync + paid equivalents', group: 'Pages', path: '/premium', keywords: ['catalog', 'paid'] },
+  { id: 'p-orgs', label: 'Organization', description: 'Members, invitations, audit log', group: 'Pages', path: '/orgs', keywords: ['team', 'roles', 'members'] },
+  { id: 'p-custom', label: 'Custom providers', description: 'OpenAI-compatible endpoints', group: 'Pages', path: '/custom-providers', keywords: ['proxy', 'endpoint'] },
   { id: 'a-copy-key', label: 'Copy unified API key', description: 'Copy the bearer key to the clipboard', group: 'Actions', action: 'copy-unified-key' },
   { id: 'a-refresh-models', label: 'Refresh model catalog', description: 'Re-fetch the signed catalog from upstream', group: 'Actions', action: 'refresh-models' },
   { id: 'a-open-docs', label: 'Open documentation', description: 'README + phase plan on GitHub', group: 'Actions', action: 'open-docs' },
