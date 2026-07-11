@@ -49,13 +49,26 @@ function AuthForm({ mode, onAuthed }: { mode: 'setup' | 'login'; onAuthed: () =>
 
   return (
     <Centered>
-      <div className="mb-6 flex items-center gap-2">
-        <span className="inline-block size-2 rounded-full bg-foreground" />
-        <span className="font-semibold tracking-tight text-sm">FreeLLMAPI</span>
+      <div className="mb-6 flex items-center gap-2.5">
+        <span
+          className="grid place-items-center size-8 rounded-lg bg-gradient-to-br from-primary to-chart-2 text-primary-foreground shadow-sm"
+          aria-hidden
+        >
+          <svg viewBox="0 0 20 20" fill="none" className="size-4">
+            <path d="M10 2 L17 6 L17 14 L10 18 L3 14 L3 6 Z" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" />
+            <circle cx="10" cy="10" r="1.6" fill="currentColor" />
+            <circle cx="6" cy="6.5" r="1" fill="currentColor" />
+            <circle cx="14" cy="6.5" r="1" fill="currentColor" />
+            <circle cx="6" cy="13.5" r="1" fill="currentColor" />
+            <circle cx="14" cy="13.5" r="1" fill="currentColor" />
+            <path d="M10 10 L6 6.5 M10 10 L14 6.5 M10 10 L6 13.5 M10 10 L14 13.5" stroke="currentColor" strokeWidth="0.9" />
+          </svg>
+        </span>
+        <span className="font-semibold tracking-tight text-[15px]">llmhive</span>
       </div>
-      <div className="rounded-3xl border bg-card p-6">
-        <h1 className="text-base font-medium">{isSetup ? t('auth.createYourAccount') : t('auth.signIn')}</h1>
-        <p className="text-xs text-muted-foreground mt-1 mb-4">
+      <div className="rounded-3xl border bg-card p-6 shadow-sm">
+        <h1 className="text-lg font-semibold tracking-tight">{isSetup ? t('auth.createYourAccount') : t('auth.signIn')}</h1>
+        <p className="text-sm text-muted-foreground mt-1.5 mb-5">
           {isSetup
             ? t('auth.setupDescription')
             : t('auth.loginDescription')}

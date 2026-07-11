@@ -5,11 +5,11 @@
 // degrades gracefully if the endpoint returns 401 (session expired)
 // or any other error — the user sees no indicator rather than a
 // noisy error banner. The component is mounted once at the App
-// level so it persists across route changes.
+// level (in the top bar) so it persists across route changes.
 
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Activity, Database, Zap } from 'lucide-react'
+import { Activity, Database } from 'lucide-react'
 import { apiFetch, getToken } from '@/lib/api'
 
 interface LiveStats {
@@ -54,27 +54,28 @@ export function LiveStats() {
   const inflight = data.inflight
   const hitRate = data.cache?.hitRate ?? 0
   const cacheRows = data.cache?.rows ?? 0
-  // Highlight when something interesting is happening:
-  //   - inflight > 0 (work is being done right now)
-  //   - cacheRows > 0 (the cache is being used)
-  const active = inflight > 0 || cacheRows > 0
+  // Pulse the dot only when work is happening.
+  const active = inflight > 0
 
   return (
     <div
-      className="hidden md:flex items-center gap-3 px-3 h-8 rounded-md border border-border bg-card/40 text-xs"
+      className="hidden md:inline-flex items-center gap-1 h-7 px-2 rounded-md border bg-card/40 text-[11px]"
       data-testid="live-stats"
       title={`Last update ${new Date(data.timestamp).toLocaleTimeString()}`}
     >
-      <span className={`inline-flex items-center gap-1.5 ${active ? 'text-foreground' : 'text-muted-foreground'}`}>
-        {inflight > 0 ? <Zap className="h-3 w-3 text-amber-500" /> : <Activity className="h-3 w-3" />}
+      <span className="inline-flex items-center gap-1 text-foreground">
+        <span
+          className={`size-1.5 rounded-full ${active ? 'bg-emerald-500 llm-pulse-dot' : 'bg-muted-foreground/50'}`}
+          aria-hidden
+        />
+        <Activity className="size-3" />
         <span className="font-mono tabular-nums">{inflight}</span>
-        <span className="hidden lg:inline">in flight</span>
       </span>
-      <span className="text-border">|</span>
-      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-        <Database className="h-3 w-3" />
+      <span className="text-border mx-0.5">·</span>
+      <span className="inline-flex items-center gap-1 text-muted-foreground">
+        <Database className="size-3" />
         <span className="font-mono tabular-nums">{fmtPct(hitRate)}</span>
-        <span className="hidden lg:inline">cache ({cacheRows})</span>
+        <span className="hidden xl:inline">({cacheRows})</span>
       </span>
     </div>
   )
