@@ -5,6 +5,7 @@ import { z } from 'zod';
 import type { ChatMessage, ModelListRow } from '@freellmapi/shared/types.js';
 import { routeRequest, resolveRoutingChain, recordRateLimitHit, recordSuccess, hasEnabledVisionModel, hasEnabledToolsModel, type RouteResult, type ResolvedChain } from '../services/router.js';
 import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit, PAYMENT_REQUIRED_COOLDOWN_MS, MODEL_FORBIDDEN_COOLDOWN_MS } from '../services/ratelimit.js';
+import { tryAcquire as acquireParallelSlot, release as releaseParallelSlot } from '../services/parallel-gate.js';
 import { runEmbeddings, EmbeddingsError } from '../services/embeddings.js';
 import { getDb, getUnifiedApiKey } from '../db/index.js';
 import { contentToString, messageHasImage, normalizeOutboundContent } from '../lib/content.js';
@@ -848,6 +849,23 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
       injectedHandoffTokens = handoff.injectedTokens;
     }
 
+    // Phase 2.8 — in-flight gate. Some providers (Ollama Cloud Free, OVH,
+    // Pollinations, Vercel free) throttle HARD on concurrent requests. The
+    // per-minute rate-limit ledger catches the resulting 429s AFTER the
+    // damage is done — Phase 2.8 rejects the N+1th request IMMEDIATELY.
+    // If the slot is full, skip this key (let the next iteration try a
+    // different model); the loop will surface a clear 429 if no slot is
+    // available anywhere on the chain.
+    const gateToken = acquireParallelSlot({
+      orgId: req.orgId!,
+      provider: route.platform,
+      keyId: route.keyId,
+    });
+    if (!gateToken) {
+      skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
+      continue;
+    }
+
     try {
       if (stream) {
         // — Stream turn-integrity (#231 audit) —
@@ -1228,6 +1246,11 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         },
       });
       return;
+    } finally {
+      // Phase 2.8 — release the in-flight slot on every exit path
+      // (success returns, failure continues, 502 returns). Idempotent
+      // if release was already called.
+      releaseParallelSlot({ orgId: req.orgId!, provider: route.platform, keyId: route.keyId });
     }
   }
 
