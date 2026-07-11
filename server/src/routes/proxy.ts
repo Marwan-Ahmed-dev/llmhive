@@ -6,6 +6,8 @@ import type { ChatMessage, ModelListRow } from '@freellmapi/shared/types.js';
 import { routeRequest, resolveRoutingChain, recordRateLimitHit, recordSuccess, hasEnabledVisionModel, hasEnabledToolsModel, type RouteResult, type ResolvedChain } from '../services/router.js';
 import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit, PAYMENT_REQUIRED_COOLDOWN_MS, MODEL_FORBIDDEN_COOLDOWN_MS } from '../services/ratelimit.js';
 import { tryAcquire as acquireParallelSlot, release as releaseParallelSlot } from '../services/parallel-gate.js';
+import { cacheGet, cacheSet as semanticCacheSet } from '../services/semantic-cache.js';
+import { getDefaultEmbedder } from '../services/semantic-cache-embedder.js';
 import { runEmbeddings, EmbeddingsError } from '../services/embeddings.js';
 import { getDb, getUnifiedApiKey } from '../db/index.js';
 import { contentToString, messageHasImage, normalizeOutboundContent } from '../lib/content.js';
@@ -801,6 +803,47 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
   // traffic and failover overrides are visible.
   const pinnedModelId = requestedModel && !isAutoModel(requestedModel) ? requestedModel : null;
 
+  // Phase 6.2 — semantic cache. For non-streaming, non-tool-bearing
+  // requests on a PINNED model (so the cache key is unambiguous), try
+  // the cache before going to the upstream. The auto-routed case has
+  // too many possible resolved models to key cleanly, so it bypasses
+  // the cache (every request could land on a different model).
+  // Tool-bearing + streaming requests also bypass.
+  if (!stream && !wantsTools && pinnedModelId) {
+    // Build a simple text representation of the messages for the cache
+    // key. Concatenating content keeps the cache stable across minor
+    // JSON reordering and lets the cosine path match semantically
+    // similar prompts (not just byte-identical ones).
+    const cacheKey = messages.map((m) => {
+      const c = typeof m.content === 'string' ? m.content
+        : Array.isArray(m.content) ? m.content.map((b: any) => b?.text ?? '').join('')
+        : '';
+      return `${m.role}:${c}`;
+    }).join('|');
+    const embedder = getDefaultEmbedder();
+    const hit = await cacheGet({
+      orgId: req.orgId!,
+      model: pinnedModelId,
+      prompt: cacheKey,
+      embedder: embedder ?? undefined,
+    });
+    if (hit) {
+      const cached = hit.response as any;
+      // Re-stamp with a cache-hit marker so the dashboard + logs
+      // distinguish served-from-cache from served-from-upstream.
+      if (cached && typeof cached === 'object') {
+        cached._cached = true;
+        cached._cache_cosine = hit.cosine;
+        cached._cache_exact = hit.exact;
+      }
+      res.json(cached);
+      return;
+    }
+    // Stash the cacheKey + embedder for the success path so we can
+    // store the response after the upstream call returns.
+    (req as any).__semanticCache = { key: cacheKey, embedder: embedder ?? null };
+  }
+
   // Retry loop: on 429/rate limit, skip that model+key and try the next one
   const skipKeys = new Set<string>();
   const skipModels = new Set<number>();
@@ -1166,7 +1209,24 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
           }
         }
         // Normalize array-shaped message.content to a string on the way out (#166).
-        res.json(normalizeOutboundContent(result));
+        const outboundResult = normalizeOutboundContent(result);
+        // Phase 6.2 — semantic cache write. If the request hit the
+        // cache-check path above (pinned model, non-stream, non-tool),
+        // store the outbound response so the next similar prompt can
+        // skip the upstream call.
+        const sc = (req as any).__semanticCache;
+        if (sc && pinnedModelId) {
+          // Fire-and-forget: cache failures must never break a
+          // successful response.
+          semanticCacheSet({
+            orgId: req.orgId!,
+            model: pinnedModelId,
+            prompt: sc.key,
+            response: outboundResult,
+            embedder: sc.embedder,
+          }).catch(() => { /* swallow */ });
+        }
+        res.json(outboundResult);
 
         // Phase 3.3: reasoning_tokens fairness. Pull reasoning tokens from the
         // OpenAI-style usage block (OpenAI: completion_tokens_details.reasoning_tokens;
