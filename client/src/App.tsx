@@ -17,6 +17,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { AuthGate } from '@/components/auth-gate'
+import { CommandPalette } from '@/components/command-palette'
 import { I18nProvider, useI18n, SUPPORTED_LOCALES, type Locale } from '@/i18n'
 import { logout } from '@/lib/api'
 import KeysPage from '@/pages/KeysPage'
@@ -232,6 +233,7 @@ function App() {
         <AuthGate>
           <div className={`min-h-screen ${isDesktopApp ? 'desktop-backdrop' : 'bg-background'}`}>
             <Navbar />
+            <CommandPalette />
             <main className="max-w-6xl mx-auto px-6 py-8">
               <Routes>
                 <Route path="/" element={<Navigate to="/models/chat" replace />} />
