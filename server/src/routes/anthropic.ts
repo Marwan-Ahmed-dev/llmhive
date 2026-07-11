@@ -191,15 +191,18 @@ anthropicRouter.post('/messages', handle(async (req, res) => {
   // Phase 6.2 — semantic cache. The Anthropic compat route is
   // non-streaming, non-tool-bearing in this slice; cache by
   // (orgId, route.modelId, prompt). On hit, return the cached response
-  // with an _cached marker and skip the upstream call.
-  const cacheKey = openaiReq.messages.map((m) => `${m.role}:${m.content}`).join('|');
-  const embedder = getDefaultEmbedder();
-  const cacheHit = await cacheGet({
+  // with an _cached marker and skip the upstream call. Tool-bearing
+  // requests bypass the cache (response depends on tool state, same
+  // contract as the other two proxy surfaces).
+  const wantsTools = Array.isArray((openaiReq as any).tools) && (openaiReq as any).tools.length > 0;
+  const cacheKey = wantsTools ? null : openaiReq.messages.map((m) => `${m.role}:${m.content}`).join('|');
+  const embedder = wantsTools ? null : getDefaultEmbedder();
+  const cacheHit = cacheKey ? await cacheGet({
     orgId: orgId!,
     model: route.modelId,
     prompt: cacheKey,
     embedder: embedder ?? undefined,
-  });
+  }) : null;
   if (cacheHit) {
     const cached = cacheHit.response as any;
     if (cached && typeof cached === 'object') {
@@ -243,14 +246,17 @@ anthropicRouter.post('/messages', handle(async (req, res) => {
       },
     };
     // Phase 6.2 — cache write. Fire-and-forget; failures must never
-    // break a successful response.
-    semanticCacheSet({
-      orgId: orgId!,
-      model: route.modelId,
-      prompt: cacheKey,
-      response: outboundResp,
-      embedder: embedder ?? undefined,
-    }).catch(() => { /* swallow */ });
+    // break a successful response. Only write if we actually computed
+    // a cache key (tool-bearing requests bypass the cache entirely).
+    if (cacheKey) {
+      semanticCacheSet({
+        orgId: orgId!,
+        model: route.modelId,
+        prompt: cacheKey,
+        response: outboundResp,
+        embedder: embedder ?? undefined,
+      }).catch(() => { /* swallow */ });
+    }
     res.json(outboundResp);
   } catch (err: any) {
     const safe = sanitizeProviderErrorMessage(err?.message);
