@@ -16,6 +16,8 @@ import { z } from 'zod';
 import { getUnifiedApiKey, getDb } from '../db/index.js';
 import { routeRequest, type RouteResult } from '../services/router.js';
 import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit } from '../services/ratelimit.js';
+import { cacheGet, cacheSet as semanticCacheSet } from '../services/semantic-cache.js';
+import { getDefaultEmbedder } from '../services/semantic-cache-embedder.js';
 import { recordRateLimitHit, recordSuccess } from '../services/router.js';
 import { resolveProvider } from '../providers/index.js';
 import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
@@ -186,6 +188,28 @@ anthropicRouter.post('/messages', handle(async (req, res) => {
   })();
   if (!route) return;
 
+  // Phase 6.2 — semantic cache. The Anthropic compat route is
+  // non-streaming, non-tool-bearing in this slice; cache by
+  // (orgId, route.modelId, prompt). On hit, return the cached response
+  // with an _cached marker and skip the upstream call.
+  const cacheKey = openaiReq.messages.map((m) => `${m.role}:${m.content}`).join('|');
+  const embedder = getDefaultEmbedder();
+  const cacheHit = await cacheGet({
+    orgId: orgId!,
+    model: route.modelId,
+    prompt: cacheKey,
+    embedder: embedder ?? undefined,
+  });
+  if (cacheHit) {
+    const cached = cacheHit.response as any;
+    if (cached && typeof cached === 'object') {
+      cached._cached = true;
+      cached._cache_cosine = cacheHit.cosine;
+    }
+    res.json(cached);
+    return;
+  }
+
   try {
     const result = await route.provider.chatCompletion(
       route.apiKey, openaiReq.messages, route.modelId,
@@ -205,7 +229,7 @@ anthropicRouter.post('/messages', handle(async (req, res) => {
     recordTokens(route.platform, route.modelId, route.keyId, orgId!, inputTokens + outputTokens);
     recordSuccess(route.modelDbId);
 
-    res.json({
+    const outboundResp = {
       id: `msg_${Math.random().toString(36).slice(2, 10)}`,
       type: 'message',
       role: 'assistant',
@@ -217,7 +241,17 @@ anthropicRouter.post('/messages', handle(async (req, res) => {
         input_tokens: inputTokens,
         output_tokens: outputTokens,
       },
-    });
+    };
+    // Phase 6.2 — cache write. Fire-and-forget; failures must never
+    // break a successful response.
+    semanticCacheSet({
+      orgId: orgId!,
+      model: route.modelId,
+      prompt: cacheKey,
+      response: outboundResp,
+      embedder: embedder ?? undefined,
+    }).catch(() => { /* swallow */ });
+    res.json(outboundResp);
   } catch (err: any) {
     const safe = sanitizeProviderErrorMessage(err?.message);
     setCooldown(route.platform, route.modelId, route.keyId,

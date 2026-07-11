@@ -10,6 +10,8 @@ import type {
 } from '@freellmapi/shared/types.js';
 import { routeRequest, recordRateLimitHit, recordSuccess, hasEnabledToolsModel, type RouteResult } from '../services/router.js';
 import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit, PAYMENT_REQUIRED_COOLDOWN_MS } from '../services/ratelimit.js';
+import { cacheGet, cacheSet as semanticCacheSet } from '../services/semantic-cache.js';
+import { getDefaultEmbedder } from '../services/semantic-cache-embedder.js';
 import { getDb, getUnifiedApiKey } from '../db/index.js';
 import { contentToString } from '../lib/content.js';
 import { repairToolArguments, toolSchemaMap } from '../lib/tool-args.js';
@@ -395,6 +397,39 @@ responsesRouter.post('/responses', async (req: Request, res: Response) => {
       return;
     }
 
+    // Phase 6.2 — semantic cache. For non-streaming, non-tool-bearing
+    // requests, check the cache using the routed model id. Auto-routed
+    // means the model id is only known after routeRequest(); the cache
+    // key is (model, prompt) so a different routed model doesn't hit
+    // the same cache entry. Streaming + tool-bearing requests bypass
+    // the cache (SSE can't replay; tools depend on tool state).
+    let cacheKey: string | null = null;
+    let embedder: ReturnType<typeof getDefaultEmbedder> = null;
+    if (!stream && !wantsTools) {
+      cacheKey = messages.map((m) => {
+        const c = typeof m.content === 'string' ? m.content
+          : Array.isArray(m.content) ? m.content.map((b: any) => b?.text ?? '').join('')
+          : '';
+        return `${m.role}:${c}`;
+      }).join('|');
+      embedder = getDefaultEmbedder();
+      const hit = await cacheGet({
+        orgId: req.orgId!,
+        model: route.modelId,
+        prompt: cacheKey,
+        embedder: embedder ?? undefined,
+      });
+      if (hit) {
+        const cached = hit.response as any;
+        if (cached && typeof cached === 'object') {
+          cached._cached = true;
+          cached._cache_cosine = hit.cosine;
+        }
+        res.json(cached);
+        return;
+      }
+    }
+
     try {
       if (stream) {
         let outputIndex = 0;
@@ -660,10 +695,25 @@ responsesRouter.post('/responses', async (req: Request, res: Response) => {
 
         res.setHeader('X-Routed-Via', `${route.platform}/${route.modelId}`);
         if (attempt > 0) res.setHeader('X-Fallback-Attempts', String(attempt));
-        res.json(buildResponseObject({
+        const outboundResp = buildResponseObject({
           id: responseId, model: route.modelId, text, toolCalls,
           promptTokens, completionTokens,
-        }));
+        });
+        // Phase 6.2 — semantic cache write. If the request hit the
+        // cache-check path above (non-streaming, non-tool-bearing),
+        // store the outbound response so the next similar prompt can
+        // skip the upstream call. Fire-and-forget: cache failures must
+        // never break a successful response.
+        if (cacheKey) {
+          semanticCacheSet({
+            orgId: req.orgId!,
+            model: route.modelId,
+            prompt: cacheKey,
+            response: outboundResp,
+            embedder: embedder ?? undefined,
+          }).catch(() => { /* swallow */ });
+        }
+        res.json(outboundResp);
 
         logRequest(route.platform, route.modelId, route.keyId, 'success',
           promptTokens, completionTokens, Date.now() - start, null, null, null, null, req.orgId);
