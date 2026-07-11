@@ -6,6 +6,13 @@ import type { ChatMessage, ModelListRow } from '@freellmapi/shared/types.js';
 import { routeRequest, resolveRoutingChain, recordRateLimitHit, recordSuccess, hasEnabledVisionModel, hasEnabledToolsModel, type RouteResult, type ResolvedChain } from '../services/router.js';
 import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit, PAYMENT_REQUIRED_COOLDOWN_MS, MODEL_FORBIDDEN_COOLDOWN_MS } from '../services/ratelimit.js';
 import { tryAcquire as acquireParallelSlot, release as releaseParallelSlot } from '../services/parallel-gate.js';
+import { getProviderLimitsForKey } from '../services/custom-provider-limits.js';
+
+function minOrNull(a: number | null, b: number | null): number | null {
+  if (a === null) return b;
+  if (b === null) return a;
+  return Math.min(a, b);
+}
 import { cacheGet, cacheSet as semanticCacheSet } from '../services/semantic-cache.js';
 import { getDefaultEmbedder } from '../services/semantic-cache-embedder.js';
 import { runEmbeddings, EmbeddingsError } from '../services/embeddings.js';
@@ -879,6 +886,25 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
     }
 
     const modelKey = `${route.platform}:${route.modelId}`;
+    // Phase 2.1-2.3 — compose custom_provider rate limits (if this key
+    // is linked to one) with the model-level limits. The effective
+    // limit per field is the MIN of (model, provider) — a request must
+    // satisfy BOTH. Without this, a generous model on a tight custom
+    // provider would burn through the provider's budget.
+    const providerLimits = getProviderLimitsForKey(route.keyId);
+    const composedRpd = providerLimits
+      ? minOrNull(route.rpdLimit, providerLimits.rpd)
+      : route.rpdLimit;
+    const composedTpd = providerLimits
+      ? minOrNull(route.tpdLimit, providerLimits.tpd)
+      : route.tpdLimit;
+    if (providerLimits) {
+      // Mutate the route's limits for the rest of this iteration. The
+      // router's RouteResult is a fresh object per call, so this is
+      // safe to do in-place.
+      (route as { rpdLimit: number | null }).rpdLimit = composedRpd;
+      (route as { tpdLimit: number | null }).tpdLimit = composedTpd;
+    }
     let outboundMessages = messages;
     // Extra input tokens the injected handoff adds on this turn (0 when not
     // injected). Folded into the streaming success accounting, where token
@@ -903,6 +929,9 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
       orgId: req.orgId!,
       provider: route.platform,
       keyId: route.keyId,
+      // Phase 2.1-2.3 — custom_provider's max_parallel overrides the
+      // per-provider default cap. null means "use the default".
+      cap: providerLimits?.maxParallel ?? undefined,
     });
     if (!gateToken) {
       skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
