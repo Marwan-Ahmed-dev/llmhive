@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { AuthGate } from '@/components/auth-gate'
 import { CommandPalette } from '@/components/command-palette'
+import { ToastProvider } from '@/components/toast'
 import { I18nProvider, useI18n, SUPPORTED_LOCALES, type Locale } from '@/i18n'
 import { logout } from '@/lib/api'
 import KeysPage from '@/pages/KeysPage'
@@ -27,6 +28,8 @@ import FusionPage from '@/pages/FusionPage'
 import EmbeddingsPage from '@/pages/EmbeddingsPage'
 import AnalyticsPage from '@/pages/AnalyticsPage'
 import PremiumPage from '@/pages/PremiumPage'
+import OrgsPage from '@/pages/OrgsPage'
+import CustomProvidersPage from '@/pages/CustomProvidersPage'
 
 const queryClient = new QueryClient()
 
@@ -34,6 +37,8 @@ const navItems = [
   { to: '/models', labelKey: 'nav.models' },
   { to: '/playground', labelKey: 'nav.playground' },
   { to: '/keys', labelKey: 'nav.keys' },
+  { to: '/orgs', labelKey: 'nav.orgs' },
+  { to: '/custom-providers', labelKey: 'nav.customProviders' },
   { to: '/analytics', labelKey: 'nav.analytics' },
   { to: '/premium', labelKey: 'nav.premium' },
 ]
@@ -231,6 +236,7 @@ function App() {
       <I18nProvider>
       <BrowserRouter basename={import.meta.env.BASE_URL}>
         <AuthGate>
+          <ToastProvider>
           <div className={`min-h-screen ${isDesktopApp ? 'desktop-backdrop' : 'bg-background'}`}>
             <Navbar />
             <CommandPalette />
@@ -243,6 +249,8 @@ function App() {
                 <Route path="/models/embeddings" element={<EmbeddingsPage />} />
                 <Route path="/playground" element={<PlaygroundPage />} />
                 <Route path="/keys" element={<KeysPage />} />
+                <Route path="/orgs" element={<OrgsPage />} />
+                <Route path="/custom-providers" element={<CustomProvidersPage />} />
                 <Route path="/fallback" element={<Navigate to="/models/chat" replace />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
                 <Route path="/premium" element={<PremiumPage />} />
@@ -251,6 +259,7 @@ function App() {
               </Routes>
             </main>
           </div>
+          </ToastProvider>
         </AuthGate>
       </BrowserRouter>
       </I18nProvider>
