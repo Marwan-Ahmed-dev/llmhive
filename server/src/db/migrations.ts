@@ -268,6 +268,24 @@ function createTables(db: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_custom_providers_org ON custom_providers(org_id);
 
+    -- Phase 6.2 — semantic cache. Stores (prompt_hash, embedding, response)
+    -- per (org, model) for cosine ≥ 0.97 hits. Embedding is JSON-encoded
+    -- floats (compact for typical 256-dim vectors; ~4 KB per row at 1024-dim).
+    -- prompt_hash is for the exact-match fast path; embedding is for
+    -- the cosine path. TTL enforced by the service via expires_at_ms.
+    CREATE TABLE IF NOT EXISTS semantic_cache (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      model TEXT NOT NULL,
+      prompt_hash TEXT NOT NULL,
+      embedding_json TEXT NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at_ms INTEGER NOT NULL,
+      expires_at_ms INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_semantic_cache_lookup ON semantic_cache(org_id, model, expires_at_ms);
+    CREATE INDEX IF NOT EXISTS idx_semantic_cache_hash ON semantic_cache(org_id, model, prompt_hash);
+
     CREATE INDEX IF NOT EXISTS idx_requests_created_at ON requests(created_at);
     CREATE INDEX IF NOT EXISTS idx_requests_platform ON requests(platform);
     CREATE INDEX IF NOT EXISTS idx_rate_limit_usage_lookup ON rate_limit_usage(platform, model_id, key_id, kind, created_at_ms);
