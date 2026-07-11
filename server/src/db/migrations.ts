@@ -246,6 +246,28 @@ function createTables(db: Database.Database) {
     CREATE INDEX IF NOT EXISTS idx_audit_log_org ON audit_log(org_id, id DESC);
     CREATE INDEX IF NOT EXISTS idx_audit_log_user ON audit_log(user_id, id DESC);
 
+    -- Phase 2.1-2.3 — custom_providers. A NAMED entity for a custom
+    -- (OpenAI-compatible) endpoint, with per-provider rate limits and a
+    -- parallel-requests cap. Links 1:N to api_keys via custom_provider_id
+    -- (added below). Soft-deletable (archived) so the dashboard can hide
+    -- an endpoint without losing the row.
+    CREATE TABLE IF NOT EXISTS custom_providers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+      slug TEXT NOT NULL,
+      display_name TEXT NOT NULL,
+      base_url TEXT NOT NULL,
+      max_parallel INTEGER,
+      rpm_limit INTEGER,
+      rpd_limit INTEGER,
+      tpm_limit INTEGER,
+      tpd_limit INTEGER,
+      archived INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      UNIQUE(org_id, slug)
+    );
+    CREATE INDEX IF NOT EXISTS idx_custom_providers_org ON custom_providers(org_id);
+
     CREATE INDEX IF NOT EXISTS idx_requests_created_at ON requests(created_at);
     CREATE INDEX IF NOT EXISTS idx_requests_platform ON requests(platform);
     CREATE INDEX IF NOT EXISTS idx_rate_limit_usage_lookup ON rate_limit_usage(platform, model_id, key_id, kind, created_at_ms);
@@ -270,6 +292,9 @@ function createTables(db: Database.Database) {
   ensureOrgIdColumn(db, 'requests');
   ensureOrgIdColumn(db, 'fallback_config');
   ensureOrgIdColumn(db, 'settings');
+  // Phase 2.1-2.3 — link api_keys to a custom_providers row when the key
+  // belongs to a named custom endpoint. Nullable so legacy keys still work.
+  ensureCustomProviderIdColumn(db);
   // Phase 1.5: per-org rate-limit ledger. Before this, every recordRequest
   // wrote an unscoped row, so org A's usage leaked into org B's dashboard
   // and canMakeRequest returned false for org B once org A hit a limit.
@@ -320,6 +345,18 @@ function ensureOrgIdColumn(db: Database.Database, table: string) {
   if (!columns.some(col => col.name === 'org_id')) {
     db.prepare(`ALTER TABLE ${table} ADD COLUMN org_id INTEGER`).run();
   }
+}
+
+// Phase 2.1-2.3 — optional FK from api_keys to custom_providers.id so
+// each custom key can be tagged with a named provider. Legacy keys
+// (created before this column existed) keep custom_provider_id = NULL
+// and the existing /api/keys/custom flow still works.
+function ensureCustomProviderIdColumn(db: Database.Database) {
+  const cols = db.prepare('PRAGMA table_info(api_keys)').all() as { name: string }[];
+  if (!cols.some((c) => c.name === 'custom_provider_id')) {
+    db.prepare('ALTER TABLE api_keys ADD COLUMN custom_provider_id INTEGER REFERENCES custom_providers(id) ON DELETE SET NULL').run();
+  }
+  db.exec('CREATE INDEX IF NOT EXISTS idx_api_keys_custom_provider ON api_keys(custom_provider_id);');
 }
 
 // `requested_model` is the model id the CLIENT pinned in the request body.

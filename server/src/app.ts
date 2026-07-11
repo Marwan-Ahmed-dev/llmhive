@@ -18,6 +18,7 @@ import { authRouter } from './routes/auth.js';
 import { apiTokensRouter } from './routes/api-tokens.js';
 import { orgsRouter } from './routes/orgs.js';
 import { orgInvitationsRouter, invitationsRouter } from './routes/invitations.js';
+import { customProvidersRouter } from './routes/custom-providers.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -83,6 +84,8 @@ export function createApp() {
   // /api/invitations/:token/accept is public (the token IS the credential).
   // It must NOT go through requireAuth.
   app.use('/api/invitations', invitationsRouter);
+  // Phase 2.1-2.3 — named custom providers (admin+ for write, viewer+ for read).
+  app.use('/api/custom-providers', requireAuth, customProvidersRouter);
 
   // OpenAI-compatible proxy. Per-IP rate limiting (#35 item #6) runs first so
   // it throttles unauthenticated brute-force / flood attempts before any
