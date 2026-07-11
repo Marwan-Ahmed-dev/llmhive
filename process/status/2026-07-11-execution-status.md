@@ -5,18 +5,19 @@
 > the full roadmap.
 
 ## TL;DR
-- This session shipped **12 phase items**: 1.4 WIP, 1.5 → 1.9, 2.1-2.3,
+- This session shipped **13 phase items**: 1.4 WIP, 1.5 → 1.9, 2.1-2.3,
   2.7, 2.8, P-Track Tier 2, 6.1 (Anthropic /v1/messages), 6.2 (semantic
-  cache), 3.4 (benchmark data).
-- **672/672 tests passing across 79 files**, 0 tsc errors.
+  cache), 3.4 (benchmark data), **4.1 (command-K palette)**.
+- **672/672 server tests passing across 79 files**, 0 tsc errors.
 - Phase 1 (multi-user) — **complete**.
 - Phase 2.1-2.3, 2.7, 2.8 — **complete**.
 - P-Track Tier 1+1.5+2 (10 providers) — **complete**.
 - Phase 6.1 (Anthropic compat — Claude Code unlock) — **complete**.
 - Phase 6.2 (semantic cache) — **complete**.
 - Phase 3.4 (benchmark data seeding) — **complete**.
-- Remaining: **Phase 4 (dashboard polish — frontend)** is the only
-  unfinished phase.
+- Phase 4.1 (command-K palette) — **complete**.
+- Remaining: **Phase 4.2 (render the new API endpoints) and 4.3
+  (toasts, mobile, live stats)** — both frontend.
 
 ## Committed in this run
 | Commit | Phase | What |
@@ -32,6 +33,7 @@
 | `6de2b68` | 6.2 | **Semantic cache.** Cosine ≥ 0.97, per-org, pluggable embedder. |
 | `af559d9` | 2.8 | **Provider-level parallel request gating.** In-flight counters per (org, provider, key). |
 | `54100e4` | 3.4 | **Benchmark data snapshot (May 2026).** ~40 rows of swe_bench / mmlu / aa_intelligence. |
+| `bd76f57` | 4.1 | **Command-K palette.** Cmd/Ctrl+K modal with fuzzy search across pages + actions, arrow-key navigation, Enter to select. |
 
 ## How to use the Anthropic compat
 ```bash
@@ -49,12 +51,14 @@ The composite recompute is wired through the existing
 `recomputeIntelligenceComposites(db)` helper (Phase 3.4 work).
 
 ## Phases remaining
-- **Phase 4 (dashboard polish)** — the only unfinished phase. Mostly
-  client-side. The new API endpoints (orgs, members, invitations,
-  audit, custom_providers) all need UI work; the operator-facing flows
-  (command-K palette, mobile responsive, live stats, toast
-  notifications) are bounded but multi-component. Estimated 1-2
-  focused sessions.
+- **Phase 4.2** — Render the new API endpoints (orgs, members,
+  invitations, audit, custom_providers) as dashboard pages. Each
+  page is self-contained; the existing KeysPage is a good template.
+- **Phase 4.3** — Toast notifications on every async action (key
+  added, model archived, invite sent), live stats indicator, mobile
+  responsive polish.
+
+Both are frontend-only and deferrable to the next session.
 
 ## Open follow-ups
 - `populateDefaultOrgId` migration seeds the FIRST `personal` org as id 1.
