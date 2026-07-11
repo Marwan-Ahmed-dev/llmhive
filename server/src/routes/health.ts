@@ -3,6 +3,8 @@ import type { Request, Response } from 'express';
 import { getDb } from '../db/index.js';
 import { checkKeyHealth, checkAllKeys } from '../services/health.js';
 import { hasProvider } from '../providers/index.js';
+import { inflightCount } from '../services/parallel-gate.js';
+import { cacheStats } from '../services/semantic-cache.js';
 
 export const healthRouter = Router();
 
@@ -51,6 +53,25 @@ healthRouter.get('/', (_req: Request, res: Response) => {
       createdAt: k.created_at,
       lastCheckedAt: k.last_checked_at,
     })),
+  });
+});
+
+// Live in-flight stats — the same numbers the dashboard polls every
+// few seconds to show "3 requests in flight" / cache hit rate. Local
+// counters only (no DB read); cheap to call repeatedly.
+healthRouter.get('/live', (_req: Request, res: Response) => {
+  const cache = cacheStats();
+  res.json({
+    inflight: inflightCount(),
+    cache: {
+      rows: cache.rows,
+      hits: cache.hits,
+      misses: cache.misses,
+      // Hit rate as a 0..1 ratio. NaN-safe: returns 0 when no requests
+      // have been observed yet.
+      hitRate: cache.hits + cache.misses > 0 ? cache.hits / (cache.hits + cache.misses) : 0,
+    },
+    timestamp: new Date().toISOString(),
   });
 });
 

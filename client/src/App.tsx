@@ -19,6 +19,7 @@ import {
 import { AuthGate } from '@/components/auth-gate'
 import { CommandPalette } from '@/components/command-palette'
 import { ToastProvider } from '@/components/toast'
+import { LiveStats } from '@/components/live-stats'
 import { I18nProvider, useI18n, SUPPORTED_LOCALES, type Locale } from '@/i18n'
 import { logout } from '@/lib/api'
 import KeysPage from '@/pages/KeysPage'
@@ -169,6 +170,7 @@ function Navbar() {
           className="ml-auto hidden items-center gap-1 md:flex"
           style={isDesktopApp ? ({ WebkitAppRegion: 'no-drag' } as React.CSSProperties) : undefined}
         >
+          <LiveStats />
           <DropdownMenu>
             <DropdownMenuTrigger
               className={buttonVariants({ variant: 'ghost', size: 'icon' })}
