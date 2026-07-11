@@ -19,6 +19,7 @@ import { apiTokensRouter } from './routes/api-tokens.js';
 import { orgsRouter } from './routes/orgs.js';
 import { orgInvitationsRouter, invitationsRouter } from './routes/invitations.js';
 import { customProvidersRouter } from './routes/custom-providers.js';
+import { anthropicRouter } from './routes/anthropic.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
 import { errorHandler } from './middleware/errorHandler.js';
@@ -86,6 +87,10 @@ export function createApp() {
   app.use('/api/invitations', invitationsRouter);
   // Phase 2.1-2.3 — named custom providers (admin+ for write, viewer+ for read).
   app.use('/api/custom-providers', requireAuth, customProvidersRouter);
+  // Phase 6.1 — Anthropic /v1/messages compat (uses its own unified-key
+  // auth, not requireAuth). Mounted under /v1 so the existing /v1
+  // rate limiter covers it.
+  app.use('/v1', anthropicRouter);
 
   // OpenAI-compatible proxy. Per-IP rate limiting (#35 item #6) runs first so
   // it throttles unauthenticated brute-force / flood attempts before any
