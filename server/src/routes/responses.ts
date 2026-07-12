@@ -12,7 +12,6 @@ import { routeRequest, recordRateLimitHit, recordSuccess, hasEnabledToolsModel, 
 import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit, PAYMENT_REQUIRED_COOLDOWN_MS } from '../services/ratelimit.js';
 import { cacheGet, cacheSet as semanticCacheSet } from '../services/semantic-cache.js';
 import { getDefaultEmbedder } from '../services/semantic-cache-embedder.js';
-import { getDb, getUnifiedApiKey } from '../db/index.js';
 import { contentToString } from '../lib/content.js';
 import { repairToolArguments, toolSchemaMap } from '../lib/tool-args.js';
 import { rescueInlineToolCalls, startsWithDialectMarker, couldBecomeDialectMarker, containsDialectMarker } from '../lib/tool-call-rescue.js';
@@ -21,8 +20,6 @@ import {
   isPaymentRequiredError,
   isModelNotFoundError,
   isModelAccessForbiddenError,
-  timingSafeStringEqual,
-  extractApiToken,
   getStickyModel,
   setStickyModel,
   logRequest,
@@ -267,35 +264,9 @@ export function buildResponseObject(opts: {
 responsesRouter.post('/responses', async (req: Request, res: Response) => {
   const start = Date.now();
 
-  // Same unified-key auth as the proxy (accepts Bearer or x-api-key).
-  const token = extractApiToken(req);
-  const unifiedKey = getUnifiedApiKey();
-  if (!token || !timingSafeStringEqual(token, unifiedKey)) {
-    res.status(401).json({ error: { message: 'Invalid API key', type: 'authentication_error' } });
-    return;
-  }
-  // Phase 1.5: /v1/* routes do not go through requireAuth (the dashboard
-  // session middleware), so resolve the unified key's org here so
-  // downstream rate-limit writers get a non-null req.orgId. Same logic as
-  // the proxy: prefer the org that owns the most api_keys.
-  if (req.orgId === undefined) {
-    const db = getDb();
-    const keyed = db.prepare(`
-      SELECT org_id FROM api_keys
-       WHERE org_id IS NOT NULL
-       GROUP BY org_id
-       ORDER BY COUNT(*) DESC, MAX(id) DESC
-       LIMIT 1
-    `).get() as { org_id: number } | undefined;
-    if (keyed) {
-      req.orgId = keyed.org_id;
-    } else {
-      const personal = db.prepare(
-        "SELECT id FROM organizations WHERE name = 'personal' ORDER BY id DESC LIMIT 1"
-      ).get() as { id: number } | undefined;
-      req.orgId = personal?.id ?? 1;
-    }
-  }
+  // Phase R3 (2026-07-12): unified-key auth + req.orgId are resolved by
+  // the mountUnifiedKeyAuth middleware. The handler trusts that the
+  // request has been authenticated and that req.orgId is set.
 
   const parsed = responsesRequestSchema.safeParse(req.body);
   if (!parsed.success) {

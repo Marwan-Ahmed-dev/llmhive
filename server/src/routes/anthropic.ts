@@ -13,7 +13,7 @@
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
 import { z } from 'zod';
-import { getUnifiedApiKey, getDb } from '../db/index.js';
+import { getDb } from '../db/index.js';
 import { routeRequest, type RouteResult } from '../services/router.js';
 import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit } from '../services/ratelimit.js';
 import { cacheGet, cacheSet as semanticCacheSet } from '../services/semantic-cache.js';
@@ -21,7 +21,6 @@ import { getDefaultEmbedder } from '../services/semantic-cache-embedder.js';
 import { recordRateLimitHit, recordSuccess } from '../services/router.js';
 import { resolveProvider } from '../providers/index.js';
 import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
-import { timingSafeStringEqual, extractApiToken } from './proxy.js';
 
 export const anthropicRouter = Router();
 
@@ -103,16 +102,9 @@ function anthropicMessagesToOpenAI(body: z.infer<typeof AnthropicRequestSchema>)
 }
 
 anthropicRouter.post('/messages', handle(async (req, res) => {
-  // Auth — same unified-key path as /v1/chat/completions.
-  const token = extractApiToken(req);
-  const unifiedKey = getUnifiedApiKey();
-  if (!token || !timingSafeStringEqual(token, unifiedKey)) {
-    res.status(401).json({
-      type: 'error',
-      error: { type: 'authentication_error', message: 'Invalid API key' },
-    });
-    return;
-  }
+  // Phase R3 (2026-07-12): unified-key auth + req.orgId are resolved by
+  // the mountUnifiedKeyAuth middleware. The handler trusts that the
+  // request has been authenticated and that req.orgId is set.
 
   const parsed = AnthropicRequestSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -120,33 +112,15 @@ anthropicRouter.post('/messages', handle(async (req, res) => {
       type: 'error',
       error: {
         type: 'invalid_request_error',
-        message: parsed.error.errors.map((e) => `${e.path.join('.')}: ${e.message}`).join('; '),
+        message: parsed.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join('; '),
       },
     });
     return;
   }
   const openaiReq = anthropicMessagesToOpenAI(parsed.data);
 
-  // Resolve the orgId (same helper the proxy uses — keeps Phase 1.5's
-  // per-org rate-limit ledger working).
-  let orgId = req.orgId;
-  if (orgId === undefined) {
-    const db = getDb();
-    const keyed = db.prepare(`
-      SELECT org_id FROM api_keys
-       WHERE org_id IS NOT NULL
-       GROUP BY org_id
-       ORDER BY COUNT(*) DESC, MAX(id) DESC
-       LIMIT 1
-    `).get() as { org_id: number } | undefined;
-    if (keyed) orgId = keyed.org_id;
-    else {
-      const personal = db.prepare(
-        "SELECT id FROM organizations WHERE name = 'personal' ORDER BY id DESC LIMIT 1"
-      ).get() as { id: number } | undefined;
-      orgId = personal?.id ?? 1;
-    }
-  }
+  // req.orgId is set by the mountUnifiedKeyAuth middleware.
+  const orgId = req.orgId ?? 1;
 
   // Find a model row that matches the requested id. We pick the FIRST
   // enabled, healthy model whose model_id equals what the caller asked

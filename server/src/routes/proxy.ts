@@ -16,7 +16,7 @@ function minOrNull(a: number | null, b: number | null): number | null {
 import { cacheGet, cacheSet as semanticCacheSet } from '../services/semantic-cache.js';
 import { getDefaultEmbedder } from '../services/semantic-cache-embedder.js';
 import { runEmbeddings, EmbeddingsError } from '../services/embeddings.js';
-import { getDb, getUnifiedApiKey } from '../db/index.js';
+import { getDb } from '../db/index.js';
 import { contentToString, messageHasImage, normalizeOutboundContent } from '../lib/content.js';
 import { repairToolArguments, toolSchemaMap } from '../lib/tool-args.js';
 import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
@@ -25,6 +25,11 @@ import { getContextHandoffMode, recordIncomingMessages, maybeInjectContextHandof
 import { isFusionModel, runFusion, fusionConfigSchema, FusionError, FUSION_MODEL_ID } from '../services/fusion.js';
 import { isRetryableError, isPaymentRequiredError, isModelNotFoundError, isModelAccessForbiddenError, isAuthError } from '../lib/error-classify.js';
 import { logRequest } from '../lib/request-log.js';
+// Phase R3 (2026-07-12): unified-key auth + req.orgId are now resolved by
+// the mountUnifiedKeyAuth middleware (see server/src/middleware/unifiedKey.ts).
+// The /v1/* routes below assume req.orgId is already set; if it is somehow
+// missing (e.g. an internal test mounts the router without the middleware),
+// the safe default is to treat the request as belonging to the default org.
 
 export const proxyRouter = Router();
 
@@ -43,32 +48,11 @@ function isAutoModel(modelId: string | undefined): boolean {
 // Constant-time string comparison for the unified API key. Plain `===` leaks
 // length and per-character timing, which a network attacker could in principle
 // use to recover the key one byte at a time.
-export function timingSafeStringEqual(provided: string, expected: string): boolean {
-  // Use HMAC to produce fixed-length digests so timingSafeEqual always
-  // receives same-length buffers regardless of input length. This eliminates
-  // both the per-character timing leak and the length-branch timing leak that
-  // the Buffer.alloc-on-mismatch approach had.
-  const key = Buffer.alloc(32);
-  const a = crypto.createHmac('sha256', key).update(provided).digest();
-  const b = crypto.createHmac('sha256', key).update(expected).digest();
-  return crypto.timingSafeEqual(a, b);
-}
-
-// Extract the unified API key from an incoming request. Accepts both the
-// OpenAI-style `Authorization: Bearer <key>` header and the Anthropic-style
-// `x-api-key` header. Clients that speak the Anthropic wire format — notably
-// Claude Code routed through CC Switch (#103) — send the key in `x-api-key`
-// rather than a bearer token, and were getting a spurious "Invalid API key"
-// 401 before this fallback existed.
-export function extractApiToken(req: Request): string | undefined {
-  const bearer = req.headers.authorization?.replace(/^Bearer\s+/i, '').trim();
-  if (bearer) return bearer;
-
-  const apiKeyHeader = req.headers['x-api-key'];
-  const xApiKey = Array.isArray(apiKeyHeader) ? apiKeyHeader[0] : apiKeyHeader;
-  const trimmed = xApiKey?.trim();
-  return trimmed || undefined;
-}
+//
+// Re-exported from middleware/unifiedKeyShared.ts (Phase R3, 2026-07-12)
+// for backward compat with any consumer that imported these from the proxy
+// route. The canonical home is the middleware module.
+export { extractApiToken, timingSafeStringEqual } from '../middleware/unifiedKeyShared.js';
 
 // Sticky sessions: track which model served each "session"
 // Key: hash of first user message → model_db_id
@@ -136,51 +120,16 @@ export function sweepStickySessions(): void {
 export function __getStickyMapSizeForTests(): number { return stickySessionMap.size; }
 export function __resetStickyMapForTests(): void { stickySessionMap.clear(); }
 
-// Phase 1.5 — the proxy's unified API key is bound to the operator's
-// organization (the one that owns the API keys). The /v1/* routes do NOT
-// go through requireAuth (the dashboard session middleware), so we resolve
-// the org here so downstream rate-limit / log writers have a non-null
-// req.orgId.
-//
-// Resolution: prefer the org that owns the most api_keys (that's the
-// operator's working org in a real install). Falls back to the most recent
-// 'personal' org (the one createUser auto-inserts for the active user).
-// Falls back to 1 for the single-user install baseline (org_id=1 is always
-// the first personal org because AUTOINCREMENT starts at 1).
-function setUnifiedRequestOrg(req: Request): void {
-  if (req.orgId !== undefined) return;
-  try {
-    const db = getDb();
-    const keyed = db.prepare(`
-      SELECT org_id FROM api_keys
-       WHERE org_id IS NOT NULL
-       GROUP BY org_id
-       ORDER BY COUNT(*) DESC, MAX(id) DESC
-       LIMIT 1
-    `).get() as { org_id: number } | undefined;
-    if (keyed) { req.orgId = keyed.org_id; return; }
-    const personal = db.prepare(
-      "SELECT id FROM organizations WHERE name = 'personal' ORDER BY id DESC LIMIT 1"
-    ).get() as { id: number } | undefined;
-    req.orgId = personal?.id ?? 1;
-  } catch {
-    req.orgId = 1;
-  }
-}
-
 // Background sweep — unref'd so the timer never blocks process exit
 setInterval(sweepStickySessions, 5 * 60 * 1000).unref();
 
 // OpenAI-compatible /models endpoint (used by Hermes for metadata)
-// shows API models which is linked by the user
+// shows API models which is linked by the user.
+// Phase R3 (2026-07-12): auth + orgId are resolved by the
+// mountUnifiedKeyAuth middleware (see server/src/app.ts and
+// server/src/middleware/unifiedKey.ts). The route no longer
+// re-implements the timing-safe compare or the org lookup.
 proxyRouter.get('/models', (req: Request, res: Response) => {
-  const token = extractApiToken(req);
-  const unifiedKey = getUnifiedApiKey();
-  if (!token || !timingSafeStringEqual(token, unifiedKey)) {
-    res.status(401).json({ error: { message: 'Invalid API key', type: 'authentication_error' } });
-    return;
-  }
-  setUnifiedRequestOrg(req);
   // with whether it is currently usable, so a client can see everything and know
   // what's connected vs. disabled/keyless (#242). `?available=true` (alias
   // `?connected=true`) narrows the list to only models that can serve a request
@@ -447,13 +396,7 @@ const EmbeddingsBody = z.object({
 });
 
 proxyRouter.post('/embeddings', async (req: Request, res: Response) => {
-  const token = extractApiToken(req);
-  const unifiedKey = getUnifiedApiKey();
-  if (!token || !timingSafeStringEqual(token, unifiedKey)) {
-    res.status(401).json({ error: { message: 'Invalid API key', type: 'authentication_error' } });
-    return;
-  }
-  setUnifiedRequestOrg(req);
+  // Phase R3 (2026-07-12): unified-key auth is done by the middleware.
   const parsed = EmbeddingsBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: { message: 'Invalid request: `input` is required', type: 'invalid_request_error' } });
@@ -479,18 +422,9 @@ proxyRouter.post('/embeddings', async (req: Request, res: Response) => {
 proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
   const start = Date.now();
 
-  // Authenticate with the unified API key for every proxy request, including
-  // loopback callers. Browser pages can reach localhost, so socket locality is
-  // not a reliable authorization boundary.
-  const token = extractApiToken(req);
-  const unifiedKey = getUnifiedApiKey();
-  if (!token || !timingSafeStringEqual(token, unifiedKey)) {
-    res.status(401).json({
-      error: { message: 'Invalid API key', type: 'authentication_error' },
-    });
-    return;
-  }
-  setUnifiedRequestOrg(req);
+  // Phase R3 (2026-07-12): unified-key auth + req.orgId are resolved by
+  // the mountUnifiedKeyAuth middleware. The handler trusts that the
+  // request has been authenticated and that req.orgId is set.
 
   // Validate request
   const parsed = chatCompletionSchema.safeParse(req.body);
