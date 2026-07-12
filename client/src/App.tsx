@@ -23,6 +23,7 @@ import { Sidebar } from '@/components/sidebar'
 import { I18nProvider, useI18n, SUPPORTED_LOCALES, type Locale } from '@/i18n'
 import { logout } from '@/lib/api'
 import KeysPage from '@/pages/KeysPage'
+import PaidKeysPage from '@/pages/PaidKeysPage'
 import PlaygroundPage from '@/pages/PlaygroundPage'
 import FallbackPage from '@/pages/FallbackPage'
 import FusionPage from '@/pages/FusionPage'
@@ -196,6 +197,7 @@ function Shell() {
               <Route path="/models/embeddings" element={<EmbeddingsPage />} />
               <Route path="/playground" element={<PlaygroundPage />} />
               <Route path="/keys" element={<KeysPage />} />
+              <Route path="/keys/paid" element={<PaidKeysPage />} />
               <Route path="/orgs" element={<OrgsPage />} />
               <Route path="/custom-providers" element={<CustomProvidersPage />} />
               <Route path="/fallback" element={<Navigate to="/models/chat" replace />} />

@@ -14,6 +14,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard,
   KeyRound,
+  CreditCard,
   FlaskConical,
   Network,
   BarChart3,
@@ -51,7 +52,8 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
     { to: '/', label: t('nav.dashboard'), icon: LayoutDashboard, group: 'main' },
     { to: '/models/chat', label: t('nav.models'), icon: Network, matchPrefix: '/models', group: 'main' },
     { to: '/playground', label: t('nav.playground'), icon: FlaskConical, group: 'main' },
-    { to: '/keys', label: t('nav.keys'), icon: KeyRound, group: 'main' },
+    { to: '/keys', label: t('nav.keys'), icon: KeyRound, group: 'main', matchPrefix: '/keys' },
+    { to: '/keys/paid', label: t('nav.paidKeys'), icon: CreditCard, group: 'main' },
     { to: '/analytics', label: t('nav.analytics'), icon: BarChart3, group: 'main' },
     { to: '/orgs', label: t('nav.orgs'), icon: Users, group: 'config' },
     { to: '/custom-providers', label: t('nav.customProviders'), icon: ServerCog, group: 'config' },

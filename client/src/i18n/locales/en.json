@@ -4,6 +4,7 @@
     "models": "Models",
     "playground": "Playground",
     "keys": "Keys",
+    "paidKeys": "Paid keys",
     "orgs": "Organization",
     "customProviders": "Custom providers",
     "analytics": "Analytics",
@@ -355,6 +356,25 @@
     "workflow": "Workflow",
     "config": "Configuration",
     "searchHint": "Quick search"
+  },
+  "paidKeys": {
+    "pageTitle": "Paid keys (BYOK)",
+    "pageDescription": "Bring your own API key. Billed to your account on the upstream provider; the proxy never pays for inference. Use this when a model you need isn't in the free pool, or when the free tier is exhausted.",
+    "warningTitle": "These keys cost real money.",
+    "warningBody": "The proxy doesn't pay for inference. Your account on the upstream provider is billed directly. Local spend tracking is a safety rail (cap + auto-disable), not a billing-grade statement — check your provider's dashboard for the source of truth.",
+    "addTitle": "Add a paid key",
+    "platform": "Provider",
+    "selectPlatform": "Select a provider…",
+    "apiKey": "API key",
+    "label": "Label",
+    "labelPlaceholder": "my account",
+    "capUsd": "Monthly cap (USD)",
+    "includeInAuto": "Auto-routing",
+    "includeInAutoHint": "include in auto:* strategies",
+    "add": "Add",
+    "adding": "Adding…",
+    "configuredTitle": "Configured paid keys",
+    "empty": "No paid keys yet. Add one above to start routing paid traffic."
   },
   "notFound": {
     "title": "Page not found",

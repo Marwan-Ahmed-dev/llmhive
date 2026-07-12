@@ -18,6 +18,7 @@ import { apiTokensRouter } from './routes/api-tokens.js';
 import { orgsRouter } from './routes/orgs.js';
 import { orgInvitationsRouter, invitationsRouter } from './routes/invitations.js';
 import { customProvidersRouter } from './routes/custom-providers.js';
+import { paidKeysRouter } from './routes/paid-keys.js';
 import { anthropicRouter } from './routes/anthropic.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
@@ -86,6 +87,8 @@ export function createApp() {
   app.use('/api/invitations', invitationsRouter);
   // Phase 2.1-2.3 — named custom providers (admin+ for write, viewer+ for read).
   app.use('/api/custom-providers', requireAuth, customProvidersRouter);
+  // Phase A.3 — paid keys (BYOK). All roles can manage their own keys.
+  app.use('/api/paid-keys', requireAuth, paidKeysRouter);
   // OpenAI-compatible proxy. Per-IP rate limiting (#35 item #6) runs first so
   // it throttles unauthenticated brute-force / flood attempts before any
   // routing work. Tune via PROXY_RATE_LIMIT_RPM; 0 disables it.

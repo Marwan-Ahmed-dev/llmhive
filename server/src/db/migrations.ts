@@ -47,6 +47,7 @@ export function migrateDbSchema(db: Database.Database) {
   migrateQuirksV1(db);
   ensureUnifiedKey(db);
   migrateProfilesInit(db);
+  migratePaidKeysV1(db);
 }
 
 function createTables(db: Database.Database) {
@@ -2481,5 +2482,53 @@ function migrateProfilesInit(db: Database.Database) {
       WHERE type = 'default' AND emoji != '⚙️'
     `).run();
   }
+}
+
+// Paid keys V1 (Phase A.3, 2026-07-12): BYOK (bring your own key) table.
+// Operators add a paid key when they want a specific model the free pool
+// doesn't carry, or when the free tier is exhausted for a model they need.
+// The proxy does NOT pay for inference; the operator's account on the
+// upstream provider is billed directly. The proxy:
+//   - encrypts the key with the org-scoped master key (same as api_keys)
+//   - tracks spend locally if the operator opts in (monthly_cap_cents)
+//   - caps spend: returns 402 + auto-disables the key when cap is hit
+//   - never includes paid keys in auto:* strategies by default
+//     (set include_in_auto=1 explicitly to opt in)
+//
+// The schema mirrors api_keys so the UI can list them with the same
+// shape; the platform whitelist is intentionally open (operators may
+// add keys for any provider the proxy already supports).
+function migratePaidKeysV1(db: Database.Database) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS paid_keys (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL,
+      platform TEXT NOT NULL,
+      label TEXT,
+      encrypted_key TEXT NOT NULL,
+      iv TEXT NOT NULL,
+      auth_tag TEXT NOT NULL,
+      monthly_cap_cents INTEGER,
+      spend_cents INTEGER NOT NULL DEFAULT 0,
+      spend_updated_at TEXT,
+      include_in_auto INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'unknown',
+      enabled INTEGER NOT NULL DEFAULT 1,
+      archived INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_used_at TEXT,
+      last_checked_at TEXT,
+      last_error TEXT,
+      FOREIGN KEY (org_id) REFERENCES organizations(id)
+    );
+  `);
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_paid_keys_org_enabled
+      ON paid_keys(org_id, enabled, archived);
+  `);
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_paid_keys_org_platform
+      ON paid_keys(org_id, platform);
+  `);
 }
 
