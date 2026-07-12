@@ -19,6 +19,7 @@ import { orgsRouter } from './routes/orgs.js';
 import { orgInvitationsRouter, invitationsRouter } from './routes/invitations.js';
 import { customProvidersRouter } from './routes/custom-providers.js';
 import { paidKeysRouter } from './routes/paid-keys.js';
+import { metricsRouter } from './routes/metrics.js';
 import { anthropicRouter } from './routes/anthropic.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
@@ -113,6 +114,11 @@ export function createApp() {
   app.get('/api/ping', (_req, res) => {
     res.json({ status: 'ok', timestamp: new Date().toISOString() });
   });
+
+  // Phase B3 (2026-07-12) — Prometheus /metrics. Mounted unauthenticated,
+  // outside /v1/* so it doesn't share the unified-key middleware. Operators
+  // who want network isolation should firewall this path.
+  app.use('/metrics', metricsRouter);
 
   // Error handler (for API routes)
   app.use(errorHandler);

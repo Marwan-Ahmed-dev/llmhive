@@ -24,6 +24,49 @@ function getSinceTimestamp(range: string): string {
   }
 }
 
+// Phase B1 (2026-07-12) — chronological request log endpoint.
+// Returns the most recent N requests for the org, newest first. Used
+// by the Request Inspector (Phase A.4) and the Analytics page.
+analyticsRouter.get('/requests', (req: Request, res: Response) => {
+  const db = getDb();
+  const orgId = req.orgId!;
+  const limit = Math.min(parseInt((req.query.limit as string) ?? '50', 10) || 50, 500);
+  const since = (req.query.since as string | undefined) ?? null;
+  // The requests table does not have org_id, but key_id joins to
+  // api_keys (which has org_id) — so we filter through the join.
+  const params: (string | number)[] = [orgId];
+  let sinceClause = '';
+  if (since) {
+    sinceClause = 'AND r.created_at >= ?';
+    params.push(since);
+  }
+  const rows = db.prepare(`
+    SELECT r.id, r.platform, r.model_id, r.requested_model, r.key_id,
+           r.status, r.input_tokens, r.output_tokens, r.latency_ms, r.ttfb_ms,
+           r.error, r.created_at
+      FROM requests r
+      LEFT JOIN api_keys k ON k.id = r.key_id
+     WHERE (k.org_id = ? OR r.key_id IS NULL)
+       ${sinceClause}
+     ORDER BY r.id DESC
+     LIMIT ?
+  `).all(...params, limit) as {
+    id: number;
+    platform: string;
+    model_id: string;
+    requested_model: string | null;
+    key_id: number | null;
+    status: string;
+    input_tokens: number;
+    output_tokens: number;
+    latency_ms: number;
+    ttfb_ms: number | null;
+    error: string | null;
+    created_at: string;
+  }[];
+  res.json(rows);
+});
+
 // Summary stats
 analyticsRouter.get('/summary', (req: Request, res: Response) => {
   const range = (req.query.range as string) ?? '7d';
