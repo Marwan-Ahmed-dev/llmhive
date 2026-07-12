@@ -20,6 +20,28 @@ import '@testing-library/jest-dom/vitest'
 // MSW — we don't polyfill here on purpose so missing fetch is loud, not
 // silent.
 
-// jsdom doesn't implement `structuredClone` in some test environments.
-// Vitest's jsdom environment is recent enough to have it; if any test
-// hits a structuredClone error, polyfill it here.
+// jsdom doesn't implement PointerEvent, which @base-ui/react's Switch
+// component reads at click time. The Switch is a button underneath
+// (role="switch"); we never use the pointer path in tests, but the
+// click handler still references ownerWindow(...).PointerEvent at the
+// top of its call. Polyfill a no-op PointerEvent so the click handler
+// doesn't throw. This is the only base-ui/jsdom incompatibility that
+// matters in our tests today; add more polyfills here if needed.
+if (typeof globalThis.PointerEvent === 'undefined') {
+  class PointerEventPolyfill extends MouseEvent {
+    public pointerId: number
+    public pointerType: string
+    constructor(type: string, init: PointerEventInit = {}) {
+      super(type, init)
+      this.pointerId = init.pointerId ?? 0
+      this.pointerType = init.pointerType ?? 'mouse'
+    }
+  }
+  // Assign on both globalThis and window; @base-ui's Switch reads
+  // ownerWindow(this).PointerEvent, which is window in jsdom.
+  ;(globalThis as unknown as { PointerEvent: unknown }).PointerEvent = PointerEventPolyfill
+  if (typeof globalThis.window === 'undefined') {
+    Object.defineProperty(globalThis, 'window', { value: globalThis, writable: true })
+  }
+  ;(globalThis as { window: { PointerEvent: unknown } }).window.PointerEvent = PointerEventPolyfill
+}

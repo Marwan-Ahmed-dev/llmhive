@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { apiFetch } from '@/lib/api'
 import { Button } from '@/components/ui/button'
@@ -9,9 +9,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Switch } from '@/components/ui/switch'
 import { PageHeader } from '@/components/page-header'
 import { KeyPasteInput, type ProviderMatch } from '@/components/key-paste-input'
-import type { ApiKey, Platform } from '../../../shared/types'
-import { Pencil, ExternalLink, Globe } from 'lucide-react'
-import { formatSqliteUtcToLocalTime } from '@/lib/utils'
+import { ProviderGroup } from '@/components/provider-group'
+import { EmptyState } from '@/components/empty-state'
+import type { ApiKey, Platform, KeyStatus } from '../../../shared/types'
+import { ExternalLink, Globe } from 'lucide-react'
 import { useI18n } from '@/i18n'
 
 // Small "Get API key" external link shown next to a provider (#137).
@@ -65,22 +66,6 @@ const CUSTOM_GROUP: { value: Platform; label: string; url: string } = {
   value: 'custom',
   label: 'Custom (OpenAI-compatible)',
   url: '',
-}
-
-const statusDot: Record<string, string> = {
-  healthy: 'bg-emerald-500',
-  rate_limited: 'bg-amber-500',
-  invalid: 'bg-rose-500',
-  error: 'bg-rose-500',
-  unknown: 'bg-muted-foreground/40',
-}
-
-const statusLabelKey: Record<string, string> = {
-  healthy: 'status.healthy',
-  rate_limited: 'status.rateLimited',
-  invalid: 'status.invalid',
-  error: 'status.error',
-  unknown: 'status.unchecked',
 }
 
 interface HealthPlatform {
@@ -384,10 +369,6 @@ export default function KeysPage() {
   const [apiKey, setApiKey] = useState('')
   const [accountId, setAccountId] = useState('')
   const [label, setLabel] = useState('')
-  const [editingKeyId, setEditingKeyId] = useState<number | null>(null)
-  const [editingLabel, setEditingLabel] = useState('')
-  const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null)
-  const editInputRef = useRef<HTMLInputElement>(null)
 
   const { data: keys = [], isLoading } = useQuery<ApiKey[]>({
     queryKey: ['keys'],
@@ -459,32 +440,8 @@ export default function KeysPage() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['keys'] })
-      setEditingKeyId(null)
-      setEditingLabel('')
     },
   })
-
-  function startEditing(key: ApiKey) {
-    setEditingKeyId(key.id)
-    setEditingLabel(key.label)
-  }
-
-  function cancelEditing() {
-    setEditingKeyId(null)
-    setEditingLabel('')
-  }
-
-  function saveEditing(id: number) {
-    if (editingLabel !== undefined) {
-      updateKey.mutate({ id, label: editingLabel })
-    }
-  }
-
-  useEffect(() => {
-    if (editingKeyId !== null && editInputRef.current) {
-      editInputRef.current.focus()
-    }
-  }, [editingKeyId])
 
   const needsAccountId = platform === 'cloudflare'
   const isKeyless = PLATFORMS.find(p => p.value === platform)?.keyless ?? false
@@ -494,31 +451,12 @@ export default function KeysPage() {
     if (!platform) return
     if (!isKeyless && !apiKey) return
     if (needsAccountId && !accountId) return
-    // Keyless providers submit an empty key; the backend stores a sentinel.
     const key = isKeyless ? '' : (needsAccountId ? `${accountId}:${apiKey}` : apiKey)
     addKey.mutate({ platform, key, label: label || undefined })
   }
 
-  const healthKeyMap = new Map<number, { status: string; lastCheckedAt: string | null }>()
-  for (const k of healthData?.keys ?? []) healthKeyMap.set(k.id, k)
-
-  // Proxy bypass: shared query with ProxySettingsSection (same queryKey).
-  const { data: proxyData } = useQuery<{ proxyUrl: string; enabled: boolean; bypassPlatforms: string[]; active: boolean }>({
-    queryKey: ['proxy-url'],
-    queryFn: () => apiFetch('/api/settings/proxy'),
-  })
-  const bypassPlatforms = proxyData?.bypassPlatforms ?? []
-  const proxyEnabled = proxyData?.enabled ?? true
-
-  const toggleBypass = useMutation({
-    mutationFn: (platform: string) => {
-      const next = bypassPlatforms.includes(platform)
-        ? bypassPlatforms.filter(p => p !== platform)
-        : [...bypassPlatforms, platform]
-      return apiFetch('/api/settings/proxy', { method: 'PUT', body: JSON.stringify({ bypassPlatforms: next }) })
-    },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['proxy-url'] }),
-  })
+  const healthKeyMap = new Map<number, { status: KeyStatus; lastCheckedAt: string | null; lastError?: string | null }>()
+  for (const k of healthData?.keys ?? []) healthKeyMap.set(k.id, k as { status: KeyStatus; lastCheckedAt: string | null; lastError?: string | null })
 
   const grouped = [...PLATFORMS, CUSTOM_GROUP].map(p => ({
     ...p,
@@ -641,106 +579,26 @@ export default function KeysPage() {
           {isLoading ? (
             <p className="text-sm text-muted-foreground">{t('common.loading')}</p>
           ) : keys.length === 0 ? (
-            <div className="rounded-3xl border border-dashed p-8 text-center">
-              <p className="text-sm text-muted-foreground">
-                {t('keys.noProviderKeys')}
-              </p>
-            </div>
+            <EmptyState hasAnyPlatformConfigured={false} />
           ) : (
             <div className="space-y-6">
               {grouped.map(group => (
-                <div key={group.value}>
-                  <div className="flex items-center justify-between mb-2">
-                    <div className="flex items-center gap-2">
-                      <Switch
-                        checked={group.keys.some(k => k.enabled)}
-                        onCheckedChange={(checked) =>
-                          togglePlatform.mutate({ platform: group.value, enabled: checked })
-                        }
-                        disabled={togglePlatform.isPending}
-                      />
-                      <h3 className="text-sm font-medium">{group.label}</h3>
-                      {proxyEnabled && (
-                        <div className="inline-flex items-center gap-1.5 ml-1">
-                          <span className="text-[10px] text-muted-foreground">{t('keys.proxyToggleLabel')}</span>
-                          <Switch
-                            checked={!bypassPlatforms.includes(group.value)}
-                            onCheckedChange={() => toggleBypass.mutate(group.value)}
-                            disabled={toggleBypass.isPending}
-                          />
-                        </div>
-                      )}
-                      <GetKeyLink url={group.url} />
-                    </div>
-                    <span className="text-xs text-muted-foreground tabular-nums">
-                      {t(group.keys.length === 1 ? 'keys.keyCountOne' : 'keys.keyCountOther', { count: group.keys.length })}
-                    </span>
-                  </div>
-                  <div className="rounded-2xl border divide-y bg-card overflow-hidden">
-                    {group.keys.map(k => {
-                      const h = healthKeyMap.get(k.id)
-                      const status = h?.status ?? k.status
-                      const lastChecked = h?.lastCheckedAt
-                      const isEditing = editingKeyId === k.id
-                      return (
-                        <div key={k.id} className="flex items-center gap-3 px-4 py-3 hover:bg-muted/40 transition-colors">
-                          <span className={`size-1.5 rounded-full flex-shrink-0 ${statusDot[status] ?? statusDot.unknown}`} />
-                          <code className="text-xs font-mono flex-shrink-0">{k.maskedKey}</code>
-                          {isEditing ? (
-                            <Input
-                              ref={editInputRef}
-                              value={editingLabel}
-                              onChange={e => setEditingLabel(e.target.value)}
-                              onKeyDown={e => {
-                                if (e.key === 'Enter') saveEditing(k.id)
-                                if (e.key === 'Escape') cancelEditing()
-                              }}
-                              onBlur={() => saveEditing(k.id)}
-                              className="h-6 w-[160px] text-xs"
-                              disabled={updateKey.isPending}
-                            />
-                          ) : (
-                            <>
-                              {k.label && <span className="text-xs text-muted-foreground">{k.label}</span>}
-                            </>
-                          )}
-                          <span className="text-xs text-muted-foreground">{statusLabelKey[status] ? t(statusLabelKey[status]) : status}</span>
-                          <div className="flex-1" />
-                          {lastChecked && (
-                            <span className="text-[11px] text-muted-foreground tabular-nums">
-                              {formatSqliteUtcToLocalTime(lastChecked, { hour: '2-digit', minute: '2-digit' })}
-                            </span>
-                          )}
-                          {!isEditing && (
-                            <Button variant="ghost" size="xs" onClick={() => startEditing(k)}>
-                              <Pencil className="size-3" />
-                            </Button>
-                          )}
-                          <Button variant="ghost" size="xs" onClick={() => checkKey.mutate(k.id)} disabled={checkKey.isPending}>
-                            {t('common.check')}
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="xs"
-                            className={confirmDeleteId === k.id ? 'text-destructive' : 'text-muted-foreground hover:text-destructive'}
-                            onClick={() => {
-                              if (confirmDeleteId === k.id) {
-                                deleteKey.mutate(k.id)
-                                setConfirmDeleteId(null)
-                              } else {
-                                setConfirmDeleteId(k.id)
-                                setTimeout(() => setConfirmDeleteId(c => (c === k.id ? null : c)), 3000)
-                              }
-                            }}
-                            disabled={deleteKey.isPending}
-                          >
-                            {confirmDeleteId === k.id ? t('keys.confirmRemove') : t('common.remove')}
-                          </Button>
-                        </div>
-                      )
-                    })}
-                  </div>
-                </div>
+                <ProviderGroup
+                  key={group.value}
+                  platform={group.value as Platform}
+                  label={group.label}
+                  signupUrl={group.url}
+                  keys={group.keys}
+                  healthById={healthKeyMap}
+                  anyEnabled={group.keys.some(k => k.enabled)}
+                  onTogglePlatform={(p, enabled) => togglePlatform.mutate({ platform: p, enabled })}
+                  onSaveLabel={(id, l) => updateKey.mutate({ id, label: l })}
+                  onRecheck={(id) => checkKey.mutate(id)}
+                  onDelete={(id) => deleteKey.mutate(id)}
+                  recheckPending={checkKey.isPending}
+                  deletePending={deleteKey.isPending}
+                  labelSavePending={updateKey.isPending}
+                />
               ))}
             </div>
           )}
