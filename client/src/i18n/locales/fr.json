@@ -340,7 +340,13 @@
   "sidebar": {
     "workflow": "Workflow",
     "config": "Configuration",
-    "searchHint": "Quick search"
+    "searchHint": "Recherche rapide"
+  },
+  "notFound": {
+    "title": "Page introuvable",
+    "body": "Nous n'avons pas trouvé la page que vous cherchiez. Elle a peut-être été déplacée ou le lien est obsolète.",
+    "backHome": "Retour à l'accueil",
+    "search": "Rechercher"
   },
   "common": {
     "success": "success",

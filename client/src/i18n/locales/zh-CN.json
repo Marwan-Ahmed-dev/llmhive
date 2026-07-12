@@ -338,9 +338,15 @@
   }
 ,
   "sidebar": {
-    "workflow": "Workflow",
-    "config": "Configuration",
-    "searchHint": "Quick search"
+    "workflow": "工作流",
+    "config": "配置",
+    "searchHint": "快速搜索"
+  },
+  "notFound": {
+    "title": "页面未找到",
+    "body": "找不到您要访问的页面。页面可能已移动，或者链接已失效。",
+    "backHome": "返回首页",
+    "search": "搜索"
   },
   "common": {
     "success": "success",

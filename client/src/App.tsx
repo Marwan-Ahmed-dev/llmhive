@@ -31,6 +31,7 @@ import AnalyticsPage from '@/pages/AnalyticsPage'
 import OrgsPage from '@/pages/OrgsPage'
 import CustomProvidersPage from '@/pages/CustomProvidersPage'
 import DashboardPage from '@/pages/DashboardPage'
+import NotFoundPage from '@/pages/NotFoundPage'
 
 const queryClient = new QueryClient()
 
@@ -201,6 +202,7 @@ function Shell() {
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/test" element={<Navigate to="/playground" replace />} />
               <Route path="/health" element={<Navigate to="/keys" replace />} />
+              <Route path="*" element={<NotFoundPage />} />
             </Routes>
           </div>
         </main>

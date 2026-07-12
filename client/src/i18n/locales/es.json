@@ -338,9 +338,15 @@
   }
 ,
   "sidebar": {
-    "workflow": "Workflow",
-    "config": "Configuration",
-    "searchHint": "Quick search"
+    "workflow": "Flujo",
+    "config": "Configuración",
+    "searchHint": "Búsqueda rápida"
+  },
+  "notFound": {
+    "title": "Página no encontrada",
+    "body": "No pudimos encontrar lo que buscabas. Es posible que la página se haya movido o que el enlace esté desactualizado.",
+    "backHome": "Volver al inicio",
+    "search": "Buscar"
   },
   "common": {
     "success": "success",

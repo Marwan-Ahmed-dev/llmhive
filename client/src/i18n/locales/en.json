@@ -345,6 +345,12 @@
     "config": "Configuration",
     "searchHint": "Quick search"
   },
+  "notFound": {
+    "title": "Page not found",
+    "body": "We couldn't find what you were looking for. The page may have moved, or the link may be out of date.",
+    "backHome": "Back home",
+    "search": "Search"
+  },
   "common": {
     "success": "success",
     "healthy": "healthy",
