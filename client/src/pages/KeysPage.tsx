@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { PageHeader } from '@/components/page-header'
+import { KeyPasteInput, type ProviderMatch } from '@/components/key-paste-input'
 import type { ApiKey, Platform } from '../../../shared/types'
 import { Pencil, ExternalLink, Globe } from 'lucide-react'
 import { formatSqliteUtcToLocalTime } from '@/lib/utils'
@@ -545,6 +546,29 @@ export default function KeysPage() {
 
         <section>
           <h2 className="text-sm font-medium mb-3">{t('keys.addProvider')}</h2>
+          {platform === '' && (
+            <div className="mb-4 rounded-3xl border bg-card p-4">
+              <div className="flex items-center gap-2 mb-2">
+                <h3 className="text-sm font-medium">{t('keys.pasteDetect')}</h3>
+                <span className="text-[10px] uppercase tracking-wider px-1.5 py-0.5 rounded bg-primary/10 text-primary border border-primary/20">
+                  {t('keys.smartDetectBadge')}
+                </span>
+              </div>
+              <p className="text-xs text-muted-foreground mb-3">
+                {t('keys.pasteDetectDescription')}
+              </p>
+              <KeyPasteInput
+                onConfirm={(match: ProviderMatch, rawKey: string) => {
+                  // Unknown / unsupported by the picker — drop into the
+                  // manual form below without filling anything.
+                  if (match.platform === 'unknown') return
+                  setPlatform(match.platform)
+                  setApiKey(rawKey)
+                }}
+                placeholder={t('keys.pasteInputPlaceholder')}
+              />
+            </div>
+          )}
           <form onSubmit={handleSubmit} className="flex flex-wrap gap-3 rounded-3xl border p-4 bg-card">
             <div className="space-y-1.5">
               <Label className="text-xs">{t('keys.platform')}</Label>
