@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { resolveProvider } from '../providers/index.js';
 import { encrypt, decrypt, maskKey } from '../lib/crypto.js';
+import { detectProvider, probeAmbiguousOpenAICompat } from '../services/key-detector.js';
 
 export const keysRouter = Router();
 
@@ -34,6 +35,40 @@ const updateKeySchema = z.object({
   label: z.string().optional(),
 }).refine(data => data.enabled !== undefined || data.label !== undefined, {
   message: 'At least one of enabled or label must be provided',
+});
+
+// ── Smart Key Detection (Phase A.1, 2026-07-12) ────────────────────────
+// GET /api/keys/detect?key=<token> — returns the provider that issued the
+// given API key, with a confidence level and a "Get API key" link. Used
+// by the Keys page to pre-fill the platform dropdown when the user pastes
+// a token (paste-then-confirm, see client/src/components/key-paste-input.tsx).
+//
+// Query: ?key=<string>&probe=1   (probe=1 enables the OpenAI-compat network
+// probe; default is prefix-only, which is what most calls use)
+keysRouter.get('/detect', async (req: Request, res: Response) => {
+  const key = typeof req.query.key === 'string' ? req.query.key : '';
+  const wantProbe = req.query.probe === '1' || req.query.probe === 'true';
+  if (!key) {
+    res.status(400).json({ error: { message: 'key query parameter is required' } });
+    return;
+  }
+  const prefixMatches = detectProvider(key);
+  if (!wantProbe || prefixMatches[0]?.confidence === 'high' || prefixMatches[0]?.platform === 'unknown') {
+    res.json({ matches: prefixMatches, probed: false });
+    return;
+  }
+  try {
+    const top = await probeAmbiguousOpenAICompat(key, prefixMatches, {
+      signal: req.signal,
+      timeoutMs: 3000,
+      maxAttempts: 3,
+    });
+    res.json({ matches: [top, ...prefixMatches.slice(1)], probed: true });
+  } catch (err) {
+    // Probe failed for any reason — never break the call. Return the
+    // prefix-only result so the UI still has something to show.
+    res.json({ matches: prefixMatches, probed: false, probeError: err instanceof Error ? err.message : String(err) });
+  }
 });
 
 // List all keys (masked)
