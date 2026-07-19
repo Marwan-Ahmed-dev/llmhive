@@ -77,10 +77,21 @@ export const KEY_PREFIX_RULES: readonly KeyPrefixRule[] = [
   { prefix: 'oc-',                 platform: 'opencode',   label: 'OpenCode Zen',               confidence: 'high',   reason: 'starts with "oc-"',   signupUrl: 'https://opencode.ai/auth', minLength: 40 },
   { prefix: 'llm7-',               platform: 'llm7',       label: 'LLM7',                       confidence: 'high',   reason: 'starts with "llm7-"', signupUrl: 'https://llm7.io', minLength: 30 },
 
+  // ── P-Track Tier 3 (2026-07-19) — prefix table for the new providers ─
+  // Most of these don't have distinctive prefixes — they use a generic
+  // "sk-…" token — so the smart detector falls through to the probe path
+  // for them. We add a few well-known prefixes where we have them.
+  { prefix: 'nvapi-',              platform: 'nvidia',     label: 'NVIDIA NIM',                 confidence: 'high',   reason: 'starts with "nvapi-"', signupUrl: 'https://build.nvidia.com/settings/api-keys', minLength: 60 }, // (already above; kept here as a safety net)
+  { prefix: 'glama-',              platform: 'glama',      label: 'Glama',                      confidence: 'high',   reason: 'starts with "glama-"', signupUrl: 'https://glama.ai', minLength: 30 },
+  { prefix: 'featherless-',        platform: 'featherless', label: 'Featherless',               confidence: 'high',   reason: 'starts with "featherless-"', signupUrl: 'https://featherless.ai', minLength: 30 },
+  { prefix: 'voyage-',             platform: 'voyage',     label: 'Voyage AI',                  confidence: 'high',   reason: 'starts with "voyage-"', signupUrl: 'https://dash.voyageai.com', minLength: 30 },
+  { prefix: 'jina_',               platform: 'jina',       label: 'Jina AI',                    confidence: 'high',   reason: 'starts with "jina_"',   signupUrl: 'https://jina.ai', minLength: 30 },
+  { prefix: 'nk-',                 platform: 'nomic',      label: 'Nomic Atlas',                confidence: 'medium', reason: 'starts with "nk-"',     signupUrl: 'https://atlas.nomic.ai', minLength: 30 },
+
   // ── Ambiguous "sk-" prefix — needs OpenAI-compat probe to disambiguate ─
   // Listed with decreasing priority by traffic. The detector probes
   // /v1/models on the candidate baseUrl(s) in this order; first 200 wins.
-  { prefix: 'sk-',                 platform: 'openai',    label: 'OpenAI',                     confidence: 'low', reason: 'OpenAI-style "sk-…" — will probe to confirm', signupUrl: 'https://platform.openai.com/api-keys', minLength: 40, maxLength: 60 },
+  { prefix: 'sk-',                 platform: 'openai' as Platform,    label: 'OpenAI',                     confidence: 'low', reason: 'OpenAI-style "sk-…" — will probe to confirm', signupUrl: 'https://platform.openai.com/api-keys', minLength: 40, maxLength: 60 },
   { prefix: 'sk-',                 platform: 'together',  label: 'Together AI',                confidence: 'low', reason: 'OpenAI-compat — will probe api.together.xyz', signupUrl: 'https://api.together.xyz/settings/api-keys', minLength: 40, maxLength: 80 },
   { prefix: 'sk-',                 platform: 'fireworks', label: 'Fireworks AI',               confidence: 'low', reason: 'OpenAI-compat — will probe api.fireworks.ai', signupUrl: 'https://fireworks.ai/account/api-keys', minLength: 40, maxLength: 80 },
   { prefix: 'sk-',                 platform: 'deepinfra', label: 'DeepInfra',                  confidence: 'low', reason: 'OpenAI-compat — will probe api.deepinfra.com', signupUrl: 'https://deepinfra.com/dash/api_keys', minLength: 40, maxLength: 80 },
@@ -99,7 +110,7 @@ export const KEY_PREFIX_RULES: readonly KeyPrefixRule[] = [
  * array wins. The probe is bounded: 3 attempts, 3s timeout, fire-and-forget.
  */
 export const OPENAI_COMPAT_PROBE_TARGETS: readonly { platform: Platform; baseUrl: string }[] = [
-  { platform: 'openai',     baseUrl: 'https://api.openai.com/v1' },
+  { platform: 'openai' as Platform,     baseUrl: 'https://api.openai.com/v1' },
   { platform: 'together',   baseUrl: 'https://api.together.xyz/v1' },
   { platform: 'fireworks',  baseUrl: 'https://api.fireworks.ai/inference/v1' },
   { platform: 'deepinfra',  baseUrl: 'https://api.deepinfra.com/v1/openai' },

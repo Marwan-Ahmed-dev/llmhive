@@ -30,6 +30,11 @@ export interface PaidKeyRow {
   lastUsedAt: string | null;
   lastCheckedAt: string | null;
   lastError: string | null;
+  // The raw encrypted values — used by the route to build a masked
+  // display. Camel-case keys because the SQL aliased columns use AS.
+  encrypted_key: string;
+  iv: string;
+  auth_tag: string;
 }
 
 export interface SpendStatus {
@@ -55,7 +60,8 @@ export function getPaidKey(id: number, orgId: number): PaidKeyRow | null {
            created_at AS createdAt,
            last_used_at AS lastUsedAt,
            last_checked_at AS lastCheckedAt,
-           last_error AS lastError
+           last_error AS lastError,
+           encrypted_key, iv, auth_tag
       FROM paid_keys
      WHERE id = ? AND org_id = ?
   `).get(id, orgId) as PaidKeyRow | undefined;
@@ -74,7 +80,8 @@ export function listPaidKeys(orgId: number): PaidKeyRow[] {
            created_at AS createdAt,
            last_used_at AS lastUsedAt,
            last_checked_at AS lastCheckedAt,
-           last_error AS lastError
+           last_error AS lastError,
+           encrypted_key, iv, auth_tag
       FROM paid_keys
      WHERE org_id = ? AND archived = 0
      ORDER BY created_at DESC

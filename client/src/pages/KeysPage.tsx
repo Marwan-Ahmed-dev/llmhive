@@ -58,6 +58,21 @@ const PLATFORMS: { value: Platform; label: string; url: string; keyless?: boolea
   { value: 'opencode', label: 'OpenCode Zen (free key)', url: 'https://opencode.ai/auth' },
   { value: 'agnes', label: 'Agnes AI (free key)', url: 'https://platform.agnes-ai.com' },
   { value: 'reka', label: 'Reka (free key)', url: 'https://platform.reka.ai' },
+  // P-Track Tier 3 (2026-07-19)
+  { value: 'novita', label: 'Novita AI (free credits)', url: 'https://novita.ai/settings' },
+  { value: 'hyperbolic', label: 'Hyperbolic (free credits)', url: 'https://app.hyperbolic.xyz/settings' },
+  { value: 'awanllm', label: 'AwanLLM (free tier)', url: 'https://awanllm.com' },
+  { value: 'glama', label: 'Glama (free tier)', url: 'https://glama.ai' },
+  { value: 'targon', label: 'Targon (free credits)', url: 'https://targon.com' },
+  { value: 'featherless', label: 'Featherless (free tier)', url: 'https://featherless.ai' },
+  { value: 'cometapi', label: 'CometAPI (free credits)', url: 'https://cometapi.com/dashboard' },
+  { value: 'burn', label: 'Burn Cloud (free tier)', url: 'https://burn.cloud' },
+  { value: 'deepbricks', label: 'DeepBricks (free credits)', url: 'https://deepbricks.ai' },
+  { value: 'aimlapi', label: 'AI/ML API (free credits)', url: 'https://aimlapi.com/app' },
+  // Embeddings-only providers (P-Track Tier 1.5)
+  { value: 'voyage', label: 'Voyage AI (200M free/mo)', url: 'https://dash.voyageai.com' },
+  { value: 'jina', label: 'Jina AI (1M free/mo)', url: 'https://jina.ai/embeddings' },
+  { value: 'nomic', label: 'Nomic Atlas (1M free/mo)', url: 'https://atlas.nomic.ai' },
 ]
 
 // 'custom' is configured through its own form (base URL + model), not the

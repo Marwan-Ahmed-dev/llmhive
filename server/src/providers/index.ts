@@ -328,6 +328,95 @@ register(new OpenAICompatProvider({
   baseUrl: 'https://api.friendli.ai/serverless/v1',
 }));
 
+// ── P-Track Tier 3 (2026-07-19) ────────────────────────────────────────
+// Each provider is OpenAI-compatible with a free tier (signup credits,
+// recurring grants, or rate-limited anonymous access). The hand-curated
+// roster from upstream is replaced by /v1/models discovery (Phase B2,
+// not yet wired) once enough providers publish a stable model list.
+
+// Novita AI — https://api.novita.ai/v3/openai. OpenAI-compatible serverless
+// inference. Free credit grant on signup; the "Free" model set is
+// rate-limited. ToS: developer use OK, no commercial resale.
+register(new OpenAICompatProvider({
+  platform: 'novita',
+  name: 'Novita AI',
+  baseUrl: 'https://api.novita.ai/v3/openai',
+}));
+
+// Hyperbolic — https://api.hyperbolic.xyz/v1. OpenAI-compatible; free
+// signup credits, popular for Llama / Qwen / DeepSeek access.
+register(new OpenAICompatProvider({
+  platform: 'hyperbolic',
+  name: 'Hyperbolic',
+  baseUrl: 'https://api.hyperbolic.xyz/v1',
+}));
+
+// AwanLLM — https://api.awanllm.com/v1. OpenAI-compatible; free tier
+// with token-based monthly grants. Smaller provider; model roster is
+// curated (mostly Mistral + Llama).
+register(new OpenAICompatProvider({
+  platform: 'awanllm',
+  name: 'AwanLLM',
+  baseUrl: 'https://api.awanllm.com/v1',
+}));
+
+// Glama — https://glama.ai/api/openai/v1. OpenAI-compatible meta-router
+// for many open models. Free tier rate-limited; signup recommended.
+register(new OpenAICompatProvider({
+  platform: 'glama',
+  name: 'Glama',
+  baseUrl: 'https://glama.ai/api/openai/v1',
+}));
+
+// Targon — https://targon.com/v1. OpenAI-compatible; free credit grant.
+register(new OpenAICompatProvider({
+  platform: 'targon',
+  name: 'Targon',
+  baseUrl: 'https://api.targon.com/v1',
+}));
+
+// Featherless — https://api.featherless.ai/v1. OpenAI-compatible; free
+// tier with token-based grants, large model zoo.
+register(new OpenAICompatProvider({
+  platform: 'featherless',
+  name: 'Featherless',
+  baseUrl: 'https://api.featherless.ai/v1',
+}));
+
+// CometAPI — https://api.cometapi.com/v1. OpenAI-compatible meta-router.
+// Free credit grant on signup; includes a variety of open and closed
+// models. ToS: developer use OK, no commercial resale.
+register(new OpenAICompatProvider({
+  platform: 'cometapi',
+  name: 'CometAPI',
+  baseUrl: 'https://api.cometapi.com/v1',
+}));
+
+// Burn Cloud — https://api.burn.cloud/v1. OpenAI-compatible; free tier
+// with token grants, growing model roster.
+register(new OpenAICompatProvider({
+  platform: 'burn',
+  name: 'Burn Cloud',
+  baseUrl: 'https://api.burn.cloud/v1',
+}));
+
+// DeepBricks — https://api.deepbricks.ai/v1. OpenAI-compatible; free
+// credit grant.
+register(new OpenAICompatProvider({
+  platform: 'deepbricks',
+  name: 'DeepBricks',
+  baseUrl: 'https://api.deepbricks.ai/v1',
+}));
+
+// AI/ML API — https://api.aimlapi.com/v1. OpenAI-compatible; free
+// credit grant; large model zoo (Llama, Qwen, Mistral, plus a few
+// closed models).
+register(new OpenAICompatProvider({
+  platform: 'aimlapi',
+  name: 'AI/ML API',
+  baseUrl: 'https://api.aimlapi.com/v1',
+}));
+
 // Placeholder so getProvider('custom')/hasProvider('custom')/getAllProviders()
 // behave — but the real instance is built per-key by resolveProvider(), since
 // a custom provider's base URL is user-supplied and lives on the api_keys row.

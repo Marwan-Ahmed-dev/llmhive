@@ -55,6 +55,26 @@ export type Platform =
   | 'moonshot-cn'
   | 'aihubmix'
   | 'friendli'
+  // P-Track Tier 3 (2026-07-19) — additional free / credit-grant aggregators.
+  // Each is OpenAI-compatible. ToS reviewed per provider; see the per-provider
+  // comments in server/src/providers/index.ts. ToS permissiveness and free-tier
+  // quality varies; check the catalog seed in db/migrations.ts for live
+  // limits and revisit quarterly.
+  | 'novita'
+  | 'hyperbolic'
+  | 'awanllm'
+  | 'glama'
+  | 'targon'
+  | 'featherless'
+  | 'cometapi'
+  | 'burn'
+  | 'deepbricks'
+  | 'aimlapi'
+  // P-Track Tier 1.5 — embeddings-only providers with recurring free
+  // monthly token grants. Routed through /v1/embeddings only.
+  | 'voyage'
+  | 'jina'
+  | 'nomic'
   // User-configured OpenAI-compatible endpoint (llama.cpp, LM Studio, vLLM,
   // Ollama, any base_url). The endpoint URL lives on the api_keys row; see #117.
   | 'custom';

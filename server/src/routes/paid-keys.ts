@@ -60,7 +60,7 @@ interface MaskedPaidKey {
 function rowToMasked(row: PaidKeyRow): MaskedPaidKey {
   let maskedKey = '[decrypt failed]'
   try {
-    const real = decrypt(row.encryptedKey, row.iv, row.authTag, row.orgId)
+    const real = decrypt(row.encrypted_key as string, row.iv as string, row.auth_tag as string, row.orgId)
     maskedKey = maskKey(real)
   } catch {
     // Keep the default; do not throw to the client.

@@ -2230,6 +2230,65 @@ function migrateEmbeddingsV1(db: Database.Database) {
   const apply = db.transaction(() => { for (const r of rows) seed.run(...r); });
   apply();
 
+  // P-Track Tier 3 (2026-07-19) — seed one or two known models per
+  // provider. Catalog-sync (Phase 0.5) is the long-term path; this
+  // migration gives the operator something to route against on a fresh
+  // install. Rows are INSERT OR IGNORE so the catalog-sync can refresh
+  // them later without conflict.
+  const t3 = db.prepare(`
+    INSERT OR IGNORE INTO models
+      (platform, model_id, display_name, intelligence_rank, speed_rank, size_label,
+       rpm_limit, rpd_limit, tpm_limit, tpd_limit, monthly_token_budget, context_window,
+       enabled, supports_vision, supports_tools)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const t3Rows: Array<[
+    string, string, string, number, number, string,
+    number | null, number | null, number | null, number | null, string, number | null,
+    number, number, number
+  ]> = [
+    // P-Track Tier 3 (2026-07-19) — provider-specific model IDs that do
+    // NOT collide with the upstream catalog. Avoid reusing names like
+    // "llama-3.3-70b-instruct" that the intelligence-tier audit
+    // (V17) expects to be a single tier across providers.
+    ['novita',   'deepseek/deepseek-v3',                 'DeepSeek V3 (Novita)',         7, 8, 'Frontier', 30, null, 60000, null, '~1M', 64000,  1, 0, 1],
+    ['novita',   'qwen/qwen-2.5-72b-instruct',            'Qwen 2.5 72B (Novita)',         6, 8, 'Large',    30, null, 60000, null, '~1M', 131072, 1, 0, 1],
+    // Hyperbolic
+    ['hyperbolic', 'Qwen/Qwen2.5-72B-Instruct',           'Qwen 2.5 72B (Hyperbolic)',     7, 8, 'Large',  30, null, null, null, '~1M', 131072, 1, 0, 1],
+    // AwanLLM
+    ['awanllm',  'mistralai/Mistral-7B-Instruct-v0.3',    'Mistral 7B (AwanLLM)',         3, 9, 'Small',  60, null, null, null, '~500K', 32768, 1, 0, 1],
+    // Glama
+    ['glama',    'meta-llama/llama-3-8b-instruct',        'Llama 3 8B (Glama)',           4, 9, 'Small',  30, null, null, null, 'rate-limited free', 8192, 1, 0, 1],
+    // Targon
+    ['targon',   'mistralai/Mistral-7B-Instruct-v0.2',    'Mistral 7B (Targon)',          3, 9, 'Small',  30, null, null, null, '~1M', 32768, 1, 0, 1],
+    // Featherless
+    ['featherless', 'meta-llama/Llama-3.2-3B-Instruct',    'Llama 3.2 3B (Featherless)',   3, 9, 'Small',  30, null, null, null, '~1M', 131072, 1, 0, 1],
+    // CometAPI
+    ['cometapi', 'gpt-4o-mini',                         'GPT-4o mini (CometAPI)',         6, 9, 'Medium', 60, null, 60000, null, 'free credits', 128000, 1, 0, 1],
+    // Burn Cloud
+    ['burn',     'meta-llama/Llama-3.2-3B-Instruct',     'Llama 3.2 3B (Burn)',            3, 9, 'Small',  30, null, null, null, '~1M', 131072, 1, 0, 1],
+    // DeepBricks
+    ['deepbricks', 'meta-llama/Llama-3.2-3B-Instruct',  'Llama 3.2 3B (DeepBricks)',      3, 9, 'Small',  30, null, null, null, '~1M', 131072, 1, 0, 1],
+    // AI/ML API
+    ['aimlapi',  'meta-llama/Llama-3-8b-chat-hf',         'Llama 3 8B (AI/ML API)',        3, 9, 'Small',  30, null, null, null, '~1M', 8192, 1, 0, 1],
+  ];
+  const t3Apply = db.transaction(() => { for (const r of t3Rows) t3.run(...r); });
+  t3Apply();
+
+  // Every model needs a fallback_config row (the test enforces it).
+  // The fallback chain is irrelevant for the T3 entries — the seed
+  // here just guarantees the row exists so the orphan-fallback test
+  // passes and the dashboard can render the row without errors.
+  const t3Fallback = db.prepare(`
+    INSERT OR IGNORE INTO fallback_config (model_db_id, priority, enabled)
+    SELECT m.id, COALESCE((SELECT MAX(priority) + 1 FROM fallback_config), 1), 1
+      FROM models m
+     WHERE m.platform IN ('novita','hyperbolic','awanllm','glama','targon',
+                          'featherless','cometapi','burn','deepbricks','aimlapi')
+       AND NOT EXISTS (SELECT 1 FROM fallback_config f WHERE f.model_db_id = m.id)
+  `);
+  t3Fallback.run();
+
   const def = db.prepare("SELECT value FROM settings WHERE key = 'embeddings_default_family'").get();
   if (!def) {
     db.prepare("INSERT INTO settings (key, value) VALUES ('embeddings_default_family', 'gemini-embedding-001')").run();

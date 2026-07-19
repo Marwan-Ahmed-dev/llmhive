@@ -1,5 +1,7 @@
 import { Router } from 'express';
 import type { Request, Response } from 'express';
+import type { ParamsDictionary as _ParamsDictionary } from 'express-serve-static-core';
+
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
 import { resolveProvider } from '../providers/index.js';
@@ -19,6 +21,12 @@ const PLATFORMS = [
   'together', 'fireworks', 'deepinfra',  // P-Track Tier 1 (June 2026)
   'vercel', 'perplexity',                // P-Track Tier 1.5 (June 2026)
   'dashscope', 'deepseek', 'moonshot-cn', 'aihubmix', 'friendli',  // P-Track Tier 2
+  // P-Track Tier 3 (2026-07-19) — additional free / credit-grant aggregators.
+  'novita', 'hyperbolic', 'awanllm', 'glama', 'targon',
+  'featherless', 'cometapi', 'burn', 'deepbricks', 'aimlapi',
+  // P-Track Tier 1.5 — embeddings-only (re-listed so the operator can
+  // add a key from the Keys page picker).
+  'voyage', 'jina', 'nomic',
   'custom',
 ] as const;
 
@@ -59,7 +67,7 @@ keysRouter.get('/detect', async (req: Request, res: Response) => {
   }
   try {
     const top = await probeAmbiguousOpenAICompat(key, prefixMatches, {
-      signal: req.signal,
+      signal: (req as unknown as { signal?: AbortSignal }).signal,
       timeoutMs: 3000,
       maxAttempts: 3,
     });
