@@ -30,6 +30,7 @@ const ITEMS: CommandItem[] = [
   { id: 'p-playground', label: 'Playground', description: 'Try a prompt against any model', group: 'Pages', path: '/playground', keywords: ['chat', 'try', 'prompt'] },
   { id: 'p-keys', label: 'Keys', description: 'API key + provider keys', group: 'Pages', path: '/keys', keywords: ['api', 'provider', 'credentials'] },
   { id: 'p-analytics', label: 'Analytics', description: 'Request volume + per-model stats', group: 'Pages', path: '/analytics', keywords: ['stats', 'usage', 'requests'] },
+  { id: 'p-requests', label: 'Request Inspector', description: 'Per-request log (last 24h)', group: 'Pages', path: '/requests', keywords: ['logs', 'inspector', 'debug', 'errors'] },
   { id: 'p-orgs', label: 'Organization', description: 'Members, invitations, audit log', group: 'Pages', path: '/orgs', keywords: ['team', 'roles', 'members'] },
   { id: 'p-custom', label: 'Custom providers', description: 'OpenAI-compatible endpoints', group: 'Pages', path: '/custom-providers', keywords: ['proxy', 'endpoint'] },
   { id: 'a-copy-key', label: 'Copy unified API key', description: 'Copy the bearer key to the clipboard', group: 'Actions', action: 'copy-unified-key' },
