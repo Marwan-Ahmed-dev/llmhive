@@ -33,35 +33,10 @@
     "serverUnreachableAfter": "ï¼‰ã€‚"
   },
   "common": {
-    "save": "ä¿å­˜",
-    "saving": "ä¿å­˜ä¸­â€¦",
-    "cancel": "å–æ¶ˆ",
-    "discard": "æ”¾å¼ƒä¿®æ”¹",
-    "delete": "åˆ é™¤",
-    "confirm": "ç¡®è®¤",
-    "copy": "å¤åˆ¶",
-    "copied": "å·²å¤åˆ¶",
-    "show": "æ˜¾ç¤º",
-    "hide": "éšè—",
-    "apply": "åº”ç”¨",
-    "applied": "å·²åº”ç”¨",
-    "applying": "åº”ç”¨ä¸­â€¦",
-    "active": "å·²å¯ç”¨",
-    "inactive": "æœªå¯ç”¨",
-    "never": "ä»Žæœª",
-    "loading": "åŠ è½½ä¸­â€¦",
-    "error": "é”™è¯¯",
-    "noData": "æš‚æ— æ•°æ®",
-    "unsavedChanges": "æœªä¿å­˜çš„æ›´æ”¹",
-    "saveChanges": "ä¿å­˜æ›´æ”¹",
-    "check": "æ£€æŸ¥",
-    "remove": "ç§»é™¤",
-    "unknownError": "æœªçŸ¥é”™è¯¯",
-    "model": "æ¨¡åž‹",
-    "provider": "æä¾›æ–¹",
-    "success": "æˆåŠŸ",
-    "failures": "å¤±è´¥",
-    "refresh": "åˆ·æ–°"
+    "success": "success",
+    "healthy": "healthy",
+    "hits": "hits",
+    "never": "never"
   },
   "models": {
     "title": "æ¨¡åž‹",
@@ -310,7 +285,7 @@
     "unsavedChanges": "æœ‰æœªä¿å­˜çš„æ›´æ”¹",
     "save": "ä¿å­˜"
   },
-    "dashboard": {
+  "dashboard": {
     "title": "Dashboard",
     "subtitle": "Your routing, keys, and traffic at a glance.",
     "addKey": "Add API key",
@@ -334,14 +309,14 @@
     "inflight": "In flight",
     "cacheHitRate": "Cache hit rate",
     "activeKeys": "Active keys"
-  },"languages": {
+  },
+  "languages": {
     "en": "English",
     "zh-CN": "ä¸­æ–‡ (ç®€ä½“)",
     "fr": "FranÃ§ais",
     "es": "EspaÃ±ol",
     "pt-BR": "PortuguÃªs (Brasil)"
-  }
-,
+  },
   "sidebar": {
     "workflow": "å·¥ä½œæµ",
     "config": "é…ç½®",
@@ -376,10 +351,50 @@
     "analyticsHint": "éœ€è¦æ±‡æ€»ç»Ÿè®¡?",
     "analyticsLink": "æ‰“å¼€åˆ†æžé¡µ"
   },
-  "common": {
-    "success": "success",
-    "healthy": "healthy",
-    "hits": "hits",
-    "never": "never"
+  "savedPrompts": {
+    "toggle": "已保存的提示词",
+    "title": "已保存的提示词",
+    "namePlaceholder": "名称（可选）",
+    "saveCurrent": "保存当前提示词",
+    "empty": "暂无已保存的提示词。在下方输入并保存即可下次一键取用。",
+    "delete": "删除",
+    "localOnly": "仅存储在此浏览器本地。"
+  },
+  "apiTokens": {
+    "title": "API 令牌",
+    "description": "为 CI、脚本与机器账号提供的、限定权限与有效期的组织级令牌。明文令牌仅显示一次,不会被持久化。",
+    "createTitle": "创建令牌",
+    "label": "名称",
+    "labelPlaceholder": "CI 部署密钥",
+    "scope": "权限范围",
+    "expiry": "有效期",
+    "create": "创建",
+    "creating": "创建中...",
+    "created": "已创建:{label}",
+    "copyWarning": "请立即复制此令牌。我们不会保存明文 -- 丢失后只能撤销并重建。",
+    "empty": "暂无 API 令牌",
+    "emptyHint": "若脚本或 CI 任务需要受限访问,请在上方创建。",
+    "colLabel": "名称",
+    "colScope": "范围",
+    "colCreated": "创建时间",
+    "colExpires": "到期时间",
+    "colActions": "",
+    "revoke": "撤销",
+    "revokeConfirm": "撤销此令牌?所有依赖它的调用将立即失效。"
+  },
+  "embedVisualizer": {
+    "title": "嵌入可视化",
+    "description": "比较两段文本的嵌入向量。使用与你的应用相同的 /v1/embeddings 端点,并按「嵌入模型」标签配置的系列执行。",
+    "textA": "文本 A",
+    "textB": "文本 B",
+    "placeholder": "输入或粘贴一段文字...",
+    "model": "模型",
+    "embed": "嵌入",
+    "embedding": "正在嵌入...",
+    "results": "结果",
+    "similarity": "相似度",
+    "previewA": "A 的前 24 维",
+    "privacy": "嵌入由嵌入路由器选定的提供商计算。本视图不会缓存或持久化结果。",
+    "noKey": "未找到统一 API 密钥。请先在「密钥」页面添加。"
   }
 }

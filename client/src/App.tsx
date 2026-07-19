@@ -25,6 +25,8 @@ import { logout } from '@/lib/api'
 import KeysPage from '@/pages/KeysPage'
 import PaidKeysPage from '@/pages/PaidKeysPage'
 import RequestInspectorPage from '@/pages/RequestInspectorPage'
+import ApiTokensPage from '@/pages/ApiTokensPage'
+import EmbeddingVisualizerPage from '@/pages/EmbeddingVisualizerPage'
 import PlaygroundPage from '@/pages/PlaygroundPage'
 import FallbackPage from '@/pages/FallbackPage'
 import FusionPage from '@/pages/FusionPage'
@@ -204,6 +206,8 @@ function Shell() {
               <Route path="/fallback" element={<Navigate to="/models/chat" replace />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/requests" element={<RequestInspectorPage />} />
+              <Route path="/api-tokens" element={<ApiTokensPage />} />
+              <Route path="/embeddings/visualize" element={<EmbeddingVisualizerPage />} />
               <Route path="/test" element={<Navigate to="/playground" replace />} />
               <Route path="/health" element={<Navigate to="/keys" replace />} />
               <Route path="*" element={<NotFoundPage />} />

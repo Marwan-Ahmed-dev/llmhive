@@ -33,35 +33,10 @@
     "serverUnreachableAfter": ")."
   },
   "common": {
-    "save": "Guardar",
-    "saving": "Guardandoâ€¦",
-    "cancel": "Cancelar",
-    "discard": "Descartar",
-    "delete": "Eliminar",
-    "confirm": "Confirmar",
-    "copy": "Copiar",
-    "copied": "Copiado",
-    "show": "Mostrar",
-    "hide": "Ocultar",
-    "apply": "Aplicar",
-    "applied": "Aplicado",
-    "applying": "Aplicandoâ€¦",
-    "active": "Activo",
-    "inactive": "Inactivo",
-    "never": "nunca",
-    "loading": "Cargandoâ€¦",
-    "error": "Error",
-    "noData": "AÃºn no hay datos",
-    "unsavedChanges": "Cambios sin guardar",
-    "saveChanges": "Guardar cambios",
-    "check": "Comprobar",
-    "remove": "Quitar",
-    "unknownError": "Error desconocido",
-    "model": "Modelo",
-    "provider": "Proveedor",
-    "success": "Aciertos",
-    "failures": "Fallos",
-    "refresh": "Actualizar"
+    "success": "success",
+    "healthy": "healthy",
+    "hits": "hits",
+    "never": "never"
   },
   "models": {
     "title": "Modelos",
@@ -310,7 +285,7 @@
     "unsavedChanges": "Cambios sin guardar",
     "save": "Guardar"
   },
-    "dashboard": {
+  "dashboard": {
     "title": "Dashboard",
     "subtitle": "Your routing, keys, and traffic at a glance.",
     "addKey": "Add API key",
@@ -334,14 +309,14 @@
     "inflight": "In flight",
     "cacheHitRate": "Cache hit rate",
     "activeKeys": "Active keys"
-  },"languages": {
+  },
+  "languages": {
     "en": "English",
     "zh-CN": "ä¸­æ–‡ (ç®€ä½“)",
     "fr": "FranÃ§ais",
     "es": "EspaÃ±ol",
     "pt-BR": "PortuguÃªs (Brasil)"
-  }
-,
+  },
   "sidebar": {
     "workflow": "Flujo",
     "config": "ConfiguraciÃ³n",
@@ -376,10 +351,50 @@
     "analyticsHint": "Â¿Necesitas estadÃ­sticas agregadas?",
     "analyticsLink": "Abrir AnalÃ­tica"
   },
-  "common": {
-    "success": "success",
-    "healthy": "healthy",
-    "hits": "hits",
-    "never": "never"
+  "savedPrompts": {
+    "toggle": "Prompts guardados",
+    "title": "Prompts guardados",
+    "namePlaceholder": "nombre (opcional)",
+    "saveCurrent": "Guardar el prompt actual",
+    "empty": "Aún no hay prompts guardados. Escribe un prompt abajo y guárdalo para reutilizarlo.",
+    "delete": "Eliminar",
+    "localOnly": "Guardado solo localmente en este navegador."
+  },
+  "apiTokens": {
+    "title": "Tokens de API",
+    "description": "Tokens con ambito y caducidad para trabajos de CI, scripts y cuentas de servicio. El token en claro se muestra una sola vez y nunca se almacena.",
+    "createTitle": "Crear token",
+    "label": "Etiqueta",
+    "labelPlaceholder": "Clave de despliegue CI",
+    "scope": "Ambito",
+    "expiry": "Caducidad",
+    "create": "Crear",
+    "creating": "Creando...",
+    "created": "Creado: {label}",
+    "copyWarning": "Copia este token ahora. No almacenamos el texto en claro -- perderlo implica revocarlo y recrearlo.",
+    "empty": "Aun no hay tokens de API",
+    "emptyHint": "Crea uno arriba para scripts y trabajos de CI que necesiten acceso con ambito.",
+    "colLabel": "Etiqueta",
+    "colScope": "Ambito",
+    "colCreated": "Creado",
+    "colExpires": "Caduca",
+    "colActions": "",
+    "revoke": "Revocar",
+    "revokeConfirm": "Revocar este token? Todo lo que lo use dejara de funcionar inmediatamente."
+  },
+  "embedVisualizer": {
+    "title": "Visualizador de embeddings",
+    "description": "Compara dos fragmentos de texto por sus vectores de embedding. Usa el mismo endpoint /v1/embeddings que llaman tus apps, con la familia configurada en la pestaña Embeddings.",
+    "textA": "Texto A",
+    "textB": "Texto B",
+    "placeholder": "Escribe o pega un fragmento...",
+    "model": "Modelo",
+    "embed": "Embed",
+    "embedding": "Embebiendo...",
+    "results": "Resultados",
+    "similarity": "Similitud",
+    "previewA": "Primeras 24 dims de A",
+    "privacy": "Los embeddings se calculan con el proveedor que el router elija. Esta vista no los cachea ni persiste.",
+    "noKey": "No se encontró una clave de API unificada. Añade una en la página Claves."
   }
 }

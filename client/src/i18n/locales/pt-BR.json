@@ -33,35 +33,10 @@
     "serverUnreachableAfter": ")."
   },
   "common": {
-    "save": "Salvar",
-    "saving": "Salvandoâ€¦",
-    "cancel": "Cancelar",
-    "discard": "Descartar",
-    "delete": "Excluir",
-    "confirm": "Confirmar",
-    "copy": "Copiar",
-    "copied": "Copiado",
-    "show": "Mostrar",
-    "hide": "Ocultar",
-    "apply": "Aplicar",
-    "applied": "Aplicado",
-    "applying": "Aplicandoâ€¦",
-    "active": "Ativo",
-    "inactive": "Inativo",
-    "never": "nunca",
-    "loading": "Carregandoâ€¦",
-    "error": "Erro",
-    "noData": "Ainda nÃ£o hÃ¡ dados",
-    "unsavedChanges": "AlteraÃ§Ãµes nÃ£o salvas",
-    "saveChanges": "Salvar alteraÃ§Ãµes",
-    "check": "Verificar",
-    "remove": "Remover",
-    "unknownError": "Erro desconhecido",
-    "model": "Modelo",
-    "provider": "Provedor",
-    "success": "Sucessos",
-    "failures": "Falhas",
-    "refresh": "Atualizar"
+    "success": "success",
+    "healthy": "healthy",
+    "hits": "hits",
+    "never": "never"
   },
   "models": {
     "title": "Modelos",
@@ -310,7 +285,7 @@
     "unsavedChanges": "AlteraÃ§Ãµes nÃ£o salvas",
     "save": "Salvar"
   },
-    "dashboard": {
+  "dashboard": {
     "title": "Dashboard",
     "subtitle": "Your routing, keys, and traffic at a glance.",
     "addKey": "Add API key",
@@ -334,14 +309,14 @@
     "inflight": "In flight",
     "cacheHitRate": "Cache hit rate",
     "activeKeys": "Active keys"
-  },"languages": {
+  },
+  "languages": {
     "en": "English",
     "zh-CN": "ä¸­æ–‡ (ç®€ä½“)",
     "fr": "FranÃ§ais",
     "es": "EspaÃ±ol",
     "pt-BR": "PortuguÃªs (Brasil)"
-  }
-,
+  },
   "sidebar": {
     "workflow": "Fluxo",
     "config": "ConfiguraÃ§Ã£o",
@@ -376,10 +351,50 @@
     "analyticsHint": "Precisa de estatÃ­sticas agregadas?",
     "analyticsLink": "Abrir AnalÃ­tica"
   },
-  "common": {
-    "success": "success",
-    "healthy": "healthy",
-    "hits": "hits",
-    "never": "never"
+  "savedPrompts": {
+    "toggle": "Prompts salvos",
+    "title": "Prompts salvos",
+    "namePlaceholder": "nome (opcional)",
+    "saveCurrent": "Salvar o prompt atual",
+    "empty": "Nenhum prompt salvo ainda. Digite um prompt abaixo e salve para reutilizá-lo.",
+    "delete": "Excluir",
+    "localOnly": "Armazenado apenas localmente neste navegador."
+  },
+  "apiTokens": {
+    "title": "Tokens de API",
+    "description": "Tokens com escopo e expiracao para jobs de CI, scripts e contas de servico. O token em texto puro e exibido uma vez e nunca e armazenado.",
+    "createTitle": "Criar token",
+    "label": "Rotulo",
+    "labelPlaceholder": "Chave de deploy CI",
+    "scope": "Escopo",
+    "expiry": "Expiracao",
+    "create": "Criar",
+    "creating": "Criando...",
+    "created": "Criado: {label}",
+    "copyWarning": "Copie este token agora. Nao armazenamos o texto puro -- perde-lo significa revogar e recriar.",
+    "empty": "Ainda nao ha tokens de API",
+    "emptyHint": "Crie um acima para scripts e jobs de CI que precisem de acesso com escopo.",
+    "colLabel": "Rotulo",
+    "colScope": "Escopo",
+    "colCreated": "Criado",
+    "colExpires": "Expira",
+    "colActions": "",
+    "revoke": "Revogar",
+    "revokeConfirm": "Revogar este token? Tudo que o utiliza deixara de funcionar imediatamente."
+  },
+  "embedVisualizer": {
+    "title": "Visualizador de embeddings",
+    "description": "Compare dois trechos de texto pelos seus vetores de embedding. Usa o mesmo endpoint /v1/embeddings que seus apps chamam, com a família configurada na aba Embeddings.",
+    "textA": "Texto A",
+    "textB": "Texto B",
+    "placeholder": "Digite ou cole um trecho...",
+    "model": "Modelo",
+    "embed": "Embed",
+    "embedding": "Embedding...",
+    "results": "Resultados",
+    "similarity": "Similaridade",
+    "previewA": "Primeiras 24 dims de A",
+    "privacy": "Os embeddings sao calculados pelo provedor escolhido pelo roteador. Esta visao nao os armazena em cache nem persiste.",
+    "noKey": "Nenhuma chave de API unificada encontrada. Adicione uma na pagina Chaves."
   }
 }

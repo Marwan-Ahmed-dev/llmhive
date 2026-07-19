@@ -33,35 +33,10 @@
     "serverUnreachableAfter": ")."
   },
   "common": {
-    "save": "Enregistrer",
-    "saving": "Enregistrementâ€¦",
-    "cancel": "Annuler",
-    "discard": "Abandonner",
-    "delete": "Supprimer",
-    "confirm": "Confirmer",
-    "copy": "Copier",
-    "copied": "CopiÃ©",
-    "show": "Afficher",
-    "hide": "Masquer",
-    "apply": "Appliquer",
-    "applied": "AppliquÃ©",
-    "applying": "Applicationâ€¦",
-    "active": "Actif",
-    "inactive": "Inactif",
-    "never": "jamais",
-    "loading": "Chargementâ€¦",
-    "error": "Erreur",
-    "noData": "Aucune donnÃ©e pour l'instant",
-    "unsavedChanges": "Modifications non enregistrÃ©es",
-    "saveChanges": "Enregistrer les modifications",
-    "check": "VÃ©rifier",
-    "remove": "Supprimer",
-    "unknownError": "Erreur inconnue",
-    "model": "ModÃ¨le",
-    "provider": "Fournisseur",
-    "success": "RÃ©ussite",
-    "failures": "Ã‰checs",
-    "refresh": "Actualiser"
+    "success": "success",
+    "healthy": "healthy",
+    "hits": "hits",
+    "never": "never"
   },
   "models": {
     "title": "ModÃ¨les",
@@ -310,7 +285,7 @@
     "unsavedChanges": "Modifications non enregistrÃ©es",
     "save": "Enregistrer"
   },
-    "dashboard": {
+  "dashboard": {
     "title": "Dashboard",
     "subtitle": "Your routing, keys, and traffic at a glance.",
     "addKey": "Add API key",
@@ -334,14 +309,14 @@
     "inflight": "In flight",
     "cacheHitRate": "Cache hit rate",
     "activeKeys": "Active keys"
-  },"languages": {
+  },
+  "languages": {
     "en": "English",
     "zh-CN": "ä¸­æ–‡ (ç®€ä½“)",
     "fr": "FranÃ§ais",
     "es": "EspaÃ±ol",
     "pt-BR": "PortuguÃªs (Brasil)"
-  }
-,
+  },
   "sidebar": {
     "workflow": "Workflow",
     "config": "Configuration",
@@ -376,10 +351,50 @@
     "analyticsHint": "Besoin de statistiques agrÃ©gÃ©es ?",
     "analyticsLink": "Ouvrir l'analytique"
   },
-  "common": {
-    "success": "success",
-    "healthy": "healthy",
-    "hits": "hits",
-    "never": "never"
+  "savedPrompts": {
+    "toggle": "Prompts enregistrés",
+    "title": "Prompts enregistrés",
+    "namePlaceholder": "nom (optionnel)",
+    "saveCurrent": "Enregistrer le prompt actuel",
+    "empty": "Aucun prompt enregistré. Saisissez un prompt ci-dessous et enregistrez-le pour le réutiliser.",
+    "delete": "Supprimer",
+    "localOnly": "Stocké uniquement dans ce navigateur."
+  },
+  "apiTokens": {
+    "title": "Jetons d'API",
+    "description": "Jetons a portee limitee, avec expiration, pour CI, scripts et comptes de service. Le jeton en clair n'est affiche qu'une seule fois et jamais stocke.",
+    "createTitle": "Creer un jeton",
+    "label": "Libelle",
+    "labelPlaceholder": "Cle de deploiement CI",
+    "scope": "Portee",
+    "expiry": "Expiration",
+    "create": "Creer",
+    "creating": "Creation...",
+    "created": "Cree : {label}",
+    "copyWarning": "Copiez ce jeton maintenant. Nous ne stockons pas le texte en clair -- en cas de perte il faudra le revoquer et le recreer.",
+    "empty": "Aucun jeton d'API",
+    "emptyHint": "Creez-en un ci-dessus pour les scripts et jobs CI ayant besoin d'une portee limitee.",
+    "colLabel": "Libelle",
+    "colScope": "Portee",
+    "colCreated": "Cree",
+    "colExpires": "Expire",
+    "colActions": "",
+    "revoke": "Revoquer",
+    "revokeConfirm": "Revoquer ce jeton ? Tout ce qui l'utilise cessera immediatement de fonctionner."
+  },
+  "embedVisualizer": {
+    "title": "Visualiseur d'embeddings",
+    "description": "Comparez deux extraits de texte via leurs vecteurs d'embedding. Utilise le même endpoint /v1/embeddings que vos applications, sur la famille configurée dans l'onglet Embeddings.",
+    "textA": "Texte A",
+    "textB": "Texte B",
+    "placeholder": "Saisissez ou collez un extrait...",
+    "model": "Modèle",
+    "embed": "Embedder",
+    "embedding": "Embedding...",
+    "results": "Résultats",
+    "similarity": "Similarité",
+    "previewA": "24 premières dimensions de A",
+    "privacy": "Les embeddings sont calculés par le fournisseur choisi par le routeur. Ils ne sont ni mis en cache ni persistés par cette vue.",
+    "noKey": "Aucune clé d'API unifiée. Ajoutez-en une sur la page Clés."
   }
 }

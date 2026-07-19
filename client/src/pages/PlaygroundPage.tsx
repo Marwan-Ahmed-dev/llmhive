@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { PageHeader } from '@/components/page-header'
 import { Markdown } from '@/components/markdown'
 import { CopyButton } from '@/components/copy-button'
+import { SavedPrompts } from '@/components/saved-prompts'
 import { useI18n } from '@/i18n'
 
 interface FallbackEntry {
@@ -451,6 +452,7 @@ export default function PlaygroundPage() {
                 el.style.height = Math.min(el.scrollHeight, 160) + 'px'
               }}
             />
+            <SavedPrompts currentText={input} onUse={setInput} />
             <Button onClick={handleSend} disabled={loading || !input.trim()} size="default">
               {loading ? t('playground.sending') : t('playground.send')}
             </Button>
