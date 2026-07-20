@@ -531,6 +531,11 @@ const GLOBAL_SORT_ALIASES: Record<string, string> = {
   cheap: 'cheap', cheapest: 'cheap', price: 'cheap', budget: 'cheap', cost: 'cheap',
   reliable: 'reliable', reliability: 'reliable',
   balanced: 'balanced',
+  // F2 (2026-07-21) — token-arbitrage routing. The chain still resolves
+  // here so callers get the list of providers to round-robin through;
+  // the actual call is dispatched via services/token-arbitrage.ts when
+  // the proxy sees this strategyKey.
+  split: 'split', fanout: 'split', parallel: 'split',
 };
 
 function getActiveChain(db: Database): ChainRow[] {
@@ -599,6 +604,17 @@ function getChainByGlobalSort(db: Database, globalAxis: string): ChainRow[] {
     // in + out average per 1M tokens (assuming a 70/30 input/output split
     // for chat). This is best-effort: unmapped models fall back to balanced.
     return orderChainByCost(allEnabled, db);
+  }
+
+  if (globalAxis === 'split') {
+    // F2 (2026-07-21) -- token-arbitrage routing. The chain returned here
+    // is the list of providers the round-robin will pick from. We order
+    // by reliability (best of the bandit presets) so the highest-quality
+    // model gets the first chunk; later chunks fall through to the
+    // cheaper/faster tail. The actual call dispatch lives in
+    // services/token-arbitrage.ts and is triggered by the strategyKey
+    // on the route.
+    return orderChain(allEnabled, 'reliable');
   }
 
   const strategyMap: Record<string, RoutingStrategy> = {
