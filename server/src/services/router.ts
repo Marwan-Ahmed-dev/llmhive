@@ -20,6 +20,27 @@ class RouteError extends Error {
   }
 }
 
+/** F1.5 (2026-07-21) — parse the JSON-encoded `extra_headers` column from
+ *  the api_keys row. Returns undefined on bad/empty input so the resolver
+ *  can fall through to "no extra headers" without an exception. */
+function parseExtraHeaders(json: string | null | undefined): Record<string, string> | null {
+  if (!json) return null;
+  try {
+    const parsed = JSON.parse(json);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'string') out[k] = v;
+      }
+      return out;
+    }
+  } catch {
+    // Bad JSON in the DB is operator error; don't crash routing. Log nothing
+    // (router is hot path) — the dashboard will surface it on the next GET.
+  }
+  return null;
+}
+
 interface KeyRow {
   id: number;
   platform: string;
@@ -29,6 +50,18 @@ interface KeyRow {
   status: string;
   enabled: number;
   base_url: string | null;
+  /** F1 (2026-07-21) — 'openai' (default), 'anthropic', or 'passthrough'.
+   *  Drives which adapter the resolver hands back for the 'custom' platform.
+   *  Older rows return undefined from SELECT *; the resolver falls back to
+   *  'openai'. */
+  api_style?: 'openai' | 'anthropic' | 'passthrough';
+  /** F1.5 (2026-07-21) — optional per-key request-path override. NULL means
+   *  "use the adapter's default" (`/chat/completions` for openai/passthrough,
+   *  `/v1/messages` for anthropic). */
+  request_path?: string | null;
+  /** F1.5 (2026-07-21) — JSON-encoded extra headers to forward with every
+   *  outbound request for this key. Parsed lazily by resolveProvider. */
+  extra_headers?: string | null;
   // Phase 1.4: every row carries its org id so HKDF-decrypt (Phase 1.3) works
   // without an extra lookup. SELECT * returns this implicitly; the explicit
   // field closes the TS2339 gap that hid the cross-org key-borrow bug.
@@ -730,7 +763,15 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
     }
 
     const resolvedProvider = entry.platform === 'custom'
-      ? resolveProvider('custom', key.base_url)
+      ? resolveProvider(
+          'custom',
+          key.base_url,
+          (key.api_style ?? 'openai') as 'openai' | 'anthropic' | 'passthrough',
+          {
+            path: key.request_path ?? null,
+            extraHeaders: parseExtraHeaders(key.extra_headers),
+          },
+        )
       : provider;
     if (!resolvedProvider) continue;
 

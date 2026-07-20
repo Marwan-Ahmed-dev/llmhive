@@ -53,6 +53,8 @@ export function migrateDbSchema(db: Database.Database) {
   migrateSaasGateV1(db);
   migratePTrackT4FreellmAudit(db);
   migratePTrackT4FullRoster(db);
+  migrateApiStylesV1(db);
+  migrateCustomKeyEndpointsV1(db);
 }
 
 function createTables(db: Database.Database) {
@@ -3204,4 +3206,56 @@ function migratePTrackT4FullRoster(db: Database.Database) {
        AND NOT EXISTS (SELECT 1 FROM fallback_config f WHERE f.model_db_id = m.id)
   `);
   fallback.run();
+}
+
+/**
+ * F1 (2026-07-21) — Custom key UX: universal api_style column.
+ *
+ * Adds an `api_style` column to `api_keys` so the main `POST /api/keys`
+ * endpoint can persist which adapter to use when the operator adds a
+ * non-built-in platform. Today every key is assumed to be OpenAI-compat
+ * via the `custom` Platform; the new column lets the operator also add
+ * Anthropic-format endpoints (Claude Code, Anthropic direct, etc.) from
+ * the same form. The column defaults to 'openai' so existing rows are
+ * unaffected.
+ *
+ * The corresponding 'anthropic' adapter lives in
+ * server/src/providers/anthropic-compat.ts; `resolveProvider()` in
+ * providers/index.ts uses the new column to pick the right adapter at
+ * route time.
+ */
+function migrateApiStylesV1(db: Database.Database) {
+  const cols = db.prepare('PRAGMA table_info(api_keys)').all() as { name: string }[];
+  if (!cols.some(c => c.name === 'api_style')) {
+    db.prepare("ALTER TABLE api_keys ADD COLUMN api_style TEXT NOT NULL DEFAULT 'openai'").run();
+  }
+  // Backfill: every existing 'custom' key with a non-empty base_url gets
+  // the default 'openai' style (already implicit). Anthropic-style keys
+  // are operator-entered after the migration runs.
+}
+
+/**
+ * F1.5 (2026-07-21) — Custom key endpoint overrides.
+ *
+ * Adds `request_path` (the per-key request path, default `/chat/completions`)
+ * and `extra_headers` (JSON of headers to forward with every request) to
+ * `api_keys`. The combination is the universal "add any API key from any
+ * place" feature: the operator can now specify an OpenAI-compat endpoint
+ * with a non-standard path, add a custom auth header, or use the new
+ * `passthrough` apiStyle with no translation at all.
+ *
+ * Existing rows get NULL — the provider falls back to its default
+ * path/header behavior (OpenAICompatProvider uses `/chat/completions` with
+ * `Authorization: Bearer`; AnthropicCompatProvider uses `/v1/messages`
+ * with `x-api-key`; PassthroughProvider uses `/chat/completions` with
+ * `Authorization: Bearer`).
+ */
+function migrateCustomKeyEndpointsV1(db: Database.Database) {
+  const cols = db.prepare('PRAGMA table_info(api_keys)').all() as { name: string }[];
+  if (!cols.some(c => c.name === 'request_path')) {
+    db.prepare("ALTER TABLE api_keys ADD COLUMN request_path TEXT").run();
+  }
+  if (!cols.some(c => c.name === 'extra_headers')) {
+    db.prepare("ALTER TABLE api_keys ADD COLUMN extra_headers TEXT").run();
+  }
 }

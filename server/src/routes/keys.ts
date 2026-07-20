@@ -10,6 +10,27 @@ import { detectProvider, probeAmbiguousOpenAICompat } from '../services/key-dete
 
 export const keysRouter = Router();
 
+/** F1.5 (2026-07-21) — parse the JSON-encoded `extra_headers` column from
+ *  an api_keys row, returning a plain Record on success and null on bad
+ *  input. Mirrors the helper in services/router.ts but kept local so the
+ *  routes file has no provider-service import cycle. */
+function safeJsonParse(json: string): Record<string, string> | null {
+  try {
+    const parsed = JSON.parse(json);
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      const out: Record<string, string> = {};
+      for (const [k, v] of Object.entries(parsed)) {
+        if (typeof v === 'string') out[k] = v;
+      }
+      return out;
+    }
+  } catch {
+    // Bad JSON in the DB is operator error; don't break the GET. The
+    // dashboard surfaces the malformed row on its next list refresh.
+  }
+  return null;
+}
+
 // Active providers — must match providers/index.ts registrations + shared/types.ts Platform.
 // Moonshot and MiniMax direct integrations were dropped in V4. HuggingFace
 // was dropped in V4 and re-added in V13 via the router.huggingface.co route.
@@ -40,11 +61,35 @@ const PLATFORMS = [
 
 // `key` is optional so keyless providers (Kilo's anonymous gateway) can be added
 // without one; the handler enforces a non-empty key for everyone else.
+//
+// F1.5 (2026-07-21) — universal custom-key UX. `baseUrl` + `apiStyle` (+
+// optional `path` + `headers`) are accepted only when `platform === 'custom'`:
+// they tell the proxy where to route (an arbitrary OpenAI- or Anthropic-
+// compatible endpoint, or a fully-passthrough endpoint the operator can add
+// from any place — e.g. a MiniMax subscription key against their private
+// base URL, a Claude Code key against Anthropic, or any other OpenAI-compat
+// endpoint with a custom auth header).
 const addKeySchema = z.object({
   platform: z.enum(PLATFORMS),
   key: z.string().optional(),
   label: z.string().optional(),
-});
+  baseUrl: z.string().url('baseUrl must be a valid URL').optional(),
+  apiStyle: z.enum(['openai', 'anthropic', 'passthrough']).optional(),
+  /** F1.5 — request path appended to `baseUrl`. Default per apiStyle:
+   *  `/chat/completions` for openai/passthrough, `/v1/messages` for
+   *  anthropic. */
+  path: z.string().optional(),
+  /** F1.5 — extra headers merged into every outgoing request. Stored as
+   *  JSON in the DB; supports any value that's a string (custom auth
+   *  schemes, vendor identifiers, etc.). */
+  headers: z.record(z.string()).optional(),
+}).refine(
+  (data) => data.platform !== 'custom' || (data.baseUrl && data.baseUrl.trim().length > 0),
+  { message: 'baseUrl is required for custom platform', path: ['baseUrl'] },
+).refine(
+  (data) => data.platform === 'custom' || (!data.baseUrl && !data.apiStyle && !data.path && !data.headers),
+  { message: 'baseUrl / apiStyle / path / headers are only valid for platform="custom"', path: ['platform'] },
+);
 
 const updateKeySchema = z.object({
   enabled: z.boolean().optional(),
@@ -116,6 +161,9 @@ keysRouter.get('/', (req: Request, res: Response) => {
       label: row.label,
       maskedKey,
       baseUrl: row.base_url ?? null,
+      apiStyle: row.api_style ?? 'openai',
+      path: row.request_path ?? null,
+      headers: row.extra_headers ? safeJsonParse(row.extra_headers) : null,
       status: row.status,
       enabled: row.enabled === 1,
       createdAt: row.created_at,
@@ -149,6 +197,24 @@ keysRouter.post('/', (req: Request, res: Response) => {
 
   const db = getDb();
 
+  // F1.5 (2026-07-21) — for `platform === 'custom'`, accept the new baseUrl +
+  // apiStyle + path + headers fields. Re-route to the Anthropic adapter when
+  // the operator asks for it, or the PassthroughProvider when apiStyle is
+  // 'passthrough'. This is the universal-key path: the operator can add a
+  // MiniMax key against their subscription baseUrl, an Anthropic direct
+  // key, a Claude Code OAuth token, or any other OpenAI-compat endpoint
+  // with a custom path or auth header — all from the same form, all routing
+  // through one proxy.
+  const isCustom = platform === 'custom';
+  const baseUrl = isCustom ? parsed.data.baseUrl!.trim().replace(/\/+$/, '') : null;
+  const apiStyle = isCustom ? (parsed.data.apiStyle ?? 'openai') : 'openai';
+  const requestPath = isCustom && parsed.data.path && parsed.data.path.trim().length > 0
+    ? (parsed.data.path.trim().startsWith('/') ? parsed.data.path.trim() : `/${parsed.data.path.trim()}`)
+    : null;
+  const extraHeadersJson = isCustom && parsed.data.headers && Object.keys(parsed.data.headers).length > 0
+    ? JSON.stringify(parsed.data.headers)
+    : null;
+
   // A keyless provider needs only one sentinel row — re-enable an existing one
   // instead of piling up duplicates each time the user clicks "Add".
   if (isKeyless) {
@@ -167,11 +233,46 @@ keysRouter.post('/', (req: Request, res: Response) => {
     }
   }
 
+  // For custom providers, also check for an existing row with the same
+  // baseUrl+apiStyle pair so re-adding the same endpoint updates the
+  // key/label rather than piling up duplicates. F1.5 also factors in
+  // request_path so a single baseUrl with two different paths (e.g. one
+  // for chat, one for embeddings) stays as two distinct rows.
+  if (isCustom) {
+    const existing = db.prepare(
+      "SELECT id FROM api_keys WHERE platform = 'custom' AND base_url = ? AND api_style = ? AND COALESCE(request_path, '') = ? AND org_id = ? LIMIT 1",
+    ).get(baseUrl, apiStyle, requestPath ?? '', req.orgId!) as { id: number } | undefined;
+    if (existing) {
+      const { encrypted, iv, authTag } = encrypt(keyToStore, req.orgId!);
+      db.prepare(
+        "UPDATE api_keys SET label = ?, encrypted_key = ?, iv = ?, auth_tag = ?, status = 'unknown', enabled = 1, extra_headers = ? WHERE id = ?",
+      ).run(label ?? '', encrypted, iv, authTag, extraHeadersJson, existing.id);
+      res.status(200).json({
+        id: existing.id,
+        platform,
+        label: label ?? '',
+        maskedKey: maskKey(keyToStore),
+        status: 'unknown',
+        enabled: true,
+        baseUrl,
+        apiStyle,
+        path: requestPath,
+        headers: parsed.data.headers ?? null,
+      });
+      return;
+    }
+  }
+
   const { encrypted, iv, authTag } = encrypt(keyToStore, req.orgId!);
-  const result = db.prepare(`
-    INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
-    VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1)
-  `).run(req.orgId!, platform, label ?? '', encrypted, iv, authTag);
+  const result = isCustom
+    ? db.prepare(`
+        INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled, base_url, api_style, request_path, extra_headers)
+        VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1, ?, ?, ?, ?)
+      `).run(req.orgId!, platform, label ?? '', encrypted, iv, authTag, baseUrl, apiStyle, requestPath, extraHeadersJson)
+    : db.prepare(`
+        INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+        VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1)
+      `).run(req.orgId!, platform, label ?? '', encrypted, iv, authTag);
 
   res.status(201).json({
     id: result.lastInsertRowid,
@@ -180,6 +281,7 @@ keysRouter.post('/', (req: Request, res: Response) => {
     maskedKey: maskKey(keyToStore),
     status: 'unknown',
     enabled: true,
+    ...(isCustom ? { baseUrl, apiStyle, path: requestPath, headers: parsed.data.headers ?? null } : {}),
   });
 });
 

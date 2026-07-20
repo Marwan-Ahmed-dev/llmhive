@@ -2,6 +2,8 @@ import type { Platform } from '@freellmapi/shared/types.js';
 import type { BaseProvider } from './base.js';
 import { GoogleProvider } from './google.js';
 import { OpenAICompatProvider } from './openai-compat.js';
+import { AnthropicCompatProvider } from './anthropic-compat.js';
+import { PassthroughProvider } from './passthrough.js';
 import { CohereProvider } from './cohere.js';
 import { CloudflareProvider } from './cloudflare.js';
 
@@ -540,10 +542,35 @@ export function getProvider(platform: Platform): BaseProvider | undefined {
  * the caller-supplied base URL (stored per api_keys row). Returns undefined for
  * a custom provider with no base URL configured.
  */
-export function resolveProvider(platform: Platform, baseUrl?: string | null): BaseProvider | undefined {
+export function resolveProvider(
+  platform: Platform,
+  baseUrl?: string | null,
+  apiStyle?: 'openai' | 'anthropic' | 'passthrough' | null,
+  options?: {
+    path?: string | null;
+    extraHeaders?: Record<string, string> | null;
+  },
+): BaseProvider | undefined {
   if (platform === 'custom') {
     const trimmed = baseUrl?.trim();
     if (!trimmed) return undefined;
+    if (apiStyle === 'anthropic') {
+      return new AnthropicCompatProvider({
+        platform: 'custom',
+        name: 'Custom (Anthropic-compatible)',
+        baseUrl: trimmed,
+      });
+    }
+    if (apiStyle === 'passthrough') {
+      return new PassthroughProvider({
+        platform: 'custom',
+        name: 'Custom (Passthrough)',
+        baseUrl: trimmed,
+        path: options?.path ?? undefined,
+        headers: options?.extraHeaders ?? undefined,
+        timeoutMs: CUSTOM_PROVIDER_TIMEOUT_MS,
+      });
+    }
     return new OpenAICompatProvider({
       platform: 'custom',
       name: 'Custom (OpenAI-compatible)',
