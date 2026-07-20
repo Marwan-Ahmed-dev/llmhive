@@ -34,6 +34,7 @@ const ITEMS: CommandItem[] = [
   { id: 'p-api-tokens', label: 'API tokens', description: 'Scoped, expiring tokens for CI and scripts', group: 'Pages', path: '/api-tokens', keywords: ['token', 'ci', 'scoped', 'service', 'machine'] },
   { id: 'p-embed-viz', label: 'Embedding Visualizer', description: 'Compare two snippets by their vectors', group: 'Pages', path: '/embeddings/visualize', keywords: ['vector', 'similarity', 'cosine', 'embed', 'compare'] },
   { id: 'p-spending', label: 'Spending', description: 'Spend across paid keys (this month)', group: 'Pages', path: '/spending', keywords: ['cost', 'budget', 'cap', 'invoice', 'paid'] },
+  { id: 'p-status', label: 'Status', description: 'Provider health + live counters', group: 'Pages', path: '/status', keywords: ['health', 'live', 'operator', 'metrics', 'prometheus'] },
   { id: 'p-orgs', label: 'Organization', description: 'Members, invitations, audit log', group: 'Pages', path: '/orgs', keywords: ['team', 'roles', 'members'] },
   { id: 'p-custom', label: 'Custom providers', description: 'OpenAI-compatible endpoints', group: 'Pages', path: '/custom-providers', keywords: ['proxy', 'endpoint'] },
   { id: 'a-copy-key', label: 'Copy unified API key', description: 'Copy the bearer key to the clipboard', group: 'Actions', action: 'copy-unified-key' },
