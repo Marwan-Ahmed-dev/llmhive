@@ -24,6 +24,7 @@ import {
 import { Link } from 'react-router-dom'
 import { apiFetch } from '@/lib/api'
 import { buttonVariants } from '@/components/ui/button'
+import OnboardingWizard from '@/components/onboarding-wizard'
 import { useI18n } from '@/i18n'
 
 interface Summary {
@@ -114,6 +115,7 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-8">
+      <OnboardingWizard />
       {/* Hero. Aurora background, three quick actions, a single
           sentence describing the install. The brand voice is "fast,
           free, multi-provider" — the hero copy should match. */}
