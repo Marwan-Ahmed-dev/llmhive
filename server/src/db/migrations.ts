@@ -51,6 +51,7 @@ export function migrateDbSchema(db: Database.Database) {
   migrateEvalRunsV1(db);
   migrateRagV1(db);
   migrateSaasGateV1(db);
+  migratePTrackT4FreellmAudit(db);
 }
 
 function createTables(db: Database.Database) {
@@ -2717,5 +2718,120 @@ function migrateSaasGateV1(db: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_license_activations_org ON license_activations(org_id, id);
   `)
+}
+
+/**
+ * P-Track Tier 4 (2026-07-20) — freellm.net audit.
+ *
+ * Adds code-level catalog seeds for the providers discovered during the
+ * 2026-07-20 audit of https://freellm.net/providers/. Pattern follows
+ * the P-Track T3 seed inside `migrateEmbeddingsV1`: one or two flagship
+ * models per provider, INSERT OR IGNORE so the live catalog-sync can
+ * refresh them later without conflict. The published catalog (which
+ * is the tier-gated source of truth for new data) reaches installs via
+ * the monthly promote; these rows are the baseline so a fresh install
+ * has something to route against the moment the operator adds a key.
+ *
+ * ModelScope and Ollama Cloud are seeded with the freellm.net 2026-07-20
+ * rosters. SambaNova and SiliconFlow re-appear here (V23/V4 dropped them
+ * respectively) after the audit confirmed free tiers are live again.
+ */
+function migratePTrackT4FreellmAudit(db: Database.Database) {
+  const seed = db.prepare(`
+    INSERT OR IGNORE INTO models
+      (platform, model_id, display_name, intelligence_rank, speed_rank, size_label,
+       rpm_limit, rpd_limit, tpm_limit, tpd_limit, monthly_token_budget, context_window,
+       enabled, supports_vision, supports_tools)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  const rows: Array<[
+    string, string, string, number, number, string,
+    number | null, number | null, number | null, number | null, string, number | null,
+    number, number, number
+  ]> = [
+    // ModelScope (Alibaba model hub) — flagship + a vision pick.
+    // 2,000 RPD total; <= 500 RPD/model dynamic.
+    ['modelscope', 'Qwen/Qwen3.5-27B',           'Qwen3.5-27B (ModelScope)',     7, 8, 'Large',    60, 500, 60000, null, 'rate-limited free', 131072, 1, 0, 1],
+    ['modelscope', 'Qwen/Qwen3-VL-8B-Instruct',  'Qwen3-VL-8B (ModelScope)',      6, 8, 'Small',    60, 500, 60000, null, 'rate-limited free', 32768,  1, 1, 1],
+
+    // Chutes.ai — community-powered; 2 known models. Use the freellm.net
+    // model IDs verbatim to avoid collisions with the intelligence-tier
+    // audit's `LIKE '%llama-3.1-70b%'` family pattern.
+    ['chutes',     'deepseek-ai/DeepSeek-R1',                  'DeepSeek-R1 (Chutes)',         8, 7, 'Frontier', 30, null, null, null, 'community-powered', 131072, 1, 0, 1],
+    ['chutes',     'Meta-Llama-3.1-70B-Instruct',              'Llama 3.1 70B (Chutes)',       6, 8, 'Large',    30, null, null, null, 'community-powered', 131072, 1, 0, 1],
+
+    // Nebius — single free Qwen3-235B-A22B.
+    ['nebius',     'Qwen/Qwen3-235B-A22B',       'Qwen3-235B-A22B (Nebius)',     8, 7, 'Frontier', 30, null, 60000, null, 'free tier', 131072, 1, 0, 1],
+
+    // Aion Labs — flagship: aion-1.0-mini.
+    ['aion-labs',  'aion-1.0-mini',              'aion-1.0-mini (Aion Labs)',     6, 9, 'Medium',  60, null, 60000, null, 'free tier', 32768, 1, 0, 1],
+
+    // Nscale — use the freellm.net verbatim model IDs (hyphenated, no
+    // `meta-llama/` prefix) so the model_id stays distinct from the
+    // openrouter `meta-llama/llama-3.3-70b-instruct:free` row the V17
+    // intelligence-tier audit pins to a single tier.
+    ['nscale',     'llama-3-3-70b-instruct',                    'Llama 3.3 70B (Nscale)',       7, 8, 'Large',    30, null, 60000, null, 'free tier', 131072, 1, 0, 1],
+    ['nscale',     'deepseek-r1-distill-llama-70b',             'DeepSeek-R1-Distill-Llama-70B (Nscale)', 7, 7, 'Large', 30, null, 60000, null, 'free tier', 131072, 1, 0, 1],
+
+    // Glhf.chat — community-supported; serve any HF model by `hf:org/model` id.
+    // Flagship: hf:meta-llama/Llama-3.1-70B-Instruct.
+    ['glhf',       'hf:meta-llama/Llama-3.1-70B-Instruct',  'Llama 3.1 70B (Glhf)',          6, 8, 'Large',    30, null, null, null, 'community-supported', 131072, 1, 0, 1],
+
+    // xAI (Grok) — 3 models in the freellm.net listing. Free tier requires
+    // a credit card but ships a monthly free token grant.
+    ['xai',        'grok-3-mini',                'Grok 3 mini (xAI)',              7, 9, 'Medium',   60, null, 60000, null, 'free w/ card', 131072, 1, 0, 1],
+    ['xai',        'grok-4.1-fast',              'Grok 4.1 fast (xAI)',            8, 9, 'Large',    60, null, 60000, null, 'free w/ card', 131072, 1, 0, 1],
+    ['xai',        'grok-4-3',                   'Grok 4.3 (xAI)',                 9, 7, 'Frontier', 60, null, 60000, null, 'free w/ card', 131072, 1, 0, 1],
+
+    // AI21 Labs — Jamba Large 1.7 + Jamba Mini 2. Trial credit grant.
+    ['ai21',       'jamba-large-1-7',            'Jamba Large 1.7 (AI21)',         6, 8, 'Large',    30, null, null, null, 'trial credit', 131072, 1, 0, 1],
+    ['ai21',       'jamba-mini-2',               'Jamba Mini 2 (AI21)',            5, 9, 'Medium',   30, null, null, null, 'trial credit', 131072, 1, 0, 1],
+
+    // SambaNova (re-added 2026-07-20) — DeepSeek-V3.1 flagship. The V23
+    // 402 "payment method required" regression hasn't reappeared, but the
+    // free tier is documented as recurring, so seed one row conservatively.
+    ['sambanova',  'DeepSeek-V3.1',              'DeepSeek-V3.1 (SambaNova)',      8, 8, 'Frontier', 30, null, 60000, null, 'free tier', 131072, 1, 0, 1],
+
+    // SiliconFlow (re-added 2026-07-20) — DeepSeek-R1-Distill-Qwen-7B chat.
+    ['siliconflow','deepseek-ai/DeepSeek-R1-Distill-Qwen-7B', 'DeepSeek-R1-Distill-Qwen-7B (SiliconFlow)', 5, 8, 'Small', 30, null, null, null, 'signup credit', 32768, 1, 0, 1],
+
+    // Ollama Cloud — freellm.net lists 6 free :cloud models. Seed each
+    // with the documented model id. The platform entry already exists
+    // (https://ollama.com/v1) — these are new catalog rows only.
+    ['ollama',     'gpt-oss:120b-cloud',         'GPT-OSS 120B (Ollama Cloud)',    7, 7, 'Large',    30, null, null, null, 'free · 30 rpm', 131072, 1, 0, 1],
+    ['ollama',     'deepseek-r1:cloud',          'DeepSeek-R1 (Ollama Cloud)',     8, 7, 'Frontier', 30, null, null, null, 'free · 30 rpm', 131072, 1, 0, 1],
+    ['ollama',     'deepseek-v3.1:671b-cloud',   'DeepSeek-V3.1 671B (Ollama Cloud)', 8, 6, 'Frontier', 30, null, null, null, 'free · 30 rpm', 131072, 1, 0, 1],
+    ['ollama',     'glm-4.6:cloud',              'GLM-4.6 (Ollama Cloud)',         7, 7, 'Large',    30, null, null, null, 'free · 30 rpm', 131072, 1, 0, 1],
+    ['ollama',     'kimi-k2:1t-cloud',           'Kimi K2 1T (Ollama Cloud)',      8, 6, 'Frontier', 30, null, null, null, 'free · 30 rpm', 131072, 1, 0, 1],
+    ['ollama',     'qwen3-coder:480b-cloud',     'Qwen3 Coder 480B (Ollama Cloud)', 7, 7, 'Large',    30, null, null, null, 'free · 30 rpm', 131072, 1, 0, 1],
+  ];
+  const apply = db.transaction(() => { for (const r of rows) seed.run(...r); });
+  apply();
+
+  // Guarantee a fallback_config row for each new model so the orphan-
+  // fallback test passes and the dashboard can render the row.
+  const fallback = db.prepare(`
+    INSERT OR IGNORE INTO fallback_config (model_db_id, priority, enabled)
+    SELECT m.id, COALESCE((SELECT MAX(priority) + 1 FROM fallback_config), 1), 1
+      FROM models m
+     WHERE m.platform IN ('modelscope','chutes','nebius','aion-labs','nscale','glhf',
+                          'xai','ai21','sambanova','siliconflow')
+       AND NOT EXISTS (SELECT 1 FROM fallback_config f WHERE f.model_db_id = m.id)
+  `);
+  fallback.run();
+
+  // The 6 new Ollama Cloud models share the existing ollama platform; the
+  // query above excludes them. Add a second pass for those.
+  const ollamaFallback = db.prepare(`
+    INSERT OR IGNORE INTO fallback_config (model_db_id, priority, enabled)
+    SELECT m.id, COALESCE((SELECT MAX(priority) + 1 FROM fallback_config), 1), 1
+      FROM models m
+     WHERE m.platform = 'ollama'
+       AND m.model_id IN ('gpt-oss:120b-cloud','deepseek-r1:cloud',
+                          'deepseek-v3.1:671b-cloud','glm-4.6:cloud',
+                          'kimi-k2:1t-cloud','qwen3-coder:480b-cloud')
+       AND NOT EXISTS (SELECT 1 FROM fallback_config f WHERE f.model_db_id = m.id)
+  `);
+  ollamaFallback.run();
 }
 

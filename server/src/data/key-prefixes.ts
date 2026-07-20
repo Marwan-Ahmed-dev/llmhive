@@ -67,7 +67,7 @@ export const KEY_PREFIX_RULES: readonly KeyPrefixRule[] = [
   { prefix: 'csk-',                platform: 'cerebras',   label: 'Cerebras',                   confidence: 'high',   reason: 'starts with "csk-"',  signupUrl: 'https://cloud.cerebras.ai', minLength: 35, maxLength: 40 },
   { prefix: 'nvapi-',              platform: 'nvidia',     label: 'NVIDIA NIM',                 confidence: 'high',   reason: 'starts with "nvapi-"', signupUrl: 'https://build.nvidia.com/settings/api-keys', minLength: 60 },
   { prefix: 'AIza',                platform: 'google',     label: 'Google AI Studio',           confidence: 'high',   reason: 'starts with "AIza"',  signupUrl: 'https://aistudio.google.com/apikey', minLength: 35, maxLength: 40 },
-  { prefix: 'xai-',                platform: 'custom',     label: 'xAI (Grok)',                 confidence: 'high',   reason: 'starts with "xai-"',  signupUrl: 'https://console.x.ai', minLength: 50 }, // routed through OpenAI-compat with xAI baseUrl; the fork doesn't have a xai platform yet
+  { prefix: 'xai-',                platform: 'xai',        label: 'xAI (Grok)',                 confidence: 'high',   reason: 'starts with "xai-"',  signupUrl: 'https://console.x.ai', minLength: 50 }, // P-Track T4 (2026-07-20) — re-aimed at the dedicated xai platform
   { prefix: 'gho_',                platform: 'github',     label: 'GitHub Models',              confidence: 'high',   reason: 'starts with "gho_"',  signupUrl: 'https://github.com/settings/tokens?type=beta', minLength: 40 },
   { prefix: 'ghu_',                platform: 'github',     label: 'GitHub Models',              confidence: 'high',   reason: 'starts with "ghu_"',  signupUrl: 'https://github.com/settings/tokens?type=beta', minLength: 40 },
   { prefix: 'ghp_',                platform: 'github',     label: 'GitHub Models (classic PAT)', confidence: 'medium', reason: 'classic GitHub PAT — works for Models on the public endpoint', signupUrl: 'https://github.com/settings/tokens', minLength: 40 },
@@ -88,6 +88,13 @@ export const KEY_PREFIX_RULES: readonly KeyPrefixRule[] = [
   { prefix: 'jina_',               platform: 'jina',       label: 'Jina AI',                    confidence: 'high',   reason: 'starts with "jina_"',   signupUrl: 'https://jina.ai', minLength: 30 },
   { prefix: 'nk-',                 platform: 'nomic',      label: 'Nomic Atlas',                confidence: 'medium', reason: 'starts with "nk-"',     signupUrl: 'https://atlas.nomic.ai', minLength: 30 },
 
+  // ── P-Track Tier 4 (2026-07-20) — prefix table for the freellm.net audit
+  // additions. ModelScope publishes a known "ms-" prefix; the rest fall
+  // through to the OpenAI-compat probe path (see the "Ambiguous sk- prefix"
+  // section below where the new providers are listed as additional probe
+  // targets AFTER the existing traffic-ranked providers).
+  { prefix: 'ms-',                 platform: 'modelscope', label: 'ModelScope',                 confidence: 'medium', reason: 'starts with "ms-"',     signupUrl: 'https://modelscope.cn/my/myaccesstoken', minLength: 30 },
+
   // ── Ambiguous "sk-" prefix — needs OpenAI-compat probe to disambiguate ─
   // Listed with decreasing priority by traffic. The detector probes
   // /v1/models on the candidate baseUrl(s) in this order; first 200 wins.
@@ -102,6 +109,18 @@ export const KEY_PREFIX_RULES: readonly KeyPrefixRule[] = [
   { prefix: 'sk-',                 platform: 'friendli',  label: 'Friendli.ai',                confidence: 'low', reason: 'OpenAI-compat — will probe api.friendli.ai', signupUrl: 'https://friendli.ai/dashboard', minLength: 40, maxLength: 80 },
   { prefix: 'sk-',                 platform: 'vercel',    label: 'Vercel AI Gateway',          confidence: 'low', reason: 'OpenAI-compat — will probe ai-gateway.vercel.sh', signupUrl: 'https://vercel.com/dashboard/ai-gateway', minLength: 40, maxLength: 80 },
   { prefix: 'sk-',                 platform: 'llm7',      label: 'LLM7',                       confidence: 'low', reason: 'OpenAI-compat — will probe api.llm7.io', signupUrl: 'https://llm7.io', minLength: 40, maxLength: 80 },
+  // P-Track Tier 4 (2026-07-20) — freellm.net audit additions, listed
+  // AFTER the existing traffic-ranked providers so the existing test
+  // expectations hold (top match for a generic `sk-` key is still
+  // openai/together/…). They show up as alternates in the result list.
+  { prefix: 'sk-',                 platform: 'chutes',     label: 'Chutes.ai',                  confidence: 'low', reason: 'OpenAI-compat — will probe api.chutes.ai',     signupUrl: 'https://chutes.ai/',     minLength: 40, maxLength: 80 },
+  { prefix: 'sk-',                 platform: 'nebius',     label: 'Nebius',                     confidence: 'low', reason: 'OpenAI-compat — will probe api.studio.nebius.com', signupUrl: 'https://studio.nebius.com/settings/api-keys', minLength: 40, maxLength: 80 },
+  { prefix: 'sk-',                 platform: 'aion-labs',  label: 'Aion Labs',                  confidence: 'low', reason: 'OpenAI-compat — will probe api.aionlabs.ai',  signupUrl: 'https://www.aionlabs.ai/',     minLength: 40, maxLength: 80 },
+  { prefix: 'sk-',                 platform: 'nscale',     label: 'Nscale',                     confidence: 'low', reason: 'OpenAI-compat — will probe inference.api.nscale.com', signupUrl: 'https://console.nscale.com/', minLength: 40, maxLength: 80 },
+  { prefix: 'sk-',                 platform: 'glhf',       label: 'Glhf.chat',                  confidence: 'low', reason: 'OpenAI-compat — will probe glhf.chat',         signupUrl: 'https://glhf.chat/',          minLength: 40, maxLength: 80 },
+  { prefix: 'sk-',                 platform: 'ai21',       label: 'AI21 Labs',                  confidence: 'low', reason: 'OpenAI-compat — will probe api.ai21.com',     signupUrl: 'https://studio.ai21.com/account/api-key', minLength: 40, maxLength: 80 },
+  { prefix: 'sk-',                 platform: 'sambanova',  label: 'SambaNova (re-added)',       confidence: 'low', reason: 'OpenAI-compat — will probe api.sambanova.ai', signupUrl: 'https://cloud.sambanova.ai/apis', minLength: 40, maxLength: 80 },
+  { prefix: 'sk-',                 platform: 'siliconflow', label: 'SiliconFlow (re-added)',     confidence: 'low', reason: 'OpenAI-compat — will probe api.siliconflow.cn', signupUrl: 'https://cloud.siliconflow.cn/account/ak', minLength: 40, maxLength: 80 },
 ] as const;
 
 /**
@@ -121,4 +140,17 @@ export const OPENAI_COMPAT_PROBE_TARGETS: readonly { platform: Platform; baseUrl
   { platform: 'friendli',   baseUrl: 'https://api.friendli.ai/serverless/v1' },
   { platform: 'vercel',     baseUrl: 'https://ai-gateway.vercel.sh/v1' },
   { platform: 'llm7',       baseUrl: 'https://api.llm7.io/v1' },
+  // P-Track Tier 4 (2026-07-20) — freellm.net audit additions. Order is
+  // least-specific first so the most-trafficked / lowest-cost provider wins
+  // for an ambiguous "sk-…".
+  { platform: 'modelscope',  baseUrl: 'https://api-inference.modelscope.cn/v1' },
+  { platform: 'chutes',      baseUrl: 'https://api.chutes.ai/v1' },
+  { platform: 'nebius',      baseUrl: 'https://api.studio.nebius.com/v1' },
+  { platform: 'aion-labs',   baseUrl: 'https://api.aionlabs.ai/v1' },
+  { platform: 'nscale',      baseUrl: 'https://inference.api.nscale.com/v1' },
+  { platform: 'glhf',        baseUrl: 'https://glhf.chat/api/openai/v1' },
+  { platform: 'xai',         baseUrl: 'https://api.x.ai/v1' },
+  { platform: 'ai21',        baseUrl: 'https://api.ai21.com/studio/v1' },
+  { platform: 'sambanova',   baseUrl: 'https://api.sambanova.ai/v1' },
+  { platform: 'siliconflow', baseUrl: 'https://api.siliconflow.cn/v1' },
 ] as const;

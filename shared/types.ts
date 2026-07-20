@@ -7,6 +7,9 @@
 // in V13 via the router.huggingface.co Inference Providers meta-router.
 // SambaNova was dropped in V23 (free tier permanently retired — 402
 // "payment method required" once the one-time $5 trial credit lapses).
+// It was re-added in V28 after the freellm.net audit confirmed a recurring
+// free tier is live again. SiliconFlow was re-added in V28 for the same
+// reason.
 export type Platform =
   | 'google'
   | 'groq'
@@ -75,6 +78,42 @@ export type Platform =
   | 'voyage'
   | 'jina'
   | 'nomic'
+  // P-Track Tier 4 (2026-07-20) — providers from the freellm.net audit that
+  // were not yet in the project. Each is OpenAI-compatible; see
+  // server/src/providers/index.ts for the per-provider free-tier notes.
+  // ModelScope (Alibaba's model hub) — Qwen / DeepSeek / GLM flagship.
+  // Signup requires an Alibaba account or Chinese phone for international
+  // users. 2,000 RPD total; <= 500 RPD/model (dynamic).
+  | 'modelscope'
+  // Chutes.ai — community-powered serverless inference (DeepSeek-R1,
+  // Llama 3.1 70B). No hard cap, but availability depends on volunteer
+  // capacity. Email-only signup, no card.
+  | 'chutes'
+  // Nebius — single free Qwen3-235B-A22B model on the free tier.
+  | 'nebius'
+  // Aion Labs — OpenAI-compatible meta-router for aion-1.0-mini and friends.
+  | 'aion-labs'
+  // Nscale — European inference provider; Llama 3.3 70B + DeepSeek-R1
+  // Distill Llama 70B on the free tier.
+  | 'nscale'
+  // Glhf.chat — community-supported; serves any HF model by `hf:org/model`
+  // id. Models are unlimited (subject to community capacity).
+  | 'glhf'
+  // xAI (Grok) — official Grok API. Free tier requires a credit card but
+  // ships a monthly free token grant. ToS: personal/development use OK.
+  | 'xai'
+  // AI21 Labs — Jamba Large 1.7 + Jamba Mini 2. Trial credit on signup.
+  | 'ai21'
+  // Re-added 2026-07-20 after freellm.net audit. SambaNova had its free tier
+  // retired in V23 (one-time $5 trial credit lapsed to 402 "payment method
+  // required"); the freellm.net listing now shows recurring free model
+  // access again. Re-introduce with conservative seed-only catalog; revisit
+  // if 402s reappear in V29 audit.
+  | 'sambanova'
+  // Re-added 2026-07-20 after freellm.net audit. SiliconFlow was dropped in
+  // V4 — the only model at the time was an OCR endpoint, not chat. The
+  // current roster adds DeepSeek-R1-Distill-Qwen-7B chat + DeepSeek-OCR.
+  | 'siliconflow'
   // User-configured OpenAI-compatible endpoint (llama.cpp, LM Studio, vLLM,
   // Ollama, any base_url). The endpoint URL lives on the api_keys row; see #117.
   | 'custom';

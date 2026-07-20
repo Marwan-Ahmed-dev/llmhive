@@ -13,7 +13,9 @@ export const keysRouter = Router();
 // Active providers — must match providers/index.ts registrations + shared/types.ts Platform.
 // Moonshot and MiniMax direct integrations were dropped in V4. HuggingFace
 // was dropped in V4 and re-added in V13 via the router.huggingface.co route.
-// SambaNova was dropped in V23 (free tier permanently retired).
+// SambaNova was dropped in V23 (free tier permanently retired) and re-added
+// in V28 after the freellm.net audit confirmed the recurring free tier is
+// live again. SiliconFlow re-added for the same reason in V28.
 const PLATFORMS = [
   'google', 'groq', 'cerebras', 'nvidia', 'mistral',
   'openrouter', 'github', 'cohere', 'cloudflare', 'zhipu', 'ollama',
@@ -27,6 +29,12 @@ const PLATFORMS = [
   // P-Track Tier 1.5 — embeddings-only (re-listed so the operator can
   // add a key from the Keys page picker).
   'voyage', 'jina', 'nomic',
+  // P-Track Tier 4 (2026-07-20) — providers added after the freellm.net
+  // audit. See server/src/providers/index.ts for the per-provider free-tier
+  // notes. The Keys page picker is the entry point; the operator is
+  // responsible for ToS compliance with their account on each provider.
+  'modelscope', 'chutes', 'nebius', 'aion-labs', 'nscale', 'glhf', 'xai', 'ai21',
+  'sambanova', 'siliconflow',
   'custom',
 ] as const;
 

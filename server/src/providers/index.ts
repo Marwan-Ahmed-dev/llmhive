@@ -417,6 +417,106 @@ register(new OpenAICompatProvider({
   baseUrl: 'https://api.aimlapi.com/v1',
 }));
 
+// P-Track Tier 4 (2026-07-20) — providers added after the freellm.net
+// audit. Each is OpenAI-compatible; per-provider free-tier notes below.
+
+// ModelScope (Alibaba's model hub) — https://api-inference.modelscope.cn/v1.
+// OpenAI-compatible; 2,000 RPD total cap, <= 500 RPD per model (dynamic).
+// Signup requires an Alibaba account or Chinese phone; the proxy works
+// without card for international users who can get an account. Flagship:
+// Qwen3.5-27B + Qwen3-VL + DeepSeek-V4 family.
+register(new OpenAICompatProvider({
+  platform: 'modelscope',
+  name: 'ModelScope',
+  baseUrl: 'https://api-inference.modelscope.cn/v1',
+}));
+
+// Chutes.ai — https://api.chutes.ai/v1. OpenAI-compatible. Community-powered
+// serverless inference on DeepSeek-R1 + Llama 3.1 70B. No hard rate cap but
+// availability depends on volunteer capacity. Email-only signup, no card.
+register(new OpenAICompatProvider({
+  platform: 'chutes',
+  name: 'Chutes.ai',
+  baseUrl: 'https://api.chutes.ai/v1',
+}));
+
+// Nebius — https://api.studio.nebius.com/v1. OpenAI-compatible. Single
+// free model: Qwen3-235B-A22B. Email signup, no card.
+register(new OpenAICompatProvider({
+  platform: 'nebius',
+  name: 'Nebius',
+  baseUrl: 'https://api.studio.nebius.com/v1',
+}));
+
+// Aion Labs — https://api.aionlabs.ai/v1. OpenAI-compatible. Serves the
+// aion-1.0 family of models (aion-1.0-mini, etc.). Free tier, email signup,
+// no card.
+register(new OpenAICompatProvider({
+  platform: 'aion-labs',
+  name: 'Aion Labs',
+  baseUrl: 'https://api.aionlabs.ai/v1',
+}));
+
+// Nscale — https://inference.api.nscale.com/v1. OpenAI-compatible. Free
+// tier: Llama-3.3-70B-Instruct + DeepSeek-R1-Distill-Llama-70B. Email
+// signup, no card.
+register(new OpenAICompatProvider({
+  platform: 'nscale',
+  name: 'Nscale',
+  baseUrl: 'https://inference.api.nscale.com/v1',
+}));
+
+// Glhf.chat — https://glhf.chat/api/openai/v1. OpenAI-compatible. Model
+// IDs use the `hf:org/model` shape (e.g. `hf:meta-llama/Llama-3.1-70B-Instruct`).
+// Community-supported; free models are unlimited (subject to volunteer
+// capacity). Email signup, no card.
+register(new OpenAICompatProvider({
+  platform: 'glhf',
+  name: 'Glhf.chat',
+  baseUrl: 'https://glhf.chat/api/openai/v1',
+}));
+
+// xAI (Grok) — https://api.x.ai/v1. OpenAI-compatible. Free tier requires
+// a credit card on file but ships a recurring monthly free token grant.
+// ToS: personal/development use OK; commercial resale forbidden. Catalog
+// seeds: grok-3-mini, grok-4.1-fast, grok-4.3.
+register(new OpenAICompatProvider({
+  platform: 'xai',
+  name: 'xAI (Grok)',
+  baseUrl: 'https://api.x.ai/v1',
+}));
+
+// AI21 Labs — https://api.ai21.com/studio/v1. Jamba Large 1.7 + Jamba
+// Mini 2. Trial credit grant on signup; paid plans after. ToS: personal/
+// development use OK; no card required for the trial.
+register(new OpenAICompatProvider({
+  platform: 'ai21',
+  name: 'AI21 Labs',
+  baseUrl: 'https://api.ai21.com/studio/v1',
+}));
+
+// SambaNova (re-added 2026-07-20) — https://api.sambanova.ai/v1.
+// OpenAI-compatible. The free tier was retired in V23 (one-time $5
+// trial credit lapsed to 402 "payment method required") but the
+// freellm.net audit shows a recurring free tier is back for
+// DeepSeek-V3.1 / V3.2 Preview / Gemma 4 31B / minimax-m2.7. Seed
+// the catalog conservatively; revisit in V29 if 402s reappear.
+register(new OpenAICompatProvider({
+  platform: 'sambanova',
+  name: 'SambaNova',
+  baseUrl: 'https://api.sambanova.ai/v1',
+}));
+
+// SiliconFlow (re-added 2026-07-20) — https://api.siliconflow.cn/v1.
+// OpenAI-compatible. The V4 drop was due to the model roster being
+// OCR-only; the current roster adds DeepSeek-R1-Distill-Qwen-7B chat
+// alongside DeepSeek-OCR. Free signup credit grant.
+register(new OpenAICompatProvider({
+  platform: 'siliconflow',
+  name: 'SiliconFlow',
+  baseUrl: 'https://api.siliconflow.cn/v1',
+}));
+
 // Placeholder so getProvider('custom')/hasProvider('custom')/getAllProviders()
 // behave — but the real instance is built per-key by resolveProvider(), since
 // a custom provider's base URL is user-supplied and lives on the api_keys row.

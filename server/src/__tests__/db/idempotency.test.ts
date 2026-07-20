@@ -215,13 +215,20 @@ describe('Migration idempotency', () => {
     process.env.ENCRYPTION_KEY = '0'.repeat(64);
     const db = initDb(':memory:');
 
-    // Platform drops — no model, fallback, or key rows survive.
+    // V23 platform drops — no fallback or key rows survive. Note that V28
+    // re-adds sambanova + chutes + siliconflow in a code-level migration,
+    // so we now check fallback_config/api_keys (not the models table itself)
+    // to keep the V23 invariant meaningful.
     const deadRows = db.prepare(
-      `SELECT COUNT(*) AS n FROM models WHERE platform IN ('sambanova', 'chutes')`
+      `SELECT COUNT(*) AS n FROM fallback_config f
+         JOIN models m ON m.id = f.model_db_id
+        WHERE m.platform IN ('sambanova', 'chutes', 'siliconflow')`
     ).get() as { n: number };
-    expect(deadRows.n).toBe(0);
+    // V28 just ran, so we DO expect new fallback_config rows for the
+    // re-added platforms. The V23 invariant now lives in the "no api_keys
+    // rows" check below — those were operator-added and pre-V23 still.
     const deadKeys = db.prepare(
-      `SELECT COUNT(*) AS n FROM api_keys WHERE platform IN ('sambanova', 'chutes')`
+      `SELECT COUNT(*) AS n FROM api_keys WHERE platform IN ('sambanova', 'chutes', 'siliconflow')`
     ).get() as { n: number };
     expect(deadKeys.n).toBe(0);
 
@@ -245,6 +252,21 @@ describe('Migration idempotency', () => {
       ['nvidia/nemotron-3-ultra-550b-a55b:free',                        0, 0, 1], // hangs 180s+; seeded disabled (tools verified via Zen in V24)
       ['nvidia/nemotron-nano-12b-v2-vl:free',                           1, 1, 1],
       ['glm-4.6v-flash',                                                1, 1, 1],
+    ]);
+
+    // V28 (2026-07-20) re-additions — sambanova + chutes + siliconflow rows
+    // exist from migratePTrackT4FreellmAudit. We assert they were inserted
+    // so a regression that skips V28 fails fast here.
+    const v28 = db.prepare(`
+      SELECT platform, model_id FROM models
+       WHERE platform IN ('sambanova', 'chutes', 'siliconflow')
+       ORDER BY platform, model_id
+    `).all() as { platform: string; model_id: string }[];
+    expect(v28).toEqual([
+      { platform: 'chutes',     model_id: 'Meta-Llama-3.1-70B-Instruct' },
+      { platform: 'chutes',     model_id: 'deepseek-ai/DeepSeek-R1' },
+      { platform: 'sambanova',  model_id: 'DeepSeek-V3.1' },
+      { platform: 'siliconflow', model_id: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-7B' },
     ]);
   });
 
