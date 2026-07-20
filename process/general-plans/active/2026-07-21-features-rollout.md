@@ -9,13 +9,14 @@
 
 | # | Feature | Priority | Status | Commit |
 |---|---------|----------|--------|--------|
-| F1 | Custom key UX (any baseUrl + Anthropic adapter) | High | ⏳ Pending | — |
-| F2 | Token-arbitrage routing (2-5x effective throughput) | High | ⏳ Pending | — |
-| F3 | Provider health & self-healing | High | ⏳ Pending | — |
-| F4 | Audio endpoints (STT + TTS) | Medium | ⏳ Pending | — |
-| F5 | Web search + RAG upgrade | Medium | ⏳ Pending | — |
-| F6 | MCP server + CLI | Medium | ⏳ Pending | — |
-| F7 | Free tier score benchmark harness | Low | ⏳ Pending | — |
+| F1 | Custom key UX (any baseUrl + Anthropic adapter) | High | ✅ Done | cce16c5 |
+| F1.5 | Passthrough adapter + per-key path/headers ("any API key from any place") | High | ✅ Done | cce16c5 |
+| F2 | Token-arbitrage routing (2-5x effective throughput) | High | ✅ Done | 4814411 |
+| F3 | Provider health & self-healing | High | ✅ Done | 7f08b46 |
+| F4 | Audio endpoints (STT + TTS) | Medium | ✅ Done | d64c361 |
+| F5 | Web search + RAG upgrade | Medium | ✅ Done | 9699eed |
+| F6 | MCP server + CLI | Medium | ✅ Done | d9d8683 |
+| F7 | Free tier score benchmark harness | Low | ✅ Done | b88bb11 |
 
 ## F1 — Custom key UX (any baseUrl + Anthropic adapter)
 
