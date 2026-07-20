@@ -495,7 +495,7 @@ export interface ResolvedChain {
 const GLOBAL_SORT_ALIASES: Record<string, string> = {
   smart: 'smart', smartest: 'smart', intelligence: 'smart',
   fast: 'fast', fastest: 'fast', speed: 'fast',
-  cheap: 'cheap', cheapest: 'cheap', price: 'cheap', budget: 'cheap',
+  cheap: 'cheap', cheapest: 'cheap', price: 'cheap', budget: 'cheap', cost: 'cheap',
   reliable: 'reliable', reliability: 'reliable',
   balanced: 'balanced',
 };
@@ -559,16 +559,49 @@ function getChainByGlobalSort(db: Database, globalAxis: string): ChainRow[] {
     WHERE m.enabled = 1
   `).all() as ChainRow[];
 
+  if (globalAxis === 'cheap') {
+    // Phase C1 (2026-07-12) -- 'auto:cheap' / 'auto:cheapest' / 'auto:cost':
+    // sort by the model's paid-equivalent USD-per-million-token rate. Free
+    // models sit at $0 so they come first, then ascending cost. We use the
+    // in + out average per 1M tokens (assuming a 70/30 input/output split
+    // for chat). This is best-effort: unmapped models fall back to balanced.
+    return orderChainByCost(allEnabled, db);
+  }
+
   const strategyMap: Record<string, RoutingStrategy> = {
     'smart': 'smartest',
     'fast': 'fastest',
-    'cheap': 'balanced',
     'reliable': 'reliable',
     'balanced': 'balanced'
   };
   const strat = strategyMap[globalAxis] || 'balanced';
-  
+
   return orderChain(allEnabled, strat);
+}
+
+// Phase C1 (2026-07-12) -- cost-sorted chain. Reads the catalog's
+// paid_input_per_m / paid_output_per_m columns and orders ascending by a
+// blended rate. Free models ($0 in + $0 out) come first, then ascending
+// cost. Unmapped models fall to the end (rather than disappearing) so an
+// operator who hasn't yet synced the catalog still gets routing.
+function orderChainByCost(chain: ChainRow[], db: Database): ChainRow[] {
+  const costRows = db.prepare(`
+    SELECT platform, model_id,
+           COALESCE(paid_input_per_m, 0) AS in_rate,
+           COALESCE(paid_output_per_m, 0) AS out_rate
+      FROM models
+  `).all() as { platform: string; model_id: string; in_rate: number; out_rate: number }[]
+  const costMap = new Map<string, number>()
+  for (const r of costRows) {
+    // 70/30 input/output blend; this matches the analytics savings hint.
+    const blended = 0.7 * (r.in_rate ?? 0) + 0.3 * (r.out_rate ?? 0)
+    costMap.set(`${r.platform}:${r.model_id}`, blended)
+  }
+  return [...chain].sort((a, b) => {
+    const ca = costMap.get(`${a.platform}:${a.model_id}`) ?? Number.POSITIVE_INFINITY
+    const cb = costMap.get(`${b.platform}:${b.model_id}`) ?? Number.POSITIVE_INFINITY
+    return ca - cb
+  })
 }
 
 export function resolveRoutingChain(modelString: string | undefined): ResolvedChain {

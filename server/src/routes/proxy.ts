@@ -23,6 +23,7 @@ import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
 import { rescueInlineToolCalls, startsWithDialectMarker, couldBecomeDialectMarker, containsDialectMarker } from '../lib/tool-call-rescue.js';
 import { getContextHandoffMode, recordIncomingMessages, maybeInjectContextHandoff, recordSuccessfulModel, hasPriorModel, HANDOFF_MAX_TOKENS } from '../services/context-handoff.js';
 import { isFusionModel, runFusion, fusionConfigSchema, FusionError, FUSION_MODEL_ID } from '../services/fusion.js';
+import { rememberRoute as rememberStickyRoute, recallRoute as recallStickyRoute, forgetRoute as forgetStickyRoute } from '../services/sticky-router.js';
 import { isRetryableError, isPaymentRequiredError, isModelNotFoundError, isModelAccessForbiddenError, isAuthError } from '../lib/error-classify.js';
 import { logRequest } from '../lib/request-log.js';
 // Phase R3 (2026-07-12): unified-key auth + req.orgId are now resolved by
@@ -722,7 +723,23 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
     const db = getDb();
     const enabled = db.prepare('SELECT id FROM models WHERE model_id = ? AND enabled = 1').get(requestedModel) as { id: number } | undefined;
     if (enabled) {
-      preferredModel = enabled.id;
+      // Phase C1 (2026-07-12) -- sticky-by-prefix: if a previous request
+      // for THIS EXACT model name landed on a specific model_db_id (which
+      // may differ from the first enabled match when the same model_id
+      // exists on multiple providers), prefer that one. Falls back to
+      // the first enabled match when no sticky entry exists.
+      const sticky = recallStickyRoute(requestedModel, req.orgId!);
+      if (sticky && sticky.modelDbId !== enabled.id) {
+        const stillEnabled = db.prepare('SELECT id FROM models WHERE id = ? AND enabled = 1').get(sticky.modelDbId) as { id: number } | undefined;
+        if (stillEnabled) {
+          preferredModel = stillEnabled.id;
+        } else {
+          forgetStickyRoute(requestedModel, req.orgId!);
+          preferredModel = enabled.id;
+        }
+      } else {
+        preferredModel = enabled.id;
+      }
     } else {
       const disabled = db.prepare('SELECT id FROM models WHERE model_id = ?').get(requestedModel) as { id: number } | undefined;
       const reason = disabled ? 'is disabled' : 'is not in the catalog';
@@ -1085,6 +1102,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
           recordRequest(route.platform, route.modelId, route.keyId, req.orgId!);
           recordTokens(route.platform, route.modelId, route.keyId, req.orgId!, estimatedInputTokens + injectedHandoffTokens + totalOutputTokens);
           recordSuccess(route.modelDbId);
+          if (requestedModel) rememberStickyRoute(requestedModel, req.orgId!, route.platform, route.keyId, route.modelDbId);
           setStickyModel(messages, route.modelDbId, sessionIdHeader, strategyKey);
           if (handoffMode !== 'off' && sessionKey) recordSuccessfulModel({ sessionKey, modelKey });
           logRequest(route.platform, route.modelId, route.keyId, 'success', estimatedInputTokens + injectedHandoffTokens, totalOutputTokens, Date.now() - start, null, ttfbMs, pinnedModelId, totalReasoningTokens, req.orgId);
@@ -1154,6 +1172,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         recordRequest(route.platform, route.modelId, route.keyId, req.orgId!);
         recordTokens(route.platform, route.modelId, route.keyId, req.orgId!, totalTokens);
         recordSuccess(route.modelDbId);
+        if (requestedModel) rememberStickyRoute(requestedModel, req.orgId!, route.platform, route.keyId, route.modelDbId);
         setStickyModel(messages, route.modelDbId, sessionIdHeader, strategyKey);
         if (handoffMode !== 'off' && sessionKey) recordSuccessfulModel({ sessionKey, modelKey });
 
