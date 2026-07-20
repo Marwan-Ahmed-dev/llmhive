@@ -28,6 +28,7 @@ import { filesRouter } from './routes/files.js';
 import { openapiRouter } from './routes/openapi.js';
 import { imageGenRouter } from './routes/image-gen.js';
 import { licenseRouter } from './routes/license.js';
+import { audioRouter } from './routes/audio.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -152,6 +153,11 @@ export function createApp() {
   // the dashboard session middleware into a route that may also
   // be called from a CI script with the unified key.
   app.use('/v1/license', licenseRouter);
+  // F4 (2026-07-21) -- audio endpoints. /v1/audio/speech + /v1/audio/
+  // transcriptions. OpenAI-compatible surface; the proxy routes to any
+  // OpenAI-compat provider that has the requested TTS/STT model (Groq
+  // for whisper-large-v3, etc.).
+  app.use('/v1/audio', audioRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {
