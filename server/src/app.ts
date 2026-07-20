@@ -21,6 +21,7 @@ import { customProvidersRouter } from './routes/custom-providers.js';
 import { paidKeysRouter } from './routes/paid-keys.js';
 import { metricsRouter } from './routes/metrics.js';
 import { anthropicRouter } from './routes/anthropic.js';
+import { ollamaRouter } from './routes/ollama.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -109,6 +110,12 @@ export function createApp() {
   // so the unified-key middleware's path check (/v1/messages) is what
   // controls the 401 shape.
   app.use('/v1', anthropicRouter);
+
+  // Phase 6.5 (2026-07-12) -- Ollama HTTP API compat. Mounted under
+  // /api (not /v1) so local Ollama clients can hit it without any
+  // auth dance; the same unified-key auth applies if a Bearer is
+  // present, otherwise we serve keyless catalog entries.
+  app.use('/api', ollamaRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {
