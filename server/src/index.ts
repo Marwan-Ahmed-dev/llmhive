@@ -2,6 +2,7 @@ import './env.js';
 import { createApp } from './app.js';
 import { initDb, getSetting } from './db/index.js';
 import { startHealthChecker } from './services/health.js';
+import { startHealthLoop } from './services/provider-health.js';
 import { applyProxyUrl, applyProxyEnabled, applyProxyBypass } from './lib/proxy.js';
 import { startCatalogSync } from './services/catalog-sync.js';
 import { flushPendingUsageWrites } from './services/ratelimit.js';
@@ -28,6 +29,11 @@ async function main() {
     console.log(`Server running on http://${display}:${PORT}`);
     console.log(`Proxy endpoint: http://${display}:${PORT}/v1/chat/completions`);
     startHealthChecker();
+    // F3 (2026-07-21) — background probe loop. Runs alongside the
+    // per-key health checker; this one watches the upstream providers
+    // (not the operator's API key rows). The router skips a provider
+    // while it's in cooldown. Disable with DISABLE_PROVIDER_HEALTH=1.
+    if (process.env.DISABLE_PROVIDER_HEALTH !== '1') startHealthLoop();
     startCatalogSync();
   };
 

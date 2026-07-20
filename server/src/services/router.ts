@@ -2,6 +2,7 @@ import { getDb, getSetting, setSetting } from '../db/index.js';
 import { getProvider, hasProvider, resolveProvider } from '../providers/index.js';
 import { decrypt } from '../lib/crypto.js';
 import { canMakeRequest, canUseTokens, isOnCooldown, canUseProvider, shouldRecoveryProbe } from './ratelimit.js';
+import { isProviderHealthy } from './provider-health.js';
 import {
   BANDIT_PRESETS, DEFAULT_STRATEGY, type RoutingStrategy, type RoutingWeights,
   reliabilityPosterior, expectedReliability, sampleBeta,
@@ -749,6 +750,12 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
 
     const skipId = `${entry.platform}:${entry.model_id}:${key.id}`;
     if (skipKeys?.has(skipId)) continue;
+
+    // F3 (2026-07-21) — provider-health check. The health probe runs in
+    // the background and may have marked this upstream unhealthy (5xx /
+    // 503 in a row). Skip without spending a 429-recovery slot; the
+    // background loop will flip it back when the cooldown elapses.
+    if (!isProviderHealthy(entry.platform)) continue;
 
     if (isOnCooldown(entry.platform, entry.model_id, key.id)) {
       // Phase 3.2 — 1-RPM recovery probe. When every key for this model is on
