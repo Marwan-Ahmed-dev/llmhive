@@ -30,6 +30,7 @@ import { imageGenRouter } from './routes/image-gen.js';
 import { licenseRouter } from './routes/license.js';
 import { audioRouter } from './routes/audio.js';
 import { webSearchRouter } from './routes/web-search.js';
+import { leaderboardRouter } from './routes/leaderboard.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -163,6 +164,10 @@ export function createApp() {
   // Brave/DuckDuckGo) + /v1/rag/answer (search → re-rank → ask the
   // LLM with inline citations).
   app.use('/v1', webSearchRouter);
+  // F7 (2026-07-21) -- public benchmark leaderboard. GET /v1/leaderboard
+  // returns the latest per-(platform,model) score; no auth so external
+  // scripts can poll it for a "is provider X alive right now?" check.
+  app.use('/v1', leaderboardRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {

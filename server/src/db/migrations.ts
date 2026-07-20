@@ -55,6 +55,7 @@ export function migrateDbSchema(db: Database.Database) {
   migratePTrackT4FullRoster(db);
   migrateApiStylesV1(db);
   migrateCustomKeyEndpointsV1(db);
+  migrateBenchmarkV1(db);
 }
 
 function createTables(db: Database.Database) {
@@ -3258,4 +3259,30 @@ function migrateCustomKeyEndpointsV1(db: Database.Database) {
   if (!cols.some(c => c.name === 'extra_headers')) {
     db.prepare("ALTER TABLE api_keys ADD COLUMN extra_headers TEXT").run();
   }
+}
+
+/**
+ * F7 (2026-07-21) — Benchmark results table.
+ *
+ * The benchmark service runs a fixed prompt suite against each
+ * (platform, model) pair on a slow schedule (every 6h is the target).
+ * Each run inserts a row here; the leaderboard endpoint picks the
+ * most recent row per pair.
+ */
+export function migrateBenchmarkV1(db: Database.Database) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS benchmark_results (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      platform TEXT NOT NULL,
+      model_id TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      duration_ms INTEGER NOT NULL,
+      total_count INTEGER NOT NULL,
+      success_count INTEGER NOT NULL,
+      score REAL NOT NULL,
+      avg_latency_ms REAL NOT NULL,
+      details_json TEXT NOT NULL DEFAULT '[]'
+    );
+    CREATE INDEX IF NOT EXISTS idx_bench_platform_model ON benchmark_results(platform, model_id, started_at DESC);
+  `);
 }
