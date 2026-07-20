@@ -318,3 +318,72 @@ export interface RateLimitStatus {
   available: boolean;
   nextResetAt: string | null;
 }
+
+// ---- Image Generation Types (Phase 11 multi-modal) ----
+//
+// OpenAI DALL-E compatible shape so the existing OpenAI SDK code that
+// calls .images.generate keeps working when pointed at the proxy.
+
+export type ImageSize = '256x256' | '512x512' | '1024x1024' | '1792x1024' | '1024x1792'
+export type ImageModel =
+  // Pollinations -- anonymous, free, fast
+  | 'pollinations-flux'
+  | 'pollinations-turbo'
+  // HuggingFace Inference API -- free tier with HF token
+  | 'huggingface-sdxl'
+  | 'huggingface-flux-schnell'
+  // fal.ai -- free credits, many models
+  | 'fal-flux-schnell'
+  | 'fal-flux-dev'
+  // Replicate -- pay-per-use, many models
+  | 'replicate-sdxl'
+  | 'replicate-flux-schnell'
+
+export interface ImageGenerationRequest {
+  prompt: string
+  model?: ImageModel | string
+  n?: number
+  size?: ImageSize | string
+  quality?: 'standard' | 'hd'
+  response_format?: 'url' | 'b64_json'
+  user?: string
+  // Internal: skip routing and pin a specific platform.
+  platform?: ImagePlatform
+}
+
+export type ImagePlatform = 'pollinations' | 'huggingface' | 'fal' | 'replicate'
+
+export interface GeneratedImage {
+  url?: string
+  b64_json?: string
+  revised_prompt?: string
+}
+
+export interface ImageGenerationResponse {
+  created: number
+  data: GeneratedImage[]
+  model: string
+  platform: ImagePlatform
+}
+
+// ---- License / Tier Types (Phase 12 SaaS gate) ----
+
+export type LicenseTier = 'free' | 'starter' | 'pro' | 'enterprise'
+
+export interface LicenseStatus {
+  tier: LicenseTier
+  activatedAt: string | null
+  expiresAt: string | null
+  features: {
+    unlimitedKeys: boolean
+    imageGeneration: boolean
+    rag: boolean
+    eval: boolean
+    prioritySupport: boolean
+  }
+  limits: {
+    maxApiKeys: number
+    maxRagDocuments: number
+    maxEvalCasesPerRun: number
+  }
+}

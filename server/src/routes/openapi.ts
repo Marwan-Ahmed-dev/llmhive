@@ -59,6 +59,23 @@ const SPEC = {
         responses: { '200': { description: 'Embeddings list' } },
       },
     },
+    '/v1/images/generations': {
+      post: {
+        summary: 'OpenAI-compatible image generation (DALL-E shape)',
+        description: 'Multi-modal Phase 11. Routes to Pollinations (anonymous), HuggingFace (free tier), fal.ai (free credits + pay-as-you-go), or Replicate (pay-per-use) based on the model id prefix. response_format defaults to url for fal/replicate and b64_json for the others (which return image bytes directly).',
+        security: [{ UnifiedKey: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ImageGenerationRequest' } } },
+        },
+        responses: {
+          '200': { description: 'Image list (URL or base64)' },
+          '400': { description: 'Bad model id or platform' },
+          '401': { description: 'No API key for the chosen platform' },
+          '502': { description: 'Upstream image provider error' },
+        },
+      },
+    },
     '/v1/messages': {
       post: {
         summary: 'Anthropic-compatible /v1/messages (translation layer)',
@@ -230,6 +247,24 @@ const SPEC = {
         properties: {
           name: { type: 'string', description: 'Filename (extension drives format detection)' },
           contentBase64: { type: 'string' },
+        },
+      },
+      ImageGenerationRequest: {
+        type: 'object',
+        required: ['prompt'],
+        properties: {
+          prompt: { type: 'string', description: 'The text prompt. Up to 8000 chars.' },
+          model: {
+            type: 'string',
+            description: 'One of pollinations-flux, pollinations-turbo, huggingface-sdxl, huggingface-flux-schnell, fal-flux-schnell, fal-flux-dev, replicate-sdxl, replicate-flux-schnell. Default: pollinations-flux (anonymous, no key required).',
+            default: 'pollinations-flux',
+          },
+          n: { type: 'integer', minimum: 1, maximum: 4, default: 1 },
+          size: { type: 'string', description: 'WxH, e.g. 1024x1024. Provider-specific bounds apply.' },
+          response_format: { type: 'string', enum: ['url', 'b64_json'], description: 'Default: url for fal/replicate, b64_json for the others.' },
+          quality: { type: 'string', enum: ['standard', 'hd'] },
+          user: { type: 'string' },
+          platform: { type: 'string', enum: ['pollinations', 'huggingface', 'fal', 'replicate'], description: 'Internal: override the model-prefix platform resolution.' },
         },
       },
     },

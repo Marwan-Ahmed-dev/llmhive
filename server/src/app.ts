@@ -26,6 +26,7 @@ import { evalRouter } from './routes/eval.js';
 import { ragRouter } from './services/rag.js';
 import { filesRouter } from './routes/files.js';
 import { openapiRouter } from './routes/openapi.js';
+import { imageGenRouter } from './routes/image-gen.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -140,6 +141,10 @@ export function createApp() {
   // Mounted at the root, no auth (the spec is intentionally public so
   // operators can hand it to clients, SDK generators, etc.).
   app.use(openapiRouter);
+  // Phase 11 multi-modal (2026-07-20) -- image generation. Mounted
+  // under /v1 so it shares the unified-key auth, just like chat
+  // completions and embeddings.
+  app.use('/v1', imageGenRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {
