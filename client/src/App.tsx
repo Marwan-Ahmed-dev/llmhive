@@ -29,6 +29,7 @@ import ApiTokensPage from '@/pages/ApiTokensPage'
 import EmbeddingVisualizerPage from '@/pages/EmbeddingVisualizerPage'
 import SpendingPage from '@/pages/SpendingPage'
 import StatusPage from '@/pages/StatusPage'
+import LicensePage from '@/pages/LicensePage'
 import PlaygroundPage from '@/pages/PlaygroundPage'
 import FallbackPage from '@/pages/FallbackPage'
 import FusionPage from '@/pages/FusionPage'
@@ -212,6 +213,7 @@ function Shell() {
               <Route path="/embeddings/visualize" element={<EmbeddingVisualizerPage />} />
               <Route path="/spending" element={<SpendingPage />} />
               <Route path="/status" element={<StatusPage />} />
+              <Route path="/license" element={<LicensePage />} />
               <Route path="/test" element={<Navigate to="/playground" replace />} />
               <Route path="/health" element={<Navigate to="/keys" replace />} />
               <Route path="*" element={<NotFoundPage />} />

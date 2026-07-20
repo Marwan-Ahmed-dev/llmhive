@@ -463,5 +463,24 @@
     "dismiss": "Compris",
     "openPlayground": "Ouvrir le bac a sable",
     "openKeys": "Ajouter une cle"
+  },
+  "license": {
+    "title": "Licence",
+    "description": "Tier actuel, fonctionnalites, limites et champ de cle pour la mise a niveau. Les cles de licence sont emises par le portail operateur; cette page ne fait que valider et activer.",
+    "activatedOn": "Active comme {label} le {date}",
+    "expiresOn": "expire le {date}",
+    "neverExpires": "n'expire jamais",
+    "noLicense": "Aucune licence active. Le tier par defaut est free.",
+    "devSecret": "cle de signature dev en cours -- faites tourner LICENSE_SIGNING_SECRET avant la prod",
+    "activateTitle": "Activer une cle de licence",
+    "keyPlaceholder": "llmhive_<tier>_<payload>_<hmac>",
+    "activate": "Activer",
+    "activating": "Activation...",
+    "activated": "Active comme {tier} ({label})",
+    "howToGet": "Les cles de licence sont emises par le portail operateur llmhive. Un deploiement en production definit LICENSE_SIGNING_SECRET sur sa propre chaine aleatoire et re-emet les cles; la cle dev ici fonctionne uniquement pour l'evaluation.",
+    "headsUp": "Attention.",
+    "freeNote": "Sur le tier free, les fonctionnalites payantes (gen dimages, corpus RAG volumineux, eval par lots) sont soumises aux limites ci-dessus. Activez une cle starter / pro / enterprise pour les lever.",
+    "featureAll": "toutes les fonctionnalites debloquees",
+    "featureImageOnly": "gen dimages + RAG + eval avec des limites reduites"
   }
 }

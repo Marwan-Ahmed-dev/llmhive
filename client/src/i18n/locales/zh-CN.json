@@ -463,5 +463,24 @@
     "dismiss": "明白了",
     "openPlayground": "打开试玩台",
     "openKeys": "添加密钥"
+  },
+  "license": {
+    "title": "许可证",
+    "description": "当前套餐、功能、限额,以及用于升级的密钥输入框。许可证由运维门户签发,本页面只负责校验与激活。",
+    "activatedOn": "已于 {date} 以 {label} 激活",
+    "expiresOn": "{date} 到期",
+    "neverExpires": "永不过期",
+    "noLicense": "当前没有激活的许可证,默认免费套餐。",
+    "devSecret": "正在使用开发签名密钥 -- 上线前请设置 LICENSE_SIGNING_SECRET",
+    "activateTitle": "激活许可证",
+    "keyPlaceholder": "llmhive_<tier>_<payload>_<hmac>",
+    "activate": "激活",
+    "activating": "激活中...",
+    "activated": "已以 {tier} ({label}) 激活",
+    "howToGet": "许可证由 llmhive 运维门户签发。生产部署需设置自己的 LICENSE_SIGNING_SECRET 并基于该密钥重新签发许可证;本开发模式密钥仅供评估使用。",
+    "headsUp": "注意。",
+    "freeNote": "免费套餐下,付费功能(图像生成、大型 RAG 语料、批量 eval)受上方限额限制。激活 starter / pro / enterprise 密钥即可解除。",
+    "featureAll": "所有功能已解锁",
+    "featureImageOnly": "图像生成 + RAG + eval,限额较小"
   }
 }

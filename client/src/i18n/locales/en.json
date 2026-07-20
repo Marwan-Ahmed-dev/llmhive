@@ -493,5 +493,24 @@
     "dismiss": "Got it",
     "openPlayground": "Open the playground",
     "openKeys": "Add a key"
+  },
+  "license": {
+    "title": "License",
+    "description": "Current tier, features, limits, and a key field to upgrade. License keys are issued by the operator portal; this page only validates and activates.",
+    "activatedOn": "Activated as {label} on {date}",
+    "expiresOn": "expires {date}",
+    "neverExpires": "never expires",
+    "noLicense": "No active license. The default tier is free.",
+    "devSecret": "dev signing key in use -- rotate LICENSE_SIGNING_SECRET before prod",
+    "activateTitle": "Activate a license key",
+    "keyPlaceholder": "llmhive_<tier>_<payload>_<hmac>",
+    "activate": "Activate",
+    "activating": "Activating...",
+    "activated": "Activated as {tier} ({label})",
+    "howToGet": "License keys are issued by the llmhive operator portal. A production deployment sets LICENSE_SIGNING_SECRET to its own random string and re-issues keys against it; the dev-mode key here works for evaluation only.",
+    "headsUp": "Heads up.",
+    "freeNote": "On the free tier, paid features (image gen, large RAG corpora, batch eval) are subject to the per-tier limits above. Activate a starter / pro / enterprise key to remove them.",
+    "featureAll": "all features unlocked",
+    "featureImageOnly": "image gen + RAG + eval at smaller limits"
   }
 }

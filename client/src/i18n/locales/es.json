@@ -463,5 +463,24 @@
     "dismiss": "Entendido",
     "openPlayground": "Abrir el playground",
     "openKeys": "Anadir una clave"
+  },
+  "license": {
+    "title": "Licencia",
+    "description": "Nivel actual, caracteristicas, limites y un campo para introducir la clave. Las claves de licencia las emite el portal del operador; esta pagina solo valida y activa.",
+    "activatedOn": "Activada como {label} el {date}",
+    "expiresOn": "expira el {date}",
+    "neverExpires": "no expira nunca",
+    "noLicense": "Sin licencia activa. El nivel por defecto es free.",
+    "devSecret": "usando clave de firma de desarrollo -- rota LICENSE_SIGNING_SECRET antes de produccion",
+    "activateTitle": "Activar una clave de licencia",
+    "keyPlaceholder": "llmhive_<tier>_<payload>_<hmac>",
+    "activate": "Activar",
+    "activating": "Activando...",
+    "activated": "Activada como {tier} ({label})",
+    "howToGet": "Las claves de licencia las emite el portal del operador de llmhive. Un despliegue de produccion define LICENSE_SIGNING_SECRET con su propia cadena aleatoria y reemite las claves; la clave dev aqui solo sirve para evaluacion.",
+    "headsUp": "Atencion.",
+    "freeNote": "En el nivel free, las funciones de pago (generacion de imagen, corpus RAG grandes, eval por lotes) estan sujetas a los limites de arriba. Activa una clave starter / pro / enterprise para levantarlos.",
+    "featureAll": "todas las funciones desbloqueadas",
+    "featureImageOnly": "gen de imagen + RAG + eval con limites menores"
   }
 }

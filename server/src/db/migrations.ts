@@ -50,6 +50,7 @@ export function migrateDbSchema(db: Database.Database) {
   migratePaidKeysV1(db);
   migrateEvalRunsV1(db);
   migrateRagV1(db);
+  migrateSaasGateV1(db);
 }
 
 function createTables(db: Database.Database) {
@@ -2665,5 +2666,56 @@ function migrateRagV1(db: Database.Database) {
     );
     CREATE INDEX IF NOT EXISTS idx_rag_chunks_doc ON rag_chunks(document_id, position);
   `);
+}
+
+// Phase 12 SaaS gate (2026-07-20) -- organizations.tier + license_keys.
+//
+// A license key is the operator's proof of paid tier. Activation
+// is verified against a hard-coded public key set (or a remote
+// endpoint in production deployments). Once activated, the org's
+// tier flips from 'free' to the key's claimed tier and the
+// `requireTier` middleware lets premium features through.
+//
+// License key format (in this build): `llmhive_<tier>_<payload>
+// _<hmac>`. The HMAC is checked against a server secret. A
+// production deployment can swap the verifier for a remote
+// license-server call without touching the routes or the UI.
+function migrateSaasGateV1(db: Database.Database) {
+  // ALTER TABLE ADD COLUMN is idempotent in SQLite >= 3.35 ONLY when
+  // wrapped in a try/catch (the column will already exist on a
+  // re-run). We probe the table info first so the migration is
+  // truly safe to re-apply.
+  const hasTier = db.prepare(`SELECT 1 FROM pragma_table_info('organizations') WHERE name = 'tier'`).get()
+  if (!hasTier) {
+    db.exec(`ALTER TABLE organizations ADD COLUMN tier TEXT NOT NULL DEFAULT 'free';`)
+  }
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS license_keys (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL,
+      tier TEXT NOT NULL,
+      key_hash TEXT NOT NULL,
+      label TEXT,
+      activated_at TEXT NOT NULL,
+      expires_at TEXT,
+      revoked_at TEXT,
+      FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_license_keys_org ON license_keys(org_id, id);
+  `)
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS license_activations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL,
+      key_label TEXT,
+      tier TEXT NOT NULL,
+      source TEXT NOT NULL,
+      ip TEXT,
+      user_agent TEXT,
+      activated_at TEXT NOT NULL,
+      FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_license_activations_org ON license_activations(org_id, id);
+  `)
 }
 

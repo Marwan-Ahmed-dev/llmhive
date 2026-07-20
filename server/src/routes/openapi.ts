@@ -180,6 +180,28 @@ const SPEC = {
     '/api/health/live': { get: { summary: 'In-flight + cache stats (no DB read)', security: [{ Dashboard: [] }], responses: { '200': { description: 'Live' } } } },
     '/metrics': { get: { summary: 'Prometheus text exposition', responses: { '200': { description: 'Metrics' } } } },
     '/api/ping': { get: { summary: 'Liveness probe', responses: { '200': { description: 'OK' } } } },
+    '/v1/license/status': {
+      get: {
+        summary: 'Current tier + features + limits + active license',
+        security: [{ UnifiedKey: [] }],
+        responses: { '200': { description: 'License status' } },
+      },
+    },
+    '/v1/license/activate': {
+      post: {
+        summary: 'Activate a license key (flips the org tier)',
+        description: 'Phase 12 SaaS gate. The key format is `llmhive_<tier>_<base64url-payload>_<hmac>` where the HMAC is checked against LICENSE_SIGNING_SECRET (or a dev-mode fallback in this build). Re-activating the same key for the same org is idempotent.',
+        security: [{ UnifiedKey: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', required: ['key'], properties: { key: { type: 'string' } } } } },
+        },
+        responses: {
+          '200': { description: 'Activated' },
+          '400': { description: 'Invalid or expired key' },
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {

@@ -27,6 +27,7 @@ import { ragRouter } from './services/rag.js';
 import { filesRouter } from './routes/files.js';
 import { openapiRouter } from './routes/openapi.js';
 import { imageGenRouter } from './routes/image-gen.js';
+import { licenseRouter } from './routes/license.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -145,6 +146,12 @@ export function createApp() {
   // under /v1 so it shares the unified-key auth, just like chat
   // completions and embeddings.
   app.use('/v1', imageGenRouter);
+  // Phase 12 SaaS gate (2026-07-20) -- license status + activation.
+  // Mounted under /v1/license so it shares the unified-key auth
+  // (the dashboard already has the unified key). Avoids dragging
+  // the dashboard session middleware into a route that may also
+  // be called from a CI script with the unified key.
+  app.use('/v1/license', licenseRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {
