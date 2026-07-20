@@ -48,6 +48,7 @@ export function migrateDbSchema(db: Database.Database) {
   ensureUnifiedKey(db);
   migrateProfilesInit(db);
   migratePaidKeysV1(db);
+  migrateEvalRunsV1(db);
 }
 
 function createTables(db: Database.Database) {
@@ -2588,6 +2589,50 @@ function migratePaidKeysV1(db: Database.Database) {
   db.exec(`
     CREATE INDEX IF NOT EXISTS idx_paid_keys_org_platform
       ON paid_keys(org_id, platform);
+  `);
+}
+
+// Phase 9 (2026-07-12) -- eval harness storage. One run = one batch
+// of cases the operator pushed through the proxy. Cases hold the
+// prompt, the (optional) expectation, the model's output, and the
+// usual latency / token / error fields. Schema is intentionally
+// append-mostly: an in-flight run has status='running' and the
+// run row is updated to 'done' once every case has been recorded.
+function migrateEvalRunsV1(db: Database.Database) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS eval_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      model TEXT NOT NULL,
+      started_at TEXT NOT NULL,
+      finished_at TEXT,
+      status TEXT NOT NULL DEFAULT 'running',
+      total_cases INTEGER NOT NULL DEFAULT 0,
+      passed INTEGER NOT NULL DEFAULT 0,
+      failed INTEGER NOT NULL DEFAULT 0,
+      errored INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_eval_runs_org ON eval_runs(org_id, id);
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS eval_cases (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      run_id INTEGER NOT NULL,
+      case_id TEXT NOT NULL,
+      prompt TEXT NOT NULL,
+      system TEXT,
+      expect TEXT,
+      expect_mode TEXT NOT NULL DEFAULT 'substring',
+      status TEXT NOT NULL,
+      output TEXT,
+      latency_ms INTEGER,
+      input_tokens INTEGER,
+      output_tokens INTEGER,
+      error TEXT,
+      FOREIGN KEY (run_id) REFERENCES eval_runs(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_eval_cases_run ON eval_cases(run_id, id);
   `);
 }
 

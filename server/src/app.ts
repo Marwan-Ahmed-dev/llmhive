@@ -22,6 +22,7 @@ import { paidKeysRouter } from './routes/paid-keys.js';
 import { metricsRouter } from './routes/metrics.js';
 import { anthropicRouter } from './routes/anthropic.js';
 import { ollamaRouter } from './routes/ollama.js';
+import { evalRouter } from './routes/eval.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -116,6 +117,12 @@ export function createApp() {
   // auth dance; the same unified-key auth applies if a Bearer is
   // present, otherwise we serve keyless catalog entries.
   app.use('/api', ollamaRouter);
+  // Phase 9 (2026-07-12) -- eval harness. Mounted under /v1/eval so
+  // the unified-key middleware (which is already mounted on /v1)
+  // handles auth the same way as /v1/messages or /v1/chat/completions.
+  // CI scripts with the unified key can push runs; the dashboard
+  // has the unified key too.
+  app.use('/v1/eval', evalRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {
