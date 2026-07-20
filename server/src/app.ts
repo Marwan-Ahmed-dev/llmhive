@@ -23,6 +23,7 @@ import { metricsRouter } from './routes/metrics.js';
 import { anthropicRouter } from './routes/anthropic.js';
 import { ollamaRouter } from './routes/ollama.js';
 import { evalRouter } from './routes/eval.js';
+import { ragRouter } from './services/rag.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -123,6 +124,10 @@ export function createApp() {
   // CI scripts with the unified key can push runs; the dashboard
   // has the unified key too.
   app.use('/v1/eval', evalRouter);
+  // Phase 10 (2026-07-12) -- minimal RAG. Endpoints: POST /v1/rag/documents
+  // (index a text body), GET /v1/rag/search (top-k cosine),
+  // POST /v1/rag/ask (RAG-augmented chat), plus list/delete.
+  app.use('/v1/rag', ragRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {

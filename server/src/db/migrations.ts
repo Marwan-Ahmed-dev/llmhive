@@ -49,6 +49,7 @@ export function migrateDbSchema(db: Database.Database) {
   migrateProfilesInit(db);
   migratePaidKeysV1(db);
   migrateEvalRunsV1(db);
+  migrateRagV1(db);
 }
 
 function createTables(db: Database.Database) {
@@ -2633,6 +2634,36 @@ function migrateEvalRunsV1(db: Database.Database) {
       FOREIGN KEY (run_id) REFERENCES eval_runs(id) ON DELETE CASCADE
     );
     CREATE INDEX IF NOT EXISTS idx_eval_cases_run ON eval_cases(run_id, id);
+  `);
+}
+
+// Phase 10 (2026-07-12) -- RAG storage. One document = many chunks,
+// each chunk holds a JSON-encoded embedding vector. The JS-side
+// cosine-similarity search works for operator-scale corpora
+// (hundreds of docs, thousands of chunks). For larger corpora,
+// swap the cosine loop for sqlite-vss -- the API surface is the
+// same.
+function migrateRagV1(db: Database.Database) {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS rag_documents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL,
+      name TEXT NOT NULL,
+      chunk_count INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_rag_documents_org ON rag_documents(org_id, id);
+  `);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS rag_chunks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      document_id INTEGER NOT NULL,
+      position INTEGER NOT NULL,
+      text TEXT NOT NULL,
+      embedding TEXT NOT NULL,
+      FOREIGN KEY (document_id) REFERENCES rag_documents(id) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS idx_rag_chunks_doc ON rag_chunks(document_id, position);
   `);
 }
 
