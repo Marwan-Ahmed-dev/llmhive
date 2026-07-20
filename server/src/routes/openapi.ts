@@ -1,0 +1,259 @@
+// Phase 12 (2026-07-12) -- OpenAPI 3.1 spec for the dashboard + /v1 APIs.
+//
+// A hand-written spec rather than a generated one: the proxy's
+// /v1 surface is the contract operators wire SDKs against, so the
+// spec has to be readable, complete, and stable across changes.
+// Hand-writing it once a session is cheaper than keeping a code
+// generator in sync.
+//
+// Served at:
+//   GET /openapi.json   -- the spec itself (3.1 JSON)
+//   GET /docs           -- a tiny Swagger-UI mount that pulls
+//                          the spec from /openapi.json
+//
+// We don't add a swagger-ui dep -- the redirect to a CDN-hosted
+// Swagger UI is good enough for a 5-line HTML page that
+// auto-loads the spec. Operators who want a fancier UI can
+// point their own SwaggerHub / Stoplight at the spec URL.
+
+import { Router } from 'express';
+import type { Request, Response } from 'express';
+
+export const openapiRouter = Router();
+
+const SPEC = {
+  openapi: '3.1.0',
+  info: {
+    title: 'llmhive',
+    version: '0.2.1',
+    description: 'OpenAI-compatible LLM aggregation proxy with multi-provider failover, semantic caching, and per-key spend tracking.',
+  },
+  servers: [{ url: '/' }],
+  paths: {
+    '/v1/chat/completions': {
+      post: {
+        summary: 'OpenAI-compatible chat completion',
+        description: 'Routes through the configured strategy. Streams when stream=true.',
+        security: [{ UnifiedKey: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/ChatRequest' } } },
+        },
+        responses: {
+          '200': { description: 'Chat completion (JSON or SSE)' },
+          '401': { $ref: '#/components/responses/Unauthorized' },
+          '429': { $ref: '#/components/responses/RateLimited' },
+          '502': { $ref: '#/components/responses/Upstream' },
+        },
+      },
+    },
+    '/v1/embeddings': {
+      post: {
+        summary: 'OpenAI-compatible embeddings',
+        description: 'Routes through the configured default family. No cross-model failover (vectors are incompatible).',
+        security: [{ UnifiedKey: [] }],
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { $ref: '#/components/schemas/EmbeddingsRequest' } } },
+        },
+        responses: { '200': { description: 'Embeddings list' } },
+      },
+    },
+    '/v1/messages': {
+      post: {
+        summary: 'Anthropic-compatible /v1/messages (translation layer)',
+        description: 'Accepts the Anthropic Messages envelope, translates to OpenAI for the upstream call, maps the response back. Supports stream=true.',
+        security: [{ UnifiedKey: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        responses: { '200': { description: 'Anthropic-format message (JSON or SSE)' } },
+      },
+    },
+    '/api/chat': {
+      post: {
+        summary: 'Ollama-compatible /api/chat',
+        description: 'Translates to OpenAI for the upstream call, returns Ollama NDJSON when stream=true.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        responses: { '200': { description: 'Chat response (JSON or NDJSON)' } },
+      },
+    },
+    '/api/tags': {
+      get: {
+        summary: 'Ollama-compatible model list',
+        description: 'Returns the enabled catalog in Ollama /api/tags shape.',
+        responses: { '200': { description: 'Model list' } },
+      },
+    },
+    '/v1/models': {
+      get: {
+        summary: 'OpenAI-compatible model list',
+        description: 'Includes an "available" flag per model so SDKs can see what is wired up vs. disabled.',
+        security: [{ UnifiedKey: [] }],
+        responses: { '200': { description: 'Model list' } },
+      },
+    },
+    '/v1/rag/documents': {
+      post: {
+        summary: 'Index a text document for retrieval (Phase 10)',
+        security: [{ UnifiedKey: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/RagAdd' } } } },
+        responses: { '201': { description: 'Indexed' } },
+      },
+      get: {
+        summary: 'List indexed documents',
+        security: [{ UnifiedKey: [] }],
+        responses: { '200': { description: 'Document list' } },
+      },
+    },
+    '/v1/rag/search': {
+      get: {
+        summary: 'Top-k cosine search across the indexed corpus',
+        security: [{ UnifiedKey: [] }],
+        parameters: [
+          { name: 'q', in: 'query', required: true, schema: { type: 'string' } },
+          { name: 'k', in: 'query', required: false, schema: { type: 'integer', default: 5 } },
+        ],
+        responses: { '200': { description: 'Hits' } },
+      },
+    },
+    '/v1/rag/ask': {
+      post: {
+        summary: 'RAG-augmented chat completion',
+        security: [{ UnifiedKey: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/RagAsk' } } } },
+        responses: { '200': { description: 'Answer + sources' } },
+      },
+    },
+    '/v1/eval/runs': {
+      post: {
+        summary: 'Run a batch of eval cases through a model (Phase 9)',
+        security: [{ UnifiedKey: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/EvalRun' } } } },
+        responses: { '201': { description: 'Run summary + per-case results' } },
+      },
+      get: {
+        summary: 'List the last 50 eval runs',
+        security: [{ UnifiedKey: [] }],
+        responses: { '200': { description: 'Runs' } },
+      },
+    },
+    '/v1/files/extract': {
+      post: {
+        summary: 'Extract text from a file (txt/csv/json/pdf/xlsx) (Phase 11)',
+        security: [{ UnifiedKey: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { $ref: '#/components/schemas/FileExtract' } } } },
+        responses: {
+          '200': { description: 'Extracted text' },
+          '400': { description: 'Invalid input' },
+          '413': { description: 'File too large (>20MB)' },
+          '501': { description: 'Optional dep (pdf-parse / xlsx) not installed' },
+        },
+      },
+    },
+    '/api/keys': {
+      get: { summary: 'List API keys (dashboard)', security: [{ Dashboard: [] }], responses: { '200': { description: 'Keys' } } },
+      post: { summary: 'Add an API key', security: [{ Dashboard: [] }], responses: { '201': { description: 'Created' } } },
+    },
+    '/api/paid-keys': {
+      get: { summary: 'List paid (BYOK) keys', security: [{ Dashboard: [] }], responses: { '200': { description: 'Paid keys' } } },
+      post: { summary: 'Add a paid key', security: [{ Dashboard: [] }], responses: { '201': { description: 'Created' } } },
+    },
+    '/api/analytics/summary': { get: { summary: 'Aggregate stats for the dashboard', security: [{ Dashboard: [] }], responses: { '200': { description: 'Summary' } } } },
+    '/api/analytics/requests': { get: { summary: 'Per-request log (last N, default 50)', security: [{ Dashboard: [] }], responses: { '200': { description: 'Requests' } } } },
+    '/api/health': { get: { summary: 'Per-platform + per-key health rollup', security: [{ Dashboard: [] }], responses: { '200': { description: 'Health' } } } },
+    '/api/health/live': { get: { summary: 'In-flight + cache stats (no DB read)', security: [{ Dashboard: [] }], responses: { '200': { description: 'Live' } } } },
+    '/metrics': { get: { summary: 'Prometheus text exposition', responses: { '200': { description: 'Metrics' } } } },
+    '/api/ping': { get: { summary: 'Liveness probe', responses: { '200': { description: 'OK' } } } },
+  },
+  components: {
+    securitySchemes: {
+      UnifiedKey: { type: 'http', scheme: 'bearer', description: 'The unified API key from /api/settings/api-key' },
+      Dashboard: { type: 'http', scheme: 'bearer', description: 'A dashboard session token (Bearer from /api/auth/login)' },
+    },
+    responses: {
+      Unauthorized: { description: 'Missing or invalid bearer token' },
+      RateLimited: { description: 'All healthy keys for the requested model are rate-limited' },
+      Upstream: { description: 'Upstream provider error' },
+    },
+    schemas: {
+      ChatRequest: {
+        type: 'object',
+        required: ['model', 'messages'],
+        properties: {
+          model: { type: 'string', description: 'A model id, or "auto" / "auto:cheap" / "auto:smart" / "auto:fast" / "auto:reliable" for routing strategies.' },
+          messages: { type: 'array', items: { type: 'object' } },
+          temperature: { type: 'number' },
+          top_p: { type: 'number' },
+          max_tokens: { type: 'integer' },
+          stream: { type: 'boolean', default: false },
+          tools: { type: 'array' },
+          tool_choice: {},
+        },
+      },
+      EmbeddingsRequest: {
+        type: 'object',
+        required: ['input'],
+        properties: {
+          model: { type: 'string', description: 'A model id, family name, or "auto"' },
+          input: { oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
+        },
+      },
+      RagAdd: {
+        type: 'object',
+        required: ['name', 'content'],
+        properties: {
+          name: { type: 'string' },
+          content: { type: 'string', description: 'Plain text body. ~380-word chunks with 50-word overlap.' },
+        },
+      },
+      RagAsk: {
+        type: 'object',
+        required: ['question'],
+        properties: {
+          question: { type: 'string' },
+          k: { type: 'integer', default: 4 },
+          model: { type: 'string' },
+          system: { type: 'string' },
+        },
+      },
+      EvalRun: {
+        type: 'object',
+        required: ['name', 'model', 'cases'],
+        properties: {
+          name: { type: 'string' },
+          model: { type: 'string' },
+          cases: { type: 'array', items: { type: 'object' } },
+        },
+      },
+      FileExtract: {
+        type: 'object',
+        required: ['name', 'contentBase64'],
+        properties: {
+          name: { type: 'string', description: 'Filename (extension drives format detection)' },
+          contentBase64: { type: 'string' },
+        },
+      },
+    },
+  },
+} as const
+
+openapiRouter.get('/openapi.json', (_req: Request, res: Response) => {
+  res.json(SPEC)
+})
+
+openapiRouter.get('/docs', (_req: Request, res: Response) => {
+  // A minimal HTML page that fetches /openapi.json and feeds it to
+  // a CDN-hosted Swagger UI. No new dep, no extra bundle.
+  res.type('html').send(`<!doctype html>
+<html><head>
+  <meta charset="utf-8"><title>llmhive API</title>
+  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css">
+</head><body>
+  <div id="ui"></div>
+  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+  <script>
+    fetch('/openapi.json').then(r => r.json()).then(spec => {
+      window.ui = SwaggerUIBundle({ spec, dom_id: '#ui', deepLinking: true })
+    })
+  </script>
+</body></html>`)
+})

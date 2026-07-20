@@ -25,6 +25,7 @@ import { ollamaRouter } from './routes/ollama.js';
 import { evalRouter } from './routes/eval.js';
 import { ragRouter } from './services/rag.js';
 import { filesRouter } from './routes/files.js';
+import { openapiRouter } from './routes/openapi.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -135,6 +136,10 @@ export function createApp() {
   // to install `pdf-parse` / `xlsx` (we surface a 501 with the install
   // command if missing).
   app.use('/v1/files', filesRouter);
+  // Phase 12 (2026-07-12) -- OpenAPI spec + a tiny Swagger UI page.
+  // Mounted at the root, no auth (the spec is intentionally public so
+  // operators can hand it to clients, SDK generators, etc.).
+  app.use(openapiRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {
