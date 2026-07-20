@@ -24,6 +24,7 @@ import { anthropicRouter } from './routes/anthropic.js';
 import { ollamaRouter } from './routes/ollama.js';
 import { evalRouter } from './routes/eval.js';
 import { ragRouter } from './services/rag.js';
+import { filesRouter } from './routes/files.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -128,6 +129,12 @@ export function createApp() {
   // (index a text body), GET /v1/rag/search (top-k cosine),
   // POST /v1/rag/ask (RAG-augmented chat), plus list/delete.
   app.use('/v1/rag', ragRouter);
+  // Phase 11 Files (2026-07-12) -- file extraction. POST /v1/files/extract
+  // takes a JSON { name, contentBase64 } envelope and returns the
+  // extracted text. CSV is parsed in-house; PDF/XLSX need the operator
+  // to install `pdf-parse` / `xlsx` (we surface a 501 with the install
+  // command if missing).
+  app.use('/v1/files', filesRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {
