@@ -153,4 +153,80 @@ describe('Anthropic /v1/messages compat (Phase 6.1)', () => {
     server.close();
     expect(res.status).toBe(401);
   });
+
+  // Phase 6.4 (2026-07-12) — streaming variant. When the client sends
+  // stream: true, the route returns Anthropic-format SSE events so the
+  // Anthropic SDK (and Claude Code) can use the proxy.
+  it('streams Anthropic-format SSE events when stream: true', async () => {
+    async function* fakeStream() {
+      yield { choices: [{ delta: { role: 'assistant', content: 'Hello' } }] };
+      yield { choices: [{ delta: { content: ' world' } }] };
+      yield { choices: [{ delta: {}, finish_reason: 'stop' }] };
+    }
+    streamChatCompletion.mockImplementationOnce(() => fakeStream() as any);
+
+    const server = app.listen(0);
+    const addr = server.address() as any;
+    const res = await fetch(`http://127.0.0.1:${addr.port}/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getUnifiedApiKey()}` },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        max_tokens: 100,
+        messages: [{ role: 'user', content: 'hi' }],
+        stream: true,
+      }),
+    });
+    if (res.status !== 200) {
+      const t = await res.text();
+      throw new Error(`unexpected status ${res.status}: ${t}`);
+    }
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toMatch(/^text\/event-stream/);
+    const text = await res.text();
+    server.close();
+
+    // Every Anthropic SSE event we promise should be present.
+    const expectEvents = [
+      'message_start',
+      'content_block_start',
+      'content_block_delta',
+      'content_block_stop',
+      'message_delta',
+      'message_stop',
+    ];
+    for (const ev of expectEvents) {
+      expect(text).toContain(`event: ${ev}`);
+    }
+    // The text deltas should be there too.
+    expect(text).toContain('Hello');
+    expect(text).toContain(' world');
+    // stop_reason should be end_turn in the message_delta
+    expect(text).toContain('"stop_reason":"end_turn"');
+  });
+
+  it('translates finish_reason length -> max_tokens when streaming', async () => {
+    async function* fakeStream() {
+      yield { choices: [{ delta: { role: 'assistant', content: 'partial' } }] };
+      yield { choices: [{ delta: {}, finish_reason: 'length' }] };
+    }
+    streamChatCompletion.mockImplementationOnce(() => fakeStream() as any);
+
+    const server = app.listen(0);
+    const addr = server.address() as any;
+    const res = await fetch(`http://127.0.0.1:${addr.port}/v1/messages`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getUnifiedApiKey()}` },
+      body: JSON.stringify({
+        model: 'llama-3.3-70b-versatile',
+        max_tokens: 5,
+        messages: [{ role: 'user', content: 'cut me off' }],
+        stream: true,
+      }),
+    });
+    const text = await res.text();
+    server.close();
+    expect(res.status).toBe(200);
+    expect(text).toContain('"stop_reason":"max_tokens"');
+  });
 });

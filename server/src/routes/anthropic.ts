@@ -7,8 +7,13 @@
 // and translates both directions so Claude Code + the Anthropic SDK
 // work against any provider the proxy already supports.
 //
-// Scope of this slice: text-only, non-streaming. Tools, vision, and
-// streaming are layered on top in a follow-up.
+// Phase 6.4 (2026-07-12) — adds stream: true. We branch inside a single
+// handler so the parsing/auth/lookup work lives in one place; the SSE
+// translation follows Anthropic's wire protocol:
+//   message_start -> content_block_start -> content_block_delta (x N)
+//   -> content_block_stop -> message_delta -> message_stop
+// Tool deltas surface as input_json_delta on a tool_use block. Tools
+// + vision remain future work.
 
 import { Router } from 'express';
 import type { Request, Response, NextFunction } from 'express';
@@ -24,9 +29,9 @@ import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
 
 export const anthropicRouter = Router();
 
-function handle(fn: (req: Request, res: Response) => Promise<void>) {
+function handle(fn: (req: Request, res: Response, next: NextFunction) => Promise<void>) {
   return (req: Request, res: Response, next: NextFunction) => {
-    fn(req, res).catch(next);
+    fn(req, res, next).catch(next);
   };
 }
 
@@ -52,6 +57,7 @@ const AnthropicRequestSchema = z.object({
   messages: z.array(MessageSchema).min(1, 'messages must contain at least one entry'),
   temperature: z.number().min(0).max(2).optional(),
   top_p: z.number().min(0).max(1).optional(),
+  stream: z.boolean().optional(),
 });
 
 /** Convert a single Anthropic message content into the OpenAI `content` field. */
@@ -101,7 +107,7 @@ function anthropicMessagesToOpenAI(body: z.infer<typeof AnthropicRequestSchema>)
   };
 }
 
-anthropicRouter.post('/messages', handle(async (req, res) => {
+anthropicRouter.post('/messages', handle(async (req, res, next) => {
   // Phase R3 (2026-07-12): unified-key auth + req.orgId are resolved by
   // the mountUnifiedKeyAuth middleware. The handler trusts that the
   // request has been authenticated and that req.orgId is set.
@@ -117,6 +123,10 @@ anthropicRouter.post('/messages', handle(async (req, res) => {
     });
     return;
   }
+  // Phase 6.4 (2026-07-12) — defer to the streaming handler (registered
+  // next) when the client asked for stream: true. We just hand control
+  // off via next() so Express walks the chain.
+  if (parsed.data.stream) return next();
   const openaiReq = anthropicMessagesToOpenAI(parsed.data);
 
   // req.orgId is set by the mountUnifiedKeyAuth middleware.
@@ -243,5 +253,209 @@ anthropicRouter.post('/messages', handle(async (req, res) => {
       type: 'error',
       error: { type: 'api_error', message: safe },
     });
+  }
+}));
+
+// Phase 6.4 (2026-07-12) — streaming variant.
+//
+// The Anthropic SDK (and Claude Code CLI) send stream: true and expect
+// the SSE wire format documented at
+// https://docs.anthropic.com/en/api/messages-streaming. We mirror the
+// upstream OpenAI SSE stream out as Anthropic events so a Claude Code
+// install pointed at this proxy can use any provider we already
+// support (Kimi, DeepSeek, DashScope Qwen, OpenRouter, ...).
+//
+// Tool deltas surface as input_json_delta on a tool_use block — enough
+// to unblock Claude Code, though full OpenAI tool-arg rescue (the same
+// one the OpenAI proxy applies) is still future work.
+//
+// Same fall-through contract as the cache write: if the request isn't
+// stream: true, return without writing anything.
+function sendSse(res: Response, event: string, data: unknown) {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+function msgId() {
+  return `msg_${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;
+}
+
+anthropicRouter.post('/messages', handle(async (req, res, next) => {
+  // If the caller didn't ask for stream: true, defer to the
+  // non-streaming handler that is registered next on this same path.
+  // We re-parse the body (it's small) and bail without writing a
+  // response; the non-streaming handler will run on the next pass
+  // because we hand off via next() so Express walks the chain.
+  const head = AnthropicRequestSchema.safeParse(req.body);
+  if (!head.success) {
+    // Validation failed in BOTH shapes -> the non-streaming handler
+    // will produce the same 400. Hand off.
+    return next();
+  }
+  if (!head.data.stream) return next();
+
+  const body = head.data;
+  const openaiReq = anthropicMessagesToOpenAI(body);
+  const orgId = req.orgId ?? 1;
+
+  const modelRow = getDb().prepare(`
+    SELECT id, platform, model_id, display_name, rpm_limit, rpd_limit, tpm_limit, tpd_limit, intelligence_rank
+      FROM models
+     WHERE model_id = ? AND enabled = 1 AND archived = 0
+     ORDER BY intelligence_rank ASC
+     LIMIT 1
+  `).get(openaiReq.model) as
+    | { id: number; platform: string; model_id: string; display_name: string;
+        rpm_limit: number | null; rpd_limit: number | null;
+        tpm_limit: number | null; tpd_limit: number | null;
+        intelligence_rank: number }
+    | undefined;
+  if (!modelRow) {
+    res.status(404).json({
+      type: 'error',
+      error: { type: 'not_found_error', message: `Model not found: ${openaiReq.model}` },
+    });
+    return;
+  }
+
+  let route: RouteResult;
+  try {
+    route = routeRequest(
+      Math.ceil(openaiReq.messages.reduce((s, m) => s + m.content.length, 0) / 4),
+      undefined, modelRow.id, false, false, undefined, undefined, false, orgId,
+    );
+  } catch (err: any) {
+    res.status(502).json({
+      type: 'error',
+      error: { type: 'api_error', message: sanitizeProviderErrorMessage(err?.message) ?? 'no available key' },
+    });
+    return;
+  }
+
+  // SSE headers up front so the SDK sees the right shape from byte 0.
+  res.status(200);
+  res.setHeader('content-type', 'text/event-stream; charset=utf-8');
+  res.setHeader('cache-control', 'no-cache, no-transform');
+  res.setHeader('x-accel-buffering', 'no');
+
+  const id = msgId();
+  const model = route.modelId;
+  let inputTokens = 0;
+  let outputTokens = 0;
+  let stopReason: string | null = null;
+  const textBlockIndex = 0;
+  const toolBlockIndexes = new Map<number, number>();
+  let nextBlockIndex = 0;
+
+  try {
+    sendSse(res, 'message_start', {
+      type: 'message_start',
+      message: {
+        id,
+        type: 'message',
+        role: 'assistant',
+        content: [],
+        model,
+        stop_reason: null,
+        stop_sequence: null,
+        usage: { input_tokens: 0, output_tokens: 0 },
+      },
+    });
+    sendSse(res, 'content_block_start', {
+      type: 'content_block_start',
+      index: textBlockIndex,
+      content_block: { type: 'text', text: '' },
+    });
+
+    for await (const chunk of route.provider.streamChatCompletion(
+      route.apiKey,
+      openaiReq.messages,
+      route.modelId,
+      {
+        temperature: openaiReq.temperature,
+        max_tokens: openaiReq.max_tokens,
+        top_p: openaiReq.top_p,
+      },
+    )) {
+      const choice = chunk.choices?.[0];
+      if (!choice) continue;
+      const delta = choice.delta as {
+        content?: string | null
+        tool_calls?: Array<{ index: number; id?: string; function?: { name?: string; arguments?: string } }>
+      };
+      if (typeof delta?.content === 'string' && delta.content.length > 0) {
+        sendSse(res, 'content_block_delta', {
+          type: 'content_block_delta',
+          index: textBlockIndex,
+          delta: { type: 'text_delta', text: delta.content },
+        });
+      }
+      if (Array.isArray(delta?.tool_calls)) {
+        for (const tc of delta.tool_calls) {
+          let blockIdx = toolBlockIndexes.get(tc.index);
+          if (blockIdx === undefined) {
+            // Close the open text block first so the SDK gets a clean
+            // block boundary.
+            sendSse(res, 'content_block_stop', { type: 'content_block_stop', index: textBlockIndex });
+            blockIdx = ++nextBlockIndex;
+            toolBlockIndexes.set(tc.index, blockIdx);
+            sendSse(res, 'content_block_start', {
+              type: 'content_block_start',
+              index: blockIdx,
+              content_block: {
+                type: 'tool_use',
+                id: tc.id ?? `toolu_${Math.random().toString(36).slice(2, 10)}`,
+                name: tc.function?.name ?? '',
+                input: {},
+              },
+            });
+          }
+          if (tc.function?.arguments) {
+            sendSse(res, 'content_block_delta', {
+              type: 'content_block_delta',
+              index: blockIdx,
+              delta: { type: 'input_json_delta', partial_json: tc.function.arguments },
+            });
+          }
+        }
+      }
+      if (choice.finish_reason) {
+        stopReason = mapStopReason(choice.finish_reason);
+      }
+      if (chunk.usage) {
+        inputTokens = chunk.usage.prompt_tokens ?? inputTokens;
+        outputTokens = chunk.usage.completion_tokens ?? outputTokens;
+      }
+    }
+
+    sendSse(res, 'content_block_stop', { type: 'content_block_stop', index: textBlockIndex });
+    for (const blockIdx of toolBlockIndexes.values()) {
+      sendSse(res, 'content_block_stop', { type: 'content_block_stop', index: blockIdx });
+    }
+    sendSse(res, 'message_delta', {
+      type: 'message_delta',
+      delta: { stop_reason: stopReason ?? 'end_turn', stop_sequence: null },
+      usage: { output_tokens: outputTokens },
+    });
+    sendSse(res, 'message_stop', { type: 'message_stop' });
+    res.end();
+
+    recordRequest(route.platform, route.modelId, route.keyId, orgId!);
+    recordTokens(route.platform, route.modelId, route.keyId, orgId!, inputTokens + outputTokens);
+    recordSuccess(route.modelDbId);
+  } catch (err: any) {
+    const safe = sanitizeProviderErrorMessage(err?.message);
+    try {
+      // Surface as a final SSE error event so the SDK tears down cleanly.
+      sendSse(res, 'error', { type: 'error', error: { type: 'api_error', message: safe } });
+      res.end();
+    } catch {
+      // Connection already gone.
+    }
+    setCooldown(
+      route.platform, route.modelId, route.keyId,
+      getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, orgId!, {
+        rpd: route.rpdLimit, tpd: route.tpdLimit,
+      }, err?.retryAfterMs),
+    );
+    recordRateLimitHit(route.modelDbId);
   }
 }));
