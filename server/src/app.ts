@@ -29,6 +29,7 @@ import { openapiRouter } from './routes/openapi.js';
 import { imageGenRouter } from './routes/image-gen.js';
 import { licenseRouter } from './routes/license.js';
 import { audioRouter } from './routes/audio.js';
+import { webSearchRouter } from './routes/web-search.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -158,6 +159,10 @@ export function createApp() {
   // OpenAI-compat provider that has the requested TTS/STT model (Groq
   // for whisper-large-v3, etc.).
   app.use('/v1/audio', audioRouter);
+  // F5 (2026-07-21) -- web search + RAG answer. /v1/web/search (Jina/
+  // Brave/DuckDuckGo) + /v1/rag/answer (search → re-rank → ask the
+  // LLM with inline citations).
+  app.use('/v1', webSearchRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {
