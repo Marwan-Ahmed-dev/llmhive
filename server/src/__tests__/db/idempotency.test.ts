@@ -254,18 +254,25 @@ describe('Migration idempotency', () => {
       ['glm-4.6v-flash',                                                1, 1, 1],
     ]);
 
-    // V28 (2026-07-20) re-additions — sambanova + chutes + siliconflow rows
-    // exist from migratePTrackT4FreellmAudit. We assert they were inserted
-    // so a regression that skips V28 fails fast here.
-    const v28 = db.prepare(`
+    // V28 (2026-07-20) re-additions + V29 (2026-07-20) full freellm roster.
+    // We assert a fixed snapshot of the model rows for the V28-restored
+    // platforms (sambanova + chutes + siliconflow) so a regression that
+    // skips V28 OR V29 fails fast here.
+    const v28_29 = db.prepare(`
       SELECT platform, model_id FROM models
        WHERE platform IN ('sambanova', 'chutes', 'siliconflow')
        ORDER BY platform, model_id
     `).all() as { platform: string; model_id: string }[];
-    expect(v28).toEqual([
+    expect(v28_29).toEqual([
       { platform: 'chutes',     model_id: 'Meta-Llama-3.1-70B-Instruct' },
       { platform: 'chutes',     model_id: 'deepseek-ai/DeepSeek-R1' },
       { platform: 'sambanova',  model_id: 'DeepSeek-V3.1' },
+      { platform: 'sambanova',  model_id: 'deepseek-v3-1' },
+      { platform: 'sambanova',  model_id: 'deepseek-v3-2-preview' },
+      { platform: 'sambanova',  model_id: 'gemma-4-31b-it-preview' },
+      { platform: 'siliconflow', model_id: 'abbreviation' },
+      { platform: 'siliconflow', model_id: 'deepseek-ai-deepseek-ocr' },
+      { platform: 'siliconflow', model_id: 'deepseek-ai-deepseek-r1-distill-qwen-7b' },
       { platform: 'siliconflow', model_id: 'deepseek-ai/DeepSeek-R1-Distill-Qwen-7B' },
     ]);
   });
