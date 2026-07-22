@@ -384,6 +384,14 @@ export default function KeysPage() {
   const [apiKey, setApiKey] = useState('')
   const [accountId, setAccountId] = useState('')
   const [label, setLabel] = useState('')
+  // F1.5 (2026-07-21) — universal custom-key UX. When platform === 'custom',
+  // these fields let the operator add ANY API key from any place: an
+  // OpenAI-compat endpoint, an Anthropic-format endpoint, or a fully-
+  // passthrough endpoint with a custom request path and auth header.
+  const [baseUrl, setBaseUrl] = useState('')
+  const [apiStyle, setApiStyle] = useState<'openai' | 'anthropic' | 'passthrough'>('openai')
+  const [requestPath, setRequestPath] = useState('')
+  const [extraHeaderRows, setExtraHeaderRows] = useState<Array<{ key: string; value: string }>>([])
 
   const { data: keys = [], isLoading } = useQuery<ApiKey[]>({
     queryKey: ['keys'],
@@ -397,8 +405,15 @@ export default function KeysPage() {
   })
 
   const addKey = useMutation({
-    mutationFn: (body: { platform: string; key: string; label?: string }) =>
-      apiFetch('/api/keys', { method: 'POST', body: JSON.stringify(body) }),
+    mutationFn: (body: {
+      platform: string;
+      key: string;
+      label?: string;
+      baseUrl?: string;
+      apiStyle?: 'openai' | 'anthropic' | 'passthrough';
+      path?: string;
+      headers?: Record<string, string>;
+    }) => apiFetch('/api/keys', { method: 'POST', body: JSON.stringify(body) }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['keys'] })
       queryClient.invalidateQueries({ queryKey: ['health'] })
@@ -407,6 +422,11 @@ export default function KeysPage() {
       setApiKey('')
       setAccountId('')
       setLabel('')
+      // Reset F1.5 fields so the next add starts fresh.
+      setBaseUrl('')
+      setApiStyle('openai')
+      setRequestPath('')
+      setExtraHeaderRows([])
     },
   })
 
@@ -460,14 +480,31 @@ export default function KeysPage() {
 
   const needsAccountId = platform === 'cloudflare'
   const isKeyless = PLATFORMS.find(p => p.value === platform)?.keyless ?? false
+  const isCustom = platform === 'custom'
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
     if (!platform) return
+    if (isCustom && !baseUrl.trim()) return
     if (!isKeyless && !apiKey) return
     if (needsAccountId && !accountId) return
     const key = isKeyless ? '' : (needsAccountId ? `${accountId}:${apiKey}` : apiKey)
-    addKey.mutate({ platform, key, label: label || undefined })
+    // Build the headers map from the key/value rows, dropping empties.
+    const headers: Record<string, string> = {}
+    for (const row of extraHeaderRows) {
+      const k = row.key.trim()
+      const v = row.value.trim()
+      if (k && v) headers[k] = v
+    }
+    addKey.mutate({
+      platform, key, label: label || undefined,
+      ...(isCustom ? {
+        baseUrl: baseUrl.trim(),
+        apiStyle,
+        ...(requestPath.trim() ? { path: requestPath.trim() } : {}),
+        ...(Object.keys(headers).length > 0 ? { headers } : {}),
+      } : {}),
+    })
   }
 
   const healthKeyMap = new Map<number, { status: KeyStatus; lastCheckedAt: string | null; lastError?: string | null }>()
@@ -540,6 +577,82 @@ export default function KeysPage() {
                 return sel?.url ? <div className="pt-0.5"><GetKeyLink url={sel.url} /></div> : null
               })()}
             </div>
+            {isCustom && (
+              <>
+                <div className="space-y-1.5 flex-1 min-w-[240px]">
+                  <Label className="text-xs">{t('keys.customBaseUrl')}</Label>
+                  <Input
+                    value={baseUrl}
+                    onChange={e => setBaseUrl(e.target.value)}
+                    placeholder="https://api.example.com/v1"
+                    className="font-mono text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label className="text-xs">{t('keys.customApiStyle')}</Label>
+                  <Select value={apiStyle} onValueChange={(v) => setApiStyle(v as 'openai' | 'anthropic' | 'passthrough')}>
+                    <SelectTrigger className="w-[220px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="openai">{t('keys.customApiStyleOpenai')}</SelectItem>
+                      <SelectItem value="anthropic">{t('keys.customApiStyleAnthropic')}</SelectItem>
+                      <SelectItem value="passthrough">{t('keys.customApiStylePassthrough')}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1.5 w-[180px]">
+                  <Label className="text-xs">{t('keys.customRequestPath')}</Label>
+                  <Input
+                    value={requestPath}
+                    onChange={e => setRequestPath(e.target.value)}
+                    placeholder={apiStyle === 'anthropic' ? '/v1/messages' : '/chat/completions'}
+                    className="font-mono text-xs"
+                  />
+                </div>
+                <div className="space-y-1.5 w-full">
+                  <Label className="text-xs flex items-center justify-between">
+                    <span>{t('keys.customExtraHeaders')}</span>
+                    <button
+                      type="button"
+                      className="text-[10px] text-primary hover:underline"
+                      onClick={() => setExtraHeaderRows(prev => [...prev, { key: '', value: '' }])}
+                    >
+                      + {t('keys.customExtraHeadersAdd')}
+                    </button>
+                  </Label>
+                  {extraHeaderRows.length === 0 ? (
+                    <p className="text-[11px] text-muted-foreground">{t('keys.customExtraHeadersEmpty')}</p>
+                  ) : (
+                    <div className="space-y-1.5">
+                      {extraHeaderRows.map((row, i) => (
+                        <div key={i} className="flex items-center gap-2">
+                          <Input
+                            value={row.key}
+                            onChange={e => setExtraHeaderRows(prev => prev.map((r, j) => j === i ? { ...r, key: e.target.value } : r))}
+                            placeholder="X-Org-Id"
+                            className="font-mono text-xs w-[180px]"
+                          />
+                          <Input
+                            value={row.value}
+                            onChange={e => setExtraHeaderRows(prev => prev.map((r, j) => j === i ? { ...r, value: e.target.value } : r))}
+                            placeholder="abc-123"
+                            className="font-mono text-xs flex-1 min-w-[160px]"
+                          />
+                          <button
+                            type="button"
+                            className="text-[10px] text-muted-foreground hover:text-destructive"
+                            onClick={() => setExtraHeaderRows(prev => prev.filter((_, j) => j !== i))}
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
             {needsAccountId && (
               <div className="space-y-1.5">
                 <Label className="text-xs">{t('keys.accountId')}</Label>
@@ -576,7 +689,11 @@ export default function KeysPage() {
                   placeholder={t('keys.customDisplayNameOptional')}
                   className="w-[160px]"
                 />
-                <Button type="submit" size="sm" disabled={!platform || (!isKeyless && !apiKey) || (needsAccountId && !accountId) || addKey.isPending}>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={!platform || (isCustom && !baseUrl.trim()) || (!isKeyless && !apiKey) || (needsAccountId && !accountId) || addKey.isPending}
+                >
                   {addKey.isPending ? t('keys.adding') : isKeyless ? t('keys.enable') : t('keys.addKey')}
                 </Button>
               </div>
