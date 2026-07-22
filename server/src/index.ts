@@ -3,6 +3,7 @@ import { createApp } from './app.js';
 import { initDb, getSetting } from './db/index.js';
 import { startHealthChecker } from './services/health.js';
 import { startHealthLoop } from './services/provider-health.js';
+import { startBenchmarkScheduler } from './services/benchmark-scheduler.js';
 import { applyProxyUrl, applyProxyEnabled, applyProxyBypass } from './lib/proxy.js';
 import { startCatalogSync } from './services/catalog-sync.js';
 import { flushPendingUsageWrites } from './services/ratelimit.js';
@@ -34,6 +35,11 @@ async function main() {
     // (not the operator's API key rows). The router skips a provider
     // while it's in cooldown. Disable with DISABLE_PROVIDER_HEALTH=1.
     if (process.env.DISABLE_PROVIDER_HEALTH !== '1') startHealthLoop();
+    // Post-F7 (2026-07-23) — benchmark scheduler. Runs the leaderboard
+    // prompt suite against every enabled (platform, model) pair every
+    // 6h, so /v1/leaderboard is alive within seconds of server start.
+    // Disable with DISABLE_BENCHMARK_SCHEDULER=1.
+    if (process.env.DISABLE_BENCHMARK_SCHEDULER !== '1') startBenchmarkScheduler();
     startCatalogSync();
   };
 
