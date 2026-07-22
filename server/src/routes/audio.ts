@@ -28,6 +28,7 @@ import { resolveProvider } from '../providers/index.js';
 import { decrypt } from '../lib/crypto.js';
 import { isProviderHealthy } from '../services/provider-health.js';
 import { proxyFetch } from '../lib/proxy.js';
+import { edgeTts, EDGE_TTS_VOICES } from '../services/edge-tts.js';
 
 export const audioRouter = Router();
 
@@ -67,12 +68,16 @@ export function buildTtsRequest(req: TtsRequest): Record<string, unknown> {
 const ttsSchema = z.object({
   model: z.string().min(1).default('tts-1'),
   input: z.string().min(1),
-  voice: z.enum(TTS_DEFAULT_VOICES).optional(),
+  voice: z.enum([...TTS_DEFAULT_VOICES, ...EDGE_TTS_VOICES] as [string, ...string[]]).optional(),
   response_format: z.enum(['mp3', 'opus', 'aac', 'flac', 'wav', 'pcm']).optional(),
   speed: z.number().min(0.25).max(4.0).optional(),
   // Routing hint: which platform to use (e.g. 'groq'). Defaults to any
   // enabled OpenAI-compat provider that advertises the model.
   platform: z.string().optional(),
+  // F4 follow-up (2026-07-23) — force the keyless edge-tts path even
+  // when an OpenAI-compat provider is configured. Useful for tests
+  // and for operators who want a no-key fallback.
+  ttsProvider: z.enum(['openai', 'edge-tts']).optional(),
 });
 
 audioRouter.post('/speech', async (req: Request, res: Response) => {
@@ -152,6 +157,32 @@ audioRouter.post('/speech', async (req: Request, res: Response) => {
       return;
     } catch (err) {
       lastError = err instanceof Error ? err.message : String(err);
+    }
+  }
+  // F4 follow-up (2026-07-23) — keyless TTS fallback. Triggers when:
+  //   - the operator explicitly asked for it via `ttsProvider: 'edge-tts'`
+  //   - OR no OpenAI-compat provider is configured (candidates is empty)
+  // Disable globally with DISABLE_EDGE_TTS=1.
+  if (parsed.data.ttsProvider !== 'edge-tts' && candidates.length > 0) {
+    // We have configured OpenAI-compat providers and the operator
+    // didn't ask for edge-tts — don't fall back; the 502 below is the
+    // honest "your providers didn't answer" response.
+  } else if (process.env.DISABLE_EDGE_TTS === '1') {
+    // Operator disabled edge-tts; fall through to 502.
+  } else {
+    const edgeVoice = (EDGE_TTS_VOICES as readonly string[]).includes(voice ?? '')
+      ? (voice as string)
+      : 'Brian';
+    try {
+      const result = await edgeTts({ text: input, voice: edgeVoice });
+      res.status(200);
+      res.setHeader('Content-Type', 'audio/mpeg');
+      res.setHeader('Content-Disposition',
+        `attachment; filename="speech.${response_format ?? 'mp3'}"`);
+      res.send(Buffer.from(result.audio));
+      return;
+    } catch (err) {
+      lastError = `edge-tts: ${err instanceof Error ? err.message : String(err)}`;
     }
   }
   res.status(502).json({
