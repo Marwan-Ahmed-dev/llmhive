@@ -40,6 +40,11 @@ COPY --from=build --chown=node:node /app/shared ./shared
 COPY --from=build --chown=node:node /app/server/package.json ./server/package.json
 COPY --from=build --chown=node:node /app/server/dist ./server/dist
 COPY --from=build --chown=node:node /app/client/dist ./client/dist
+# Post-F6 (2026-07-24) — ship the CLI alongside the server. Operators
+# can `docker exec -it <container> node bin/llmhive.mjs models` to
+# inspect the catalog without bringing up a separate shell session
+# on the host.
+COPY --from=build --chown=node:node /app/bin ./bin
 
 RUN mkdir -p /app/server/data && chown -R node:node /app/server/data
 

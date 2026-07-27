@@ -31,6 +31,7 @@ import { licenseRouter } from './routes/license.js';
 import { audioRouter } from './routes/audio.js';
 import { webSearchRouter } from './routes/web-search.js';
 import { leaderboardRouter } from './routes/leaderboard.js';
+import { mcpHttpRouter } from './mcp/http.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
 import { createProxyRateLimiter } from './middleware/rateLimit.js';
@@ -168,6 +169,12 @@ export function createApp() {
   // returns the latest per-(platform,model) score; no auth so external
   // scripts can poll it for a "is provider X alive right now?" check.
   app.use('/v1', leaderboardRouter);
+  // Post-F6 (2026-07-24) -- MCP HTTP transport. POST /mcp is the
+  // streamable-HTTP-shaped entry point for web-based MCP clients.
+  // The stdio transport (server/src/mcp/server.ts) remains the
+  // primary surface for Claude Desktop; this is a convenience for
+  // browser-based agents.
+  app.use(mcpHttpRouter);
 
   // Health check
   app.get('/api/ping', (_req, res) => {
