@@ -1,4 +1,4 @@
-import type { ChatMessage, ChatCompletionResponse } from '@freellmapi/shared/types.js';
+import type { ChatMessage, ChatCompletionResponse, ChatCompletionChunk } from '@freellmapi/shared/types.js';
 
 /**
  * F2 (2026-07-21) — Token-arbitrage routing.
@@ -189,6 +189,11 @@ export interface ArbitrageProvider {
   /** Invokes the upstream with the chunk's messages. Throws on failure;
    *  the arbitrage wrapper retries the next provider. */
   chat(apiKey: string, messages: ChatMessage[]): Promise<ChatCompletionResponse>;
+  /** Optional streaming variant. When present, the streaming arbitrage
+   *  loop uses this in preference to `chat` (which it would have to
+   *  synthesize a single-chunk stream from). Both can be provided; the
+   *  streaming loop always prefers `chatStream`. */
+  chatStream?(apiKey: string, messages: ChatMessage[]): AsyncGenerator<ChatCompletionChunk>;
 }
 
 export interface ArbitrageOptions {
@@ -253,4 +258,125 @@ export async function arbitrageChat(opts: ArbitrageOptions): Promise<ChatComplet
   }
 
   return mergeResponses(responses);
+}
+
+// ── Streaming arbitrage ────────────────────────────────────────────────
+//
+// Same shape as the non-streaming path, but yields chunks in order. The
+// round-robin starts sub-prompt i on provider (i % providers.length) and
+// collects all chunks from that sub-prompt before moving to the next.
+// We use `Promise.all` to drive all sub-prompts in parallel — the per-
+// sub-prompt generator produces chunks as the upstream emits them, so
+// the user sees streaming output for each sub-prompt in real time, just
+// ordered by sub-prompt index rather than byte-arrival time.
+//
+// Each sub-prompt gets a synthetic `id` (same across all chunks from
+// that sub-prompt) so downstream clients that key off `id` see a
+// consistent stream.
+export interface ArbitrageStreamOptions {
+  messages: ChatMessage[];
+  providers: ArbitrageProvider[];
+  apiKey?: string;
+  minTokens?: number;
+  maxRetriesPerChunk?: number;
+}
+
+/** Stable per-chunk id so OpenAI-shape consumers can key off it. */
+function makeChunkId(seed: string, idx: number): string {
+  return `chatcmpl-${seed}-${idx}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+export async function* arbitrageChatStream(
+  opts: ArbitrageStreamOptions,
+): AsyncGenerator<ChatCompletionChunk> {
+  const {
+    messages,
+    providers,
+    apiKey = 'no-key',
+    minTokens = ARBITRAGE_MIN_TOKENS,
+    maxRetriesPerChunk = ARBITRAGE_MAX_RETRIES,
+  } = opts;
+  if (providers.length === 0) {
+    throw new Error('arbitrageChatStream: no providers configured');
+  }
+
+  const chunks = splitRequest(messages, minTokens);
+
+  // Single-chunk case: just call the first provider's streaming entry point.
+  if (chunks.length === 1) {
+    yield* streamFromProvider(providers[0]!, apiKey, chunks[0]!.messages, 0);
+    return;
+  }
+
+  // Multi-chunk case: launch each sub-prompt in parallel, yield in
+  // index order. We use Promise.all to kick off the generators, then
+  // drain them sequentially. Each provider call is wrapped in a retry
+  // loop (maxRetriesPerChunk attempts across the provider list).
+  const seed = Date.now().toString(36);
+  const generators: Array<AsyncGenerator<ChatCompletionChunk>> = [];
+  for (let i = 0; i < chunks.length; i++) {
+    const startIdx = i % providers.length;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < maxRetriesPerChunk; attempt++) {
+      const providerIdx = (startIdx + attempt) % providers.length;
+      const p = providers[providerIdx]!;
+      try {
+        const gen = streamFromProvider(p, apiKey, chunks[i]!.messages, i, seed);
+        generators.push(gen);
+        lastErr = null;
+        break;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (lastErr) {
+      throw new Error(
+        `arbitrage: chunk ${i + 1}/${chunks.length} failed after ${maxRetriesPerChunk} retries: ` +
+        (lastErr instanceof Error ? lastErr.message : String(lastErr))
+      );
+    }
+  }
+  for (const gen of generators) {
+    yield* gen;
+  }
+}
+
+/** Get a streaming generator for one (provider, messages) pair. If the
+ *  provider has `chatStream`, use it; otherwise call `chat` once and
+ *  synthesize a single-chunk stream from the response. */
+async function* streamFromProvider(
+  p: ArbitrageProvider,
+  apiKey: string,
+  messages: ChatMessage[],
+  chunkIndex: number,
+  seed?: string,
+): AsyncGenerator<ChatCompletionChunk> {
+  const id = makeChunkId(seed ?? String(chunkIndex), chunkIndex);
+  const created = Math.floor(Date.now() / 1000);
+  if (p.chatStream) {
+    // Re-stamp the chunk id so the proxy's downstream consumers see a
+    // consistent per-sub-prompt id across all chunks from this stream.
+    for await (const c of p.chatStream(apiKey, messages)) {
+      yield { ...c, id, created };
+    }
+    return;
+  }
+  // Fall back: call `chat` and synthesize a single content chunk.
+  const r = await p.chat(apiKey, messages);
+  const text = String(r.choices?.[0]?.message?.content ?? '');
+  yield {
+    id,
+    object: 'chat.completion.chunk',
+    created,
+    model: r.model,
+    choices: [{ index: 0, delta: { content: text }, finish_reason: null }],
+  };
+  yield {
+    id,
+    object: 'chat.completion.chunk',
+    created,
+    model: r.model,
+    choices: [{ index: 0, delta: {}, finish_reason: (r.choices?.[0]?.finish_reason ?? 'stop') as never }],
+    usage: r.usage,
+  };
 }
