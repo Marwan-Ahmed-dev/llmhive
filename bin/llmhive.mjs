@@ -29,27 +29,45 @@ const DB_PATH = process.env.LLMHIVE_DB
   || process.env.FREELLMAPI_DB
   || resolve(__dirname, '../data/llmhive.db');
 
-if (!existsSync(DB_PATH)) {
+// Commands that read the local SQLite DB. `add-key` and `help` use
+// the server's HTTP API instead, so they don't need the DB on disk.
+// We only fail out early for the DB-needing commands, which lets
+// operators run `llmhive add-key` on a fresh host where the server
+// hasn't been started yet (they just point the CLI at the running
+// server's API instead).
+const DB_COMMANDS = new Set(['models', 'usage', 'health', 'route']);
+const earlyCmd = process.argv[2];
+if (DB_COMMANDS.has(earlyCmd) && !existsSync(DB_PATH)) {
   console.error(`llmhive: database not found at ${DB_PATH}`);
   console.error('Set LLMHIVE_DB or start the server once so the DB initializes.');
   process.exit(2);
 }
 
 const Database = require('better-sqlite3');
-const db = new Database(DB_PATH, { readonly: true });
+// `db` is opened only when needed; commands that hit the server's
+// HTTP API (add-key, help) never touch it.
+let db = null;
+function getDb() {
+  if (!db) db = new Database(DB_PATH, { readonly: true });
+  return db;
+}
 
 function parseArgs(argv) {
   const [cmd, ...rest] = argv;
-  const out = { cmd, _: rest };
+  const out = { cmd, _positional: [] };
   for (let i = 0; i < rest.length; i++) {
     const a = rest[i];
-    if (a === '--model') out.model = rest[++i];
-    else if (a === '--platform') out.platform = rest[++i];
-    else if (a === '--limit') out.limit = parseInt(rest[++i], 10);
-    else if (a === '--json') out.json = true;
-    else if (a === '--help' || a === '-h') out.help = true;
-    else if (!out._positional) out._positional = [];
-    else out._positional.push(a);
+    if (a === '--model') { out.model = rest[++i]; }
+    else if (a === '--platform') { out.platform = rest[++i]; }
+    else if (a === '--limit') { out.limit = parseInt(rest[++i], 10); }
+    else if (a === '--json') { out.json = true; }
+    else if (a === '--label') { out.label = rest[++i]; }
+    else if (a === '--baseUrl') { out.baseUrl = rest[++i]; }
+    else if (a === '--apiStyle') { out.apiStyle = rest[++i]; }
+    else if (a === '--path') { out.path = rest[++i]; }
+    else if (a === '--headers') { out.headers = rest[++i]; }
+    else if (a === '--help' || a === '-h') { out.help = true; }
+    else { out._positional.push(a); }
   }
   return out;
 }
@@ -60,6 +78,8 @@ function showHelp() {
 Usage:
   llmhive models [--platform <name>] [--limit N] [--json]
   llmhive add-key <platform> <api_key> [--label <name>]
+                 [--baseUrl <url>] [--apiStyle openai|anthropic|passthrough]
+                 [--path /chat/completions] [--headers '{"X-Vendor":"abc"}']
   llmhive route "<prompt>" [--model auto|auto:cheap|<model_id>] [--json]
   llmhive usage [--limit N] [--json]
   llmhive health [--json]
@@ -93,7 +113,7 @@ async function main() {
 function cmdModels({ platform, limit = 50, json }) {
   const where = platform ? 'WHERE platform = ?' : '';
   const params = platform ? [platform] : [];
-  const rows = db.prepare(`
+  const rows = getDb().prepare(`
     SELECT platform, model_id, display_name, intelligence_rank, size_label,
            rpm_limit, tpd_limit, enabled
     FROM models
@@ -116,24 +136,62 @@ function cmdModels({ platform, limit = 50, json }) {
   }
 }
 
-function cmdAddKey({ _positional, label }) {
+function cmdAddKey({ _positional, label, baseUrl, apiStyle, path, headers }) {
   const [platform, key] = _positional || [];
   if (!platform || !key) {
-    console.error('llmhive add-key: usage: llmhive add-key <platform> <api_key>');
+    console.error('llmhive add-key: usage: llmhive add-key <platform> <api_key> [--label <name>]');
+    console.error('                       [--baseUrl <url>] [--apiStyle openai|anthropic|passthrough]');
+    console.error('                       [--path /chat/completions] [--headers JSON]');
     process.exit(1);
   }
-  // The CLI does NOT have access to the encryption key path (the
-  // server initializes it from ENCRYPTION_KEY at boot). For safety,
-  // tell the user to use the dashboard's POST /api/keys endpoint,
-  // or document the ENCRYPTION_KEY path. We print a helpful message
-  // and exit 2 — this command is intentionally a placeholder so the
-  // CLI's "add-key" name still parses.
-  console.error(`llmhive add-key: not supported from the CLI (no encryption-key access).`);
-  console.error(`Use the dashboard Keys page or:`);
-  console.error(`  curl -X POST http://127.0.0.1:3001/api/keys \\`);
-  console.error(`    -H 'Content-Type: application/json' \\`);
-  console.error(`    -d '{"platform":"${platform}","key":"<redacted>"}'`);
-  process.exit(2);
+  // The CLI talks to the server's HTTP API rather than touching the
+  // DB directly — the encryption key is the server's responsibility.
+  // We accept either a session cookie (from `llmhive login`, future
+  // work) or the unified API key as a Bearer token. The latter is
+  // what every existing CLI command uses, so we keep the same model.
+  const token = getUnifiedKey();
+  if (!token) {
+    console.error('llmhive add-key: no unified key. Start the server once, or set LLMHIVE_API_KEY.');
+    process.exit(2);
+  }
+  // Build the body. apiStyle / baseUrl / path / headers are only valid
+  // for platform=custom — we silently drop them otherwise so the
+  // server's Zod refinement doesn't 400.
+  const body = { platform, key };
+  if (label) body.label = label;
+  if (platform === 'custom') {
+    if (!baseUrl) {
+      console.error('llmhive add-key: --baseUrl is required when platform=custom');
+      process.exit(1);
+    }
+    body.baseUrl = baseUrl;
+    body.apiStyle = apiStyle || 'openai';
+    if (path) body.path = path;
+    if (headers) {
+      try {
+        body.headers = JSON.parse(headers);
+      } catch (e) {
+        console.error(`llmhive add-key: --headers must be valid JSON: ${e.message}`);
+        process.exit(1);
+      }
+    }
+  }
+  // Use the same await fetch as cmdRoute so the env override works.
+  const base = getProxyBase();
+  return (async () => {
+    const res = await fetch(`${base}/api/keys`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      console.error(`llmhive add-key: ${res.status} ${text.slice(0, 500)}`);
+      process.exit(1);
+    }
+    const data = await res.json();
+    console.log(JSON.stringify(data, null, 2));
+  })();
 }
 
 function getProxyBase() {
@@ -142,7 +200,13 @@ function getProxyBase() {
 
 function getUnifiedKey() {
   if (process.env.LLMHIVE_API_KEY) return process.env.LLMHIVE_API_KEY;
-  const row = db.prepare("SELECT value FROM settings WHERE key = 'unified_api_key'").get();
+  // The DB might not exist on a fresh install where the operator
+  // hasn't run the server yet. Treat "no DB" the same as "no key in
+  // DB" — the caller will surface a clear "set LLMHIVE_API_KEY"
+  // error. Throwing here would break `add-key` (which doesn't
+  // actually need the DB) and surface a confusing SQLite error.
+  if (!existsSync(DB_PATH)) return null;
+  const row = getDb().prepare("SELECT value FROM settings WHERE key = 'unified_api_key'").get();
   return row?.value || null;
 }
 
@@ -183,7 +247,7 @@ async function cmdRoute({ _positional, model, json }) {
 }
 
 function cmdUsage({ limit = 20, json }) {
-  const rows = db.prepare(`
+  const rows = getDb().prepare(`
     SELECT platform, model_id, prompt_tokens, completion_tokens, total_tokens,
            success, created_at
     FROM request_log
@@ -205,7 +269,7 @@ function cmdUsage({ limit = 20, json }) {
 }
 
 function cmdHealth({ json }) {
-  const rows = db.prepare(`
+  const rows = getDb().prepare(`
     SELECT platform, COUNT(*) as n_keys,
            SUM(CASE WHEN enabled = 1 THEN 1 ELSE 0 END) as n_enabled,
            SUM(CASE WHEN status = 'healthy' THEN 1 ELSE 0 END) as n_healthy

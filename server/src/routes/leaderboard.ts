@@ -24,6 +24,7 @@ leaderboardRouter.get('/leaderboard', (req: Request, res: Response) => {
       platform: e.platform,
       modelId: e.modelId,
       score: e.score,
+      scoreByCategory: e.scoreByCategory ?? {},
       successCount: e.successCount,
       totalCount: e.totalCount,
       avgLatencyMs: Math.round(e.avgLatencyMs),
@@ -42,6 +43,7 @@ leaderboardRouter.get('/leaderboard/:platform', (req: Request, res: Response) =>
     runs: rows.map(r => ({
       modelId: r.modelId,
       score: r.score,
+      scoreByCategory: r.scoreByCategory ?? {},
       successCount: r.successCount,
       totalCount: r.totalCount,
       avgLatencyMs: Math.round(r.avgLatencyMs),

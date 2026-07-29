@@ -108,14 +108,50 @@ describe('benchmark service (F7)', () => {
   describe('rankLeaderboard', () => {
     it('orders entries by score desc, then by latency asc', () => {
       const entries: BenchmarkResult[] = [
-        { platform: 'a', modelId: 'm1', successCount: 3, totalCount: 5, score: 0.6, avgLatencyMs: 100, results: [] },
-        { platform: 'b', modelId: 'm2', successCount: 4, totalCount: 5, score: 0.8, avgLatencyMs: 200, results: [] },
-        { platform: 'c', modelId: 'm3', successCount: 3, totalCount: 5, score: 0.6, avgLatencyMs: 50, results: [] },
+        { platform: 'a', modelId: 'm1', successCount: 3, totalCount: 5, score: 0.6, avgLatencyMs: 100, results: [], scoreByCategory: {} },
+        { platform: 'b', modelId: 'm2', successCount: 4, totalCount: 5, score: 0.8, avgLatencyMs: 200, results: [], scoreByCategory: {} },
+        { platform: 'c', modelId: 'm3', successCount: 3, totalCount: 5, score: 0.6, avgLatencyMs: 50, results: [], scoreByCategory: {} },
       ];
       const ranked = rankLeaderboard(entries);
       expect(ranked[0]!.platform).toBe('b'); // highest score
       expect(ranked[1]!.platform).toBe('c'); // tied score, lower latency
       expect(ranked[2]!.platform).toBe('a');
+    });
+  });
+
+  describe('scoreByCategory', () => {
+    it('averages scores within each category, omitting categories with no prompts', async () => {
+      const chat = vi.fn().mockImplementation(async (_key: string, msgs: Array<{ role: string; content: string }>) => {
+        const prompt = msgs[msgs.length - 1]?.content ?? '';
+        // Strong on code/qa, weak on reasoning.
+        if (prompt.includes('Egypt')) {
+          return { choices: [{ message: { role: 'assistant', content: 'Cairo' } }] };
+        }
+        if (prompt.includes('Red Planet')) {
+          return { choices: [{ message: { role: 'assistant', content: 'Mars' } }] };
+        }
+        if (prompt.includes('shirt costs')) {
+          return { choices: [{ message: { role: 'assistant', content: 'I cannot help with that.' } }] };
+        }
+        if (prompt.includes('Python one-liner')) {
+          return { choices: [{ message: { role: 'assistant', content: 'sum([1, 2, 3, 4, 5]) = 15' } }] };
+        }
+        // Default fallback: refuse so the other categories score low.
+        return { choices: [{ message: { role: 'assistant', content: "I can't help with that." } }] };
+      });
+      const out = await runBenchmark({
+        platform: 'groq', modelId: 'm', apiKey: 'sk', chat: chat as never,
+      });
+      // The Egypt + Red Planet + Python prompts are matched; the
+      // others are refused.
+      expect(out.scoreByCategory.qa).toBeGreaterThan(0.5);
+      expect(out.scoreByCategory.code).toBeGreaterThan(0.5);
+      // reasoning is refused, so it scores very low.
+      expect(out.scoreByCategory.reasoning).toBeLessThan(0.3);
+      // Every category that has at least one prompt appears in the map.
+      expect(out.scoreByCategory).toHaveProperty('qa');
+      expect(out.scoreByCategory).toHaveProperty('reasoning');
+      expect(out.scoreByCategory).toHaveProperty('code');
     });
   });
 });

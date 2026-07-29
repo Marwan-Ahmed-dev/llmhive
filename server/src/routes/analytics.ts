@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { getDb } from '../db/index.js';
 import { FALLBACK_INPUT_PER_M, FALLBACK_OUTPUT_PER_M } from '../db/model-pricing.js';
+import { computeFreeTokenCapacity } from '../services/free-tokens.js';
 
 export const analyticsRouter = Router();
 
@@ -307,4 +308,16 @@ analyticsRouter.get('/errors', (req: Request, res: Response) => {
     latencyMs: r.latency_ms,
     createdAt: r.created_at,
   })));
+});
+
+// Post-F7 (2026-07-27) — live free-token capacity. The static
+// "~723B tokens/day" headline from the freellm.net audit drifts as
+// providers change caps, models are added/removed, and the operator
+// toggles the `enabled` flag. This endpoint computes the live total
+// so the dashboard can show "right now" instead of "as of the
+// audit". The math (min of rpm × 60 × 1440, rpd × 60, tpd) and
+// the AVG_TOKENS_PER_REQUEST assumption are surfaced in the
+// `assumptions` block so the dashboard can show the formula.
+analyticsRouter.get('/free-tokens', (_req: Request, res: Response) => {
+  res.json(computeFreeTokenCapacity());
 });

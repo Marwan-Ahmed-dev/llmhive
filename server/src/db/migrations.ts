@@ -3268,6 +3268,11 @@ function migrateCustomKeyEndpointsV1(db: Database.Database) {
  * (platform, model) pair on a slow schedule (every 6h is the target).
  * Each run inserts a row here; the leaderboard endpoint picks the
  * most recent row per pair.
+ *
+ * Post-F7 (2026-07-27) — per-category score columns. Each prompt
+ * belongs to a category (qa, reasoning, summarization, code, creative);
+ * we now also record the average score per category so the leaderboard
+ * can show "great at code, bad at reasoning" breakdowns.
  */
 export function migrateBenchmarkV1(db: Database.Database) {
   db.exec(`
@@ -3281,8 +3286,24 @@ export function migrateBenchmarkV1(db: Database.Database) {
       success_count INTEGER NOT NULL,
       score REAL NOT NULL,
       avg_latency_ms REAL NOT NULL,
-      details_json TEXT NOT NULL DEFAULT '[]'
+      details_json TEXT NOT NULL DEFAULT '[]',
+      score_qa REAL,
+      score_reasoning REAL,
+      score_summarization REAL,
+      score_code REAL,
+      score_creative REAL
     );
     CREATE INDEX IF NOT EXISTS idx_bench_platform_model ON benchmark_results(platform, model_id, started_at DESC);
   `);
+  // Idempotent column adds for installs that pre-date the per-category
+  // columns. Same pattern as migrateApiStylesV1 / migrateCustomKeyEndpointsV1.
+  const cols = db.prepare('PRAGMA table_info(benchmark_results)').all() as { name: string }[];
+  const addCol = (name: string) => {
+    if (!cols.some(c => c.name === name)) {
+      db.prepare(`ALTER TABLE benchmark_results ADD COLUMN ${name} REAL`).run();
+    }
+  };
+  for (const c of ['score_qa', 'score_reasoning', 'score_summarization', 'score_code', 'score_creative']) {
+    addCol(c);
+  }
 }

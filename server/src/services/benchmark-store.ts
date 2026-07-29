@@ -21,19 +21,27 @@ export interface BenchmarkRow {
   score: number;
   avgLatencyMs: number;
   results: unknown[];
+  scoreByCategory: Record<string, number>;
 }
 
 export function recordBenchmarkResult(result: BenchmarkResult): number {
   const db = getDb();
+  const s = result.scoreByCategory ?? {};
   const r = db.prepare(`
     INSERT INTO benchmark_results
       (platform, model_id, started_at, duration_ms, total_count,
-       success_count, score, avg_latency_ms, details_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       success_count, score, avg_latency_ms, details_json,
+       score_qa, score_reasoning, score_summarization, score_code, score_creative)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `).run(
     result.platform, result.modelId, result.startedAt, result.durationMs,
     result.totalCount, result.successCount, result.score, result.avgLatencyMs,
     JSON.stringify(result.results),
+    s.qa ?? null,
+    s.reasoning ?? null,
+    s.summarization ?? null,
+    s.code ?? null,
+    s.creative ?? null,
   );
   return Number(r.lastInsertRowid);
 }
@@ -55,7 +63,8 @@ export function listBenchmarkResults(opts: ListOptions = {}): BenchmarkRow[] {
   const limit = opts.limit ?? 50;
   const rows = db.prepare(`
     SELECT id, platform, model_id, started_at, duration_ms,
-           total_count, success_count, score, avg_latency_ms, details_json
+           total_count, success_count, score, avg_latency_ms, details_json,
+           score_qa, score_reasoning, score_summarization, score_code, score_creative
     FROM benchmark_results
     ${whereSql}
     ORDER BY started_at DESC
@@ -64,6 +73,9 @@ export function listBenchmarkResults(opts: ListOptions = {}): BenchmarkRow[] {
     id: number; platform: string; model_id: string; started_at: string;
     duration_ms: number; total_count: number; success_count: number;
     score: number; avg_latency_ms: number; details_json: string;
+    score_qa: number | null; score_reasoning: number | null;
+    score_summarization: number | null; score_code: number | null;
+    score_creative: number | null;
   }>;
   return rows.map(r => ({
     id: r.id,
@@ -76,7 +88,22 @@ export function listBenchmarkResults(opts: ListOptions = {}): BenchmarkRow[] {
     score: r.score,
     avgLatencyMs: r.avg_latency_ms,
     results: safeJson(r.details_json),
+    scoreByCategory: pickCategoryScores(r),
   }));
+}
+
+function pickCategoryScores(r: {
+  score_qa: number | null; score_reasoning: number | null;
+  score_summarization: number | null; score_code: number | null;
+  score_creative: number | null;
+}): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (r.score_qa != null) out.qa = r.score_qa;
+  if (r.score_reasoning != null) out.reasoning = r.score_reasoning;
+  if (r.score_summarization != null) out.summarization = r.score_summarization;
+  if (r.score_code != null) out.code = r.score_code;
+  if (r.score_creative != null) out.creative = r.score_creative;
+  return out;
 }
 
 /** Most-recent-per-(platform,model) view, ranked. */
@@ -99,6 +126,9 @@ export function getLatestLeaderboard(limit = 50): BenchmarkRow[] {
     id: number; platform: string; model_id: string; started_at: string;
     duration_ms: number; total_count: number; success_count: number;
     score: number; avg_latency_ms: number; details_json: string;
+    score_qa: number | null; score_reasoning: number | null;
+    score_summarization: number | null; score_code: number | null;
+    score_creative: number | null;
   }>;
   const mapped = rows.map(r => ({
     id: r.id,
@@ -111,6 +141,7 @@ export function getLatestLeaderboard(limit = 50): BenchmarkRow[] {
     score: r.score,
     avgLatencyMs: r.avg_latency_ms,
     results: safeJson(r.details_json),
+    scoreByCategory: pickCategoryScores(r),
   }));
   return rankLeaderboard(mapped as never) as unknown as BenchmarkRow[];
 }

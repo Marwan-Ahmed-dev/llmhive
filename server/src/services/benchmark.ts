@@ -153,6 +153,10 @@ export interface BenchmarkResult {
   /** Average latency across prompts (ms). */
   avgLatencyMs: number;
   results: PerPromptResult[];
+  /** Per-category score breakdown. Each value is 0..1 (avg of per-prompt
+   *  scores in that category), or null if the run had no prompts in
+   *  that category. The keys match the `BenchmarkPrompt.category` values. */
+  scoreByCategory: Partial<Record<BenchmarkPrompt['category'], number>>;
 }
 
 export async function runBenchmark(opts: RunBenchmarkOptions): Promise<BenchmarkResult> {
@@ -192,6 +196,20 @@ export async function runBenchmark(opts: RunBenchmarkOptions): Promise<Benchmark
   const avgLatencyMs = results.length > 0
     ? results.reduce((s, r) => s + r.latencyMs, 0) / results.length
     : 0;
+  // Per-category average. We collect (category, score) pairs and
+  // average within each category. Categories with no prompts
+  // (e.g. a custom prompt suite that omits 'creative') stay
+  // absent from the map.
+  const byCat = new Map<BenchmarkPrompt['category'], number[]>();
+  for (const r of results) {
+    const arr = byCat.get(r.category) ?? [];
+    arr.push(r.score);
+    byCat.set(r.category, arr);
+  }
+  const scoreByCategory: Partial<Record<BenchmarkPrompt['category'], number>> = {};
+  for (const [cat, scores] of byCat.entries()) {
+    scoreByCategory[cat] = scores.reduce((s, v) => s + v, 0) / scores.length;
+  }
   return {
     platform: opts.platform,
     modelId: opts.modelId,
@@ -202,6 +220,7 @@ export async function runBenchmark(opts: RunBenchmarkOptions): Promise<Benchmark
     score,
     avgLatencyMs,
     results,
+    scoreByCategory,
   };
 }
 
