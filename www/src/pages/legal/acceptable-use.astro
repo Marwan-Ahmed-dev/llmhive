@@ -1,0 +1,55 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../consts';
+---
+<BaseLayout
+  title="Acceptable Use Policy"
+  description="What you can and can't do with llmhive."
+  noindex
+>
+  <section class="container-page py-16 lg:py-20">
+    <article class="prose-doc mx-auto max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl" style="font-family: var(--font-display)">
+        Acceptable Use Policy
+      </h1>
+      <p class="mt-2 text-sm text-[var(--fg-muted)]">Last updated: 2026-07-29</p>
+
+      <p class="mt-6 text-base text-[var(--fg-muted)] leading-relaxed">
+        This Acceptable Use Policy ("AUP") supplements the {SITE.name} Terms of Service and describes specific use cases that are and aren't allowed.
+      </p>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">You may</h2>
+      <ul>
+        <li>Use {SITE.name} for personal projects, internal business tools, research, education, and prototyping.</li>
+        <li>Aggregate free tiers across multiple providers to do real work.</li>
+        <li>Add your own OpenAI-compatible custom providers.</li>
+        <li>Run a multi-tenant instance for your team, with appropriate role-based access controls.</li>
+        <li>Sell products or services that use {SITE.name} as an internal component, as long as you don't resell the gateway itself.</li>
+      </ul>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">You may not</h2>
+      <ul>
+        <li><strong>Circumvent provider ToS</strong> — including but not limited to: bypassing rate limits by rotating accounts, using stolen keys, or otherwise evading the access controls each provider puts on its free tier.</li>
+        <li><strong>Resell the gateway as a competing product</strong> — the open-source license is MIT, which means you can use the code; it doesn't mean you can fork the brand and sell it under a new name without our consent.</li>
+        <li><strong>Use for illegal purposes</strong> — including but not limited to: generating content that targets minors, fraud, harassment, or evading legal process.</li>
+        <li><strong>Generate content that violates upstream provider ToS</strong> — e.g. Groq, Anthropic, and OpenAI all have content policies; you're responsible for compliance.</li>
+        <li><strong>Bulk-resell inference</strong> — operating a token-resale business on top of free tiers violates every provider's ToS.</li>
+      </ul>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">Enforcement</h2>
+      <p>
+        We may suspend or terminate accounts that violate this AUP. We will notify you via email of the suspension and the reason. You may appeal by replying to the suspension email.
+      </p>
+    </article>
+  </section>
+</BaseLayout>
+
+<style is:global>
+  .prose-doc { color: var(--fg); }
+  .prose-doc h1, .prose-doc h2 { color: var(--fg); }
+  .prose-doc p, .prose-doc li { color: var(--fg-muted); }
+  .prose-doc a { color: var(--color-accent-500); }
+  .prose-doc strong { color: var(--fg); font-weight: 600; }
+  .prose-doc ul { list-style: disc; padding-left: 1.5rem; }
+  .prose-doc ul li { margin: 0.25rem 0; }
+</style>

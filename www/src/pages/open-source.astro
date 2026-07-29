@@ -1,0 +1,237 @@
+---
+/**
+ * Open source page — why MIT, how to contribute, what the project
+ * stands for, the roadmap, and the link to the GitHub repo.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import { SITE } from '../consts';
+
+const stats = [
+  { label: 'License', value: 'MIT' },
+  { label: 'Stars', value: '~14k', href: SITE.github },
+  { label: 'Providers', value: '36' },
+  { label: 'Models', value: '472' },
+  { label: 'Tests', value: '963' },
+  { label: 'Commits / week', value: '~15' },
+];
+
+const principles = [
+  {
+    icon: 'shield',
+    title: 'Free by default. Always.',
+    body: 'The core product is MIT-licensed open source. Self-host forever. The hosted dashboard is the only thing we charge for, and it never markups tokens.',
+  },
+  {
+    icon: 'code',
+    title: 'OpenAI-compatible, by design.',
+    body: 'Every endpoint we ship is OpenAI-compatible. Switch off OpenAI in 5 minutes, switch back in 5 minutes. No lock-in, ever.',
+  },
+  {
+    icon: 'globe',
+    title: 'Community over vendor.',
+    body: 'PRs from external contributors are first-class. Discord, GitHub discussions, and weekly office hours. Decisions are made in public, not behind a sales call.',
+  },
+  {
+    icon: 'zap',
+    title: 'Ship fast, fix fast.',
+    body: 'We ship 2-5 commits a day. We fix regressions within hours. The benchmark harness catches quality drift before users do.',
+  },
+];
+
+type Status = 'done' | 'in-progress' | 'planned';
+const roadmap: { status: Status; label: string; date: string }[] = [
+  { status: 'done', label: 'Multi-user (orgs, members, roles, audit, cross-org guard)', date: '2026-07' },
+  { status: 'done', label: 'Custom providers (OpenAI / Anthropic / passthrough)', date: '2026-07' },
+  { status: 'done', label: 'Token-arbitrage routing (auto:split)', date: '2026-07' },
+  { status: 'done', label: 'Provider health + self-healing', date: '2026-07' },
+  { status: 'done', label: 'Audio (TTS + STT + keyless edge-tts)', date: '2026-07' },
+  { status: 'done', label: 'Web search + RAG v2 + cross-encoder re-ranker', date: '2026-07' },
+  { status: 'done', label: 'MCP server + CLI', date: '2026-07' },
+  { status: 'done', label: 'Free-tier benchmark + /v1/leaderboard', date: '2026-07' },
+  { status: 'in-progress', label: 'GET /mcp streamable-HTTP SSE', date: '2026-08' },
+  { status: 'planned', label: 'SAML SSO + audit log retention > 1 year', date: '2026-Q3' },
+  { status: 'planned', label: 'C7 auto:race (speculative parallel)', date: '2026-Q3' },
+  { status: 'planned', label: 'PII redaction middleware', date: '2026-Q3' },
+  { status: 'planned', label: 'One-click deploys (Railway, Fly.io, Render, Northflank)', date: '2026-Q3' },
+  { status: 'planned', label: 'E2E tests with Playwright', date: '2026-Q4' },
+  { status: 'planned', label: 'Public docs site (Astro at llmhive.dev)', date: '2026-Q4' },
+];
+
+const dotClass = (s: Status) => {
+  if (s === 'done') return 'bg-[var(--color-success-500)]/10 text-[var(--color-success-500)]';
+  if (s === 'in-progress') return 'bg-[var(--color-accent-500)]/10 text-[var(--color-accent-500)]';
+  return 'bg-[var(--bg-muted)] text-[var(--fg-muted)]';
+};
+---
+<BaseLayout
+  title="Open source"
+  description="llmhive is MIT-licensed open source. Why we exist, how to contribute, and where we're going."
+>
+  <section class="container-page pt-16 pb-12 lg:pt-24 lg:pb-16">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        Open source
+      </p>
+      <h1 class="mt-3 text-4xl font-bold tracking-tight sm:text-5xl text-balance" style="font-family: var(--font-display)">
+        MIT licensed. Free forever. <span class="gradient-text">No asterisk.</span>
+      </h1>
+      <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+        llmhive started as a fork of <a href="https://github.com/tashfeenahmed/freellmapi" class="text-[var(--color-accent-500)] hover:underline">tashfeenahmed/freellmapi</a> and grew into a multi-tenant, OpenAI-compatible LLM gateway. Every line is on GitHub.
+      </p>
+      <div class="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <a href={SITE.github} class="btn-primary" target="_blank" rel="noopener">
+          <Icon name="github" size={16} />
+          {SITE.github.replace('https://', '')}
+        </a>
+        <a href="/docs" class="btn-secondary">
+          <Icon name="file-text" size={16} />
+          Read the docs
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section class="border-y border-[var(--border)] bg-[var(--bg-muted)]/30">
+    <div class="container-page py-8">
+      <div class="grid grid-cols-2 gap-6 sm:grid-cols-3 lg:grid-cols-6">
+        {stats.map((s) => (
+          <div class="text-center">
+            <p class="text-2xl font-bold gradient-text" style="font-family: var(--font-display)">
+              {s.value}
+            </p>
+            <p class="mt-1 text-xs uppercase tracking-wider text-[var(--fg-muted)]">{s.label}</p>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="container-page py-20 lg:py-24">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        What we stand for
+      </p>
+      <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
+        Four principles. No compromise.
+      </h2>
+    </div>
+
+    <div class="mt-12 grid gap-6 sm:grid-cols-2">
+      {principles.map((p) => (
+        <div class="card-hover">
+          <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-accent-500)]/10 text-[var(--color-accent-500)]">
+            <Icon name={p.icon} size={20} />
+          </div>
+          <h3 class="mt-4 text-lg font-semibold">{p.title}</h3>
+          <p class="mt-2 text-sm text-[var(--fg-muted)]">{p.body}</p>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <section id="roadmap" class="border-y border-[var(--border)] bg-[var(--bg-muted)]/30 py-20 lg:py-24">
+    <div class="container-page">
+      <div class="mx-auto max-w-3xl text-center">
+        <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+          Roadmap
+        </p>
+        <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
+          Where we are. Where we're going.
+        </h2>
+        <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+          Public roadmap, updated every Friday. Vote on what's next in <a href="https://github.com/Marwan-Ahmed-dev/llmhive/discussions" class="text-[var(--color-accent-500)] hover:underline">GitHub Discussions</a>.
+        </p>
+      </div>
+
+      <div class="mx-auto mt-12 max-w-3xl space-y-2">
+        {roadmap.map((r) => (
+          <div class="flex items-center gap-4 rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+            <div class="shrink-0">
+              <span class:list={['flex h-7 w-7 items-center justify-center rounded-full', dotClass(r.status)]}>
+                {r.status === 'done' && <Icon name="check" size={14} />}
+                {r.status === 'in-progress' && <span class="block h-2 w-2 rounded-full bg-[var(--color-accent-500)] animate-pulse"></span>}
+                {r.status === 'planned' && <Icon name="clock" size={14} />}
+              </span>
+            </div>
+            <div class="flex-1">
+              <p class="text-sm font-medium">{r.label}</p>
+            </div>
+            <div class="shrink-0 text-xs text-[var(--fg-muted)]">{r.date}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="container-page py-20 lg:py-24">
+    <div class="mx-auto max-w-3xl">
+      <h2 class="text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
+        How to contribute
+      </h2>
+
+      <div class="prose-doc mt-8 space-y-4 text-base text-[var(--fg-muted)]">
+        <p>
+          llmhive is a fork with active development. We accept PRs for new providers, bug fixes, dashboard improvements, and docs.
+        </p>
+        <p>
+          <strong class="text-[var(--fg)]">New providers</strong> are the highest-leverage contribution. Each one is ~50-200 lines (mostly config — the existing adapters handle 90% of providers). See <a href="https://github.com/Marwan-Ahmed-dev/llmhive/blob/main/CONTRIBUTING.md" class="text-[var(--color-accent-500)] hover:underline">CONTRIBUTING.md</a> for the per-provider checklist.
+        </p>
+        <p>
+          <strong class="text-[var(--fg)]">Bug fixes</strong> are also high-leverage. The codebase has 963 tests, so a failing test + a one-line fix is the ideal PR shape.
+        </p>
+        <p>
+          <strong class="text-[var(--fg)]">Dashboard work</strong> is welcome too. Most pages need polish, accessibility passes, and i18n updates (5 locales supported).
+        </p>
+      </div>
+
+      <div class="mt-10 grid gap-4 sm:grid-cols-3">
+        <a
+          href={`${SITE.github}/issues/new`}
+          target="_blank"
+          rel="noopener"
+          class="card-hover group"
+        >
+          <Icon name="github" size={20} class="text-[var(--color-accent-500)]" />
+          <h3 class="mt-3 text-sm font-semibold">File an issue</h3>
+          <p class="mt-1 text-xs text-[var(--fg-muted)]">Bug reports, feature requests, provider asks</p>
+        </a>
+        <a
+          href={`${SITE.github}/pulls`}
+          target="_blank"
+          rel="noopener"
+          class="card-hover group"
+        >
+          <Icon name="message-square" size={20} class="text-[var(--color-accent-500)]" />
+          <h3 class="mt-3 text-sm font-semibold">Open a PR</h3>
+          <p class="mt-1 text-xs text-[var(--fg-muted)]">Following CONTRIBUTING.md, run the test suite</p>
+        </a>
+        <a
+          href="https://discord.gg/llmhive"
+          target="_blank"
+          rel="noopener"
+          class="card-hover group"
+        >
+          <Icon name="message-square" size={20} class="text-[var(--color-accent-500)]" />
+          <h3 class="mt-3 text-sm font-semibold">Join Discord</h3>
+          <p class="mt-1 text-xs text-[var(--fg-muted)]">Office hours weekly, async the rest of the time</p>
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style is:global>
+  .prose-doc { color: var(--fg); }
+  .prose-doc h1, .prose-doc h2 { color: var(--fg); }
+  .prose-doc p, .prose-doc li { color: var(--fg-muted); }
+  .prose-doc a { color: var(--color-accent-500); }
+  .prose-doc strong { color: var(--fg); font-weight: 600; }
+  .prose-doc code:not(pre code) {
+    background: var(--bg-muted);
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    padding: 0.1em 0.35em;
+    font-size: 0.875em;
+  }
+</style>

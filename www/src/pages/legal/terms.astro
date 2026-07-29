@@ -1,0 +1,100 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../consts';
+---
+<BaseLayout
+  title="Terms of Service"
+  description="llmhive Terms of Service."
+  noindex
+>
+  <section class="container-page py-16 lg:py-20">
+    <article class="prose-doc mx-auto max-w-3xl">
+      <h1 class="text-3xl font-bold tracking-tight sm:text-4xl" style="font-family: var(--font-display)">
+        Terms of Service
+      </h1>
+      <p class="mt-2 text-sm text-[var(--fg-muted)]">
+        Last updated: 2026-07-29
+      </p>
+
+      <p class="mt-6 text-base text-[var(--fg-muted)] leading-relaxed">
+        These Terms of Service ("Terms") govern your access to and use of {SITE.name} ("the Service"). By using the Service you agree to these Terms.
+      </p>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">1. The Service</h2>
+      <p>
+        {SITE.name} is an open-source LLM gateway that aggregates free LLM tiers behind a single OpenAI-compatible endpoint. The Service is offered in two forms:
+      </p>
+      <ul>
+        <li><strong>Open source:</strong> the source code at <a href={SITE.github}>{SITE.github}</a>, MIT-licensed, free forever, self-hosted at your discretion.</li>
+        <li><strong>Hosted dashboard:</strong> a managed deployment operated by us at llmhive.dev, free for up to 14 days, then paid plans.</li>
+      </ul>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">2. Acceptable use</h2>
+      <p>You agree not to use the Service to:</p>
+      <ul>
+        <li>Violate any law or third-party right.</li>
+        <li>Generate content that is illegal, harmful, threatening, abusive, harassing, defamatory, or that targets minors.</li>
+        <li>Attempt to circumvent rate limits, quotas, or other usage controls on upstream providers.</li>
+        <li>Resell the Service as a competing paid product without our written consent.</li>
+        <li>Reverse-engineer, decompile, or otherwise attempt to extract source code from the hosted dashboard, except as permitted by the open-source license.</li>
+      </ul>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">3. Provider ToS</h2>
+      <p>
+        The Service routes your requests to third-party LLM providers (Groq, Cerebras, Google, OpenRouter, etc.). Each provider has its own Terms of Service. You are responsible for compliance with the provider's ToS for any requests you make through the Service. See <a href="/legal/provider-tos">our provider ToS review</a> for a per-provider summary.
+      </p>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">4. Accounts</h2>
+      <p>
+        For the hosted dashboard, you must provide accurate registration information and keep your password secure. You're responsible for activity on your account. We may suspend or terminate accounts that violate these Terms.
+      </p>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">5. Billing</h2>
+      <p>
+        Paid plans are billed monthly or annually in advance. You can cancel at any time; cancellation takes effect at the end of the current billing period. We do not mark up tokens, inference, or any provider-side cost — you pay only for the hosted dashboard.
+      </p>
+      <p>
+        Refunds: we offer a 30-day money-back guarantee on first-time paid plans. Contact <a href="mailto:billing@llmhive.dev">billing@llmhive.dev</a>.
+      </p>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">6. No warranty</h2>
+      <p>
+        THE SERVICE IS PROVIDED "AS IS" WITHOUT WARRANTY OF ANY KIND. We do not guarantee that the Service will be uninterrupted, secure, or error-free, or that any specific provider, model, or feature will be available.
+      </p>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">7. Limitation of liability</h2>
+      <p>
+        To the maximum extent permitted by law, {SITE.name} shall not be liable for any indirect, incidental, special, consequential, or punitive damages, including loss of data or profits, arising from your use of the Service.
+      </p>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">8. Changes</h2>
+      <p>
+        We may update these Terms from time to time. We'll notify you of material changes via email (if you have an account) and by posting the updated Terms with a new "Last updated" date.
+      </p>
+
+      <h2 class="!mt-10 text-xl font-semibold" style="font-family: var(--font-display)">9. Contact</h2>
+      <p>
+        Questions about these Terms? Email <a href="mailto:legal@llmhive.dev">legal@llmhive.dev</a>.
+      </p>
+    </article>
+  </section>
+</BaseLayout>
+
+<style is:global>
+  .prose-doc {
+    color: var(--fg);
+  }
+  .prose-doc h1, .prose-doc h2 { color: var(--fg); }
+  .prose-doc p, .prose-doc li { color: var(--fg-muted); }
+  .prose-doc a { color: var(--color-accent-500); }
+  .prose-doc strong { color: var(--fg); font-weight: 600; }
+  .prose-doc ul { list-style: disc; padding-left: 1.5rem; }
+  .prose-doc ul li { margin: 0.25rem 0; }
+  .prose-doc code:not(pre code) {
+    background: var(--bg-muted);
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    padding: 0.1em 0.35em;
+    font-size: 0.875em;
+  }
+</style>

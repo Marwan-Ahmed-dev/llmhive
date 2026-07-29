@@ -1,0 +1,125 @@
+---
+/**
+ * Features page — every feature in detail, grouped by category.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import { FEATURES } from '../data/features';
+import { SITE } from '../consts';
+
+const groups = [
+  {
+    id: 'routing',
+    label: 'Smart routing',
+    description: 'The router picks the right model. You just ask.',
+    icon: 'route',
+  },
+  {
+    id: 'multi-user',
+    label: 'Multi-user',
+    description: 'One instance, many tenants, safely isolated.',
+    icon: 'users',
+  },
+  {
+    id: 'developer',
+    label: 'Developer experience',
+    description: 'OpenAI-compat, MCP, audio, RAG — all the surfaces you need.',
+    icon: 'code',
+  },
+  {
+    id: 'platform',
+    label: 'Platform',
+    description: 'Observability, benchmarks, analytics — production-ready.',
+    icon: 'server',
+  },
+] as const;
+---
+<BaseLayout
+  title="Features"
+  description="Every feature in llmhive — smart routing, multi-user, OpenAI-compat, MCP, audio, RAG, observability, and more."
+>
+  <section class="container-page pt-16 pb-12 lg:pt-24 lg:pb-16">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        Features
+      </p>
+      <h1 class="mt-3 text-4xl font-bold tracking-tight sm:text-5xl text-balance" style="font-family: var(--font-display)">
+        {FEATURES.length} features. One tiny server.
+      </h1>
+      <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+        Production-grade routing, multi-tenant isolation, and developer ergonomics — all in a single <code class="font-mono text-base">npm install</code> away.
+      </p>
+    </div>
+  </section>
+
+  {groups.map((g, i) => {
+    const items = FEATURES.filter((f) => f.category === g.id);
+    return (
+      <section class:list={['py-16 lg:py-20', i % 2 === 1 && 'border-y border-[var(--border)] bg-[var(--bg-muted)]/30']}>
+        <div class="container-page">
+          <div class="mb-10 flex items-end justify-between gap-6">
+            <div>
+              <div class="flex items-center gap-2 text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+                <Icon name={g.icon} size={16} />
+                {g.label}
+              </div>
+              <h2 class="mt-2 text-2xl font-bold tracking-tight sm:text-3xl" style="font-family: var(--font-display)">
+                {g.description}
+              </h2>
+            </div>
+            <p class="hidden text-sm text-[var(--fg-muted)] sm:block">
+              {items.length} {items.length === 1 ? 'feature' : 'features'}
+            </p>
+          </div>
+
+          <div class="grid gap-6 md:grid-cols-2">
+            {items.map((f) => (
+              <article class="card-hover">
+                <div class="flex items-start gap-4">
+                  <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[var(--color-accent-500)]/10 text-[var(--color-accent-500)]">
+                    <Icon name={f.icon} size={20} />
+                  </div>
+                  <div class="flex-1">
+                    <h3 class="text-lg font-semibold">{f.title}</h3>
+                    <p class="mt-1 text-sm font-medium text-[var(--color-accent-500)]">{f.tagline}</p>
+                    <p class="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">{f.description}</p>
+                    <ul class="mt-4 space-y-2">
+                      {f.highlights.map((h) => (
+                        <li class="flex items-start gap-2 text-sm">
+                          <Icon name="check" size={16} class="mt-0.5 shrink-0 text-[var(--color-accent-500)]" />
+                          <span>{h}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+    );
+  })}
+
+  <section class="container-page py-20 lg:py-24">
+    <div class="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8 text-center lg:p-12">
+      <div class="absolute inset-0 -z-10 gradient-bg" aria-hidden="true"></div>
+      <h2 class="text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
+        See it in action
+      </h2>
+      <p class="mx-auto mt-3 max-w-xl text-lg text-[var(--fg-muted)] text-pretty">
+        Self-host in 60 seconds. Or use the hosted dashboard. Either way, you ship faster.
+      </p>
+      <div class="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <a href="/docs#quickstart" class="btn-primary">
+          <Icon name="play" size={16} />
+          Quickstart
+        </a>
+        <a href={SITE.github} class="btn-secondary" target="_blank" rel="noopener">
+          <Icon name="github" size={16} />
+          GitHub
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

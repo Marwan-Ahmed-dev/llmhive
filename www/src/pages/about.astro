@@ -1,0 +1,102 @@
+---
+/**
+ * About page — who we are, why llmhive exists, contact info.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import { SITE } from '../consts';
+---
+<BaseLayout
+  title="About"
+  description="llmhive is a free, open-source LLM gateway built by humans + AI. Mission, story, contact."
+>
+  <section class="container-page pt-16 pb-12 lg:pt-24 lg:pb-16">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        About
+      </p>
+      <h1 class="mt-3 text-4xl font-bold tracking-tight sm:text-5xl text-balance" style="font-family: var(--font-display)">
+        Built by humans + AI. <span class="gradient-text">Shipped daily.</span>
+      </h1>
+    </div>
+  </section>
+
+  <section class="container-page pb-12">
+    <div class="prose-doc mx-auto max-w-3xl space-y-5 text-lg text-[var(--fg-muted)] leading-relaxed">
+      <p>
+        llmhive started as a fork of <a href="https://github.com/tashfeenahmed/freellmapi" class="text-[var(--color-accent-500)] hover:underline">freellmapi</a> in 2026. The upstream project proved that aggregating free LLM tiers behind one OpenAI-compatible endpoint was the right abstraction. We added multi-user, MCP, audio, RAG, observability, and the dashboard, then turned it into something an operator could run as a daily driver.
+      </p>
+      <p>
+        Today llmhive is the <strong class="text-[var(--fg)]">largest free LLM pool on the internet</strong> — 36 providers, 472 free models, ~723 billion tokens per day of theoretical inference. Self-host in 60 seconds with <code class="font-mono text-sm">npx create-llmhive init</code>.
+      </p>
+      <p>
+        We work in public. Every commit is on GitHub. Every roadmap item is in <a href="/open-source#roadmap" class="text-[var(--color-accent-500)] hover:underline">a public roadmap</a>. Every pricing decision is in a public pricing page. Every API design choice is in a public RFC thread.
+      </p>
+      <p>
+        We don't do sales calls. We don't gate features behind sales conversations. We don't mark up tokens. We do charge for the hosted dashboard, because someone has to keep the lights on, and the source is free if you'd rather self-host.
+      </p>
+    </div>
+  </section>
+
+  <section class="container-page py-12">
+    <div class="mx-auto max-w-3xl">
+      <h2 class="text-2xl font-bold tracking-tight sm:text-3xl" style="font-family: var(--font-display)">Contact</h2>
+      <div class="mt-6 grid gap-4 sm:grid-cols-2">
+        <a
+          href="mailto:hello@llmhive.dev"
+          class="card-hover flex items-start gap-3"
+        >
+          <Icon name="mail" size={20} class="mt-0.5 text-[var(--color-accent-500)]" />
+          <div>
+            <h3 class="text-sm font-semibold">hello@llmhive.dev</h3>
+            <p class="mt-1 text-xs text-[var(--fg-muted)]">General questions, partnerships</p>
+          </div>
+        </a>
+        <a
+          href="mailto:support@llmhive.dev"
+          class="card-hover flex items-start gap-3"
+        >
+          <Icon name="shield" size={20} class="mt-0.5 text-[var(--color-accent-500)]" />
+          <div>
+            <h3 class="text-sm font-semibold">support@llmhive.dev</h3>
+            <p class="mt-1 text-xs text-[var(--fg-muted)]">Pro/Team support, billing, security</p>
+          </div>
+        </a>
+        <a
+          href="https://github.com/Marwan-Ahmed-dev/llmhive/issues"
+          target="_blank"
+          rel="noopener"
+          class="card-hover flex items-start gap-3"
+        >
+          <Icon name="github" size={20} class="mt-0.5 text-[var(--color-accent-500)]" />
+          <div>
+            <h3 class="text-sm font-semibold">GitHub issues</h3>
+            <p class="mt-1 text-xs text-[var(--fg-muted)]">Bug reports, feature requests</p>
+          </div>
+        </a>
+        <a
+          href="https://discord.gg/llmhive"
+          target="_blank"
+          rel="noopener"
+          class="card-hover flex items-start gap-3"
+        >
+          <Icon name="message-square" size={20} class="mt-0.5 text-[var(--color-accent-500)]" />
+          <div>
+            <h3 class="text-sm font-semibold">Discord</h3>
+            <p class="mt-1 text-xs text-[var(--fg-muted)]">Community chat, office hours</p>
+          </div>
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
+
+<style is:global>
+  .prose-doc code:not(pre code) {
+    background: var(--bg-muted);
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    padding: 0.1em 0.35em;
+    font-size: 0.875em;
+  }
+</style>

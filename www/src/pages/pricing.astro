@@ -1,0 +1,304 @@
+---
+/**
+ * Pricing page — Free / Pro / Team tiers + feature comparison.
+ * The "Free" tier is the open-source product itself. Pro and Team are
+ * the hosted dashboard pricing (defined in the plan as Phase 5 SaaS;
+ * the license-key gate is already shipped — see Phase 12).
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+
+interface Tier {
+  id: string;
+  name: string;
+  tagline: string;
+  price: { monthly: number | string; annual?: number | string; suffix?: string };
+  cta: { label: string; href: string };
+  highlighted?: boolean;
+  badge?: string;
+  features: { label: string; included: boolean | string }[];
+}
+
+const tiers: Tier[] = [
+  {
+    id: 'free',
+    name: 'Open source',
+    tagline: 'Self-host. MIT licensed. Free forever.',
+    price: { monthly: 0, suffix: '' },
+    cta: { label: 'Get started', href: '/docs#quickstart' },
+    features: [
+      { label: 'All 36 free providers', included: true },
+      { label: 'All 472 free models', included: true },
+      { label: '~723B tokens/day theoretical', included: true },
+      { label: 'Unified proxy key', included: true },
+      { label: 'Smart routing + token arbitrage', included: true },
+      { label: 'Self-healing + recovery probe', included: true },
+      { label: 'Web UI dashboard', included: true },
+      { label: 'MCP server + CLI', included: true },
+      { label: 'Audio endpoints (TTS + STT)', included: true },
+      { label: 'Web search + RAG v2', included: true },
+      { label: 'Multi-user (orgs, members, roles)', included: true },
+      { label: 'Audit log', included: true },
+      { label: 'Community Discord', included: true },
+      { label: 'GitHub issues support', included: true },
+      { label: 'Hosted dashboard (llmhive.dev)', included: false },
+      { label: 'Managed upgrades + backups', included: false },
+      { label: 'SLA', included: false },
+    ],
+  },
+  {
+    id: 'pro',
+    name: 'Pro',
+    tagline: 'Hosted dashboard. No setup. Pay-as-you-go for paid models.',
+    price: { monthly: 20, suffix: '/mo' },
+    cta: { label: 'Start free trial', href: '/signup?plan=pro' },
+    highlighted: true,
+    badge: 'Most popular',
+    features: [
+      { label: 'Everything in Open source', included: true },
+      { label: 'Hosted dashboard (llmhive.dev)', included: true },
+      { label: 'One-click sign-up, no setup', included: true },
+      { label: 'Managed upgrades + backups', included: true },
+      { label: 'Email support (24h response)', included: true },
+      { label: 'BYOK paid keys (no markup)', included: true },
+      { label: 'Up to 5 team members', included: true },
+      { label: '99.9% uptime SLA', included: true },
+      { label: 'SSO (Google + GitHub)', included: 'Coming soon' },
+      { label: 'Custom domain', included: false },
+      { label: 'Audit log retention > 90 days', included: false },
+      { label: 'Dedicated support engineer', included: false },
+    ],
+  },
+  {
+    id: 'team',
+    name: 'Team',
+    tagline: 'For teams. Unlimited members. Priority support.',
+    price: { monthly: 99, suffix: '/mo' },
+    cta: { label: 'Contact sales', href: 'mailto:sales@llmhive.dev?subject=Team%20plan' },
+    features: [
+      { label: 'Everything in Pro', included: true },
+      { label: 'Unlimited team members', included: true },
+      { label: 'Priority support (4h response)', included: true },
+      { label: 'Audit log retention > 1 year', included: true },
+      { label: 'Custom domain', included: true },
+      { label: 'Dedicated Slack channel', included: true },
+      { label: 'Quarterly review calls', included: true },
+      { label: 'On-prem deployment option', included: true },
+      { label: 'SAML SSO', included: 'Q3 2026' },
+      { label: 'Custom integrations', included: true },
+      { label: 'SOC 2 Type II report', included: 'Q4 2026' },
+      { label: '99.99% uptime SLA', included: true },
+    ],
+  },
+];
+
+const comparisonRows = [
+  { feature: 'Free providers (36)', free: '✓', pro: '✓', team: '✓' },
+  { feature: 'Free models (472)', free: '✓', pro: '✓', team: '✓' },
+  { feature: 'Smart routing', free: '✓', pro: '✓', team: '✓' },
+  { feature: 'Token arbitrage', free: '✓', pro: '✓', team: '✓' },
+  { feature: 'Self-healing + recovery', free: '✓', pro: '✓', team: '✓' },
+  { feature: 'Web UI dashboard', free: 'Self-host', pro: 'Hosted', team: 'Hosted' },
+  { feature: 'MCP server + CLI', free: '✓', pro: '✓', team: '✓' },
+  { feature: 'Multi-user', free: 'Self-host', pro: 'Up to 5', team: 'Unlimited' },
+  { feature: 'BYOK paid keys', free: 'Self-host', pro: 'No markup', team: 'No markup' },
+  { feature: 'Audit log', free: '90 days', pro: '90 days', team: '1 year' },
+  { feature: 'Email support', free: 'Community', pro: '24h', team: '4h' },
+  { feature: 'Dedicated Slack', free: '—', pro: '—', team: '✓' },
+  { feature: 'Custom domain', free: '—', pro: '—', team: '✓' },
+  { feature: 'On-prem deployment', free: '—', pro: '—', team: '✓' },
+  { feature: 'SSO (Google + GitHub)', free: '—', pro: 'Q3 2026', team: 'Q3 2026' },
+  { feature: 'SAML SSO', free: '—', pro: '—', team: 'Q3 2026' },
+  { feature: 'Uptime SLA', free: '—', pro: '99.9%', team: '99.99%' },
+  { feature: 'SOC 2 Type II', free: '—', pro: '—', team: 'Q4 2026' },
+];
+
+const faqs = [
+  {
+    q: 'Why is the open-source version free?',
+    a: 'Because the upstream project (tashfeenahmed/freellmapi) is free, and our fork adds value on top — multi-user, MCP, audio, RAG, observability. The hosted dashboard (Pro/Team) monetizes the operator UX, not the proxy itself.',
+  },
+  {
+    q: 'Do you take a cut of paid model usage?',
+    a: 'No. BYOK means you bring your own API key from each provider and we route it through. We don\'t touch your spend, mark it up, or bill you for tokens. The only thing you pay us for is the hosted dashboard.',
+  },
+  {
+    q: 'Can I switch from open-source to hosted without losing my keys?',
+    a: 'Yes. Self-hosted installs export their config (including encrypted keys) as a single file. The hosted dashboard imports it. Keys never touch our servers in plaintext — they stay encrypted under your org\'s HKDF-derived key.',
+  },
+  {
+    q: 'What about the free tiers themselves — do those change?',
+    a: 'Yes, free tiers change without notice (Groq, OpenRouter, etc. tweak limits frequently). The 7-prompt benchmark harness runs every 6h and /v1/leaderboard surfaces the public-facing summary. Pro/Team customers get email alerts when a tier changes.',
+  },
+  {
+    q: 'Is there a free trial of Pro?',
+    a: 'Yes — 14 days, no credit card required. After 14 days you can downgrade to Open source (self-host) or pay.',
+  },
+  {
+    q: 'How does Team pricing scale?',
+    a: 'Flat $99/mo for unlimited members. We don\'t believe in per-seat pricing for infra products. If you need > 10M requests/day, talk to us about volume.',
+  },
+];
+---
+<BaseLayout
+  title="Pricing"
+  description="llmhive is open source and free forever. Hosted dashboard plans for teams and individuals who want zero setup."
+>
+  <section class="container-page pt-16 pb-12 lg:pt-24 lg:pb-16">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        Pricing
+      </p>
+      <h1 class="mt-3 text-4xl font-bold tracking-tight sm:text-5xl text-balance" style="font-family: var(--font-display)">
+        Free forever. Pay for convenience.
+      </h1>
+      <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+        The proxy is MIT-licensed open source. The hosted dashboard is the only thing we charge for — no markups on tokens, no per-seat pricing, no surprises.
+      </p>
+    </div>
+  </section>
+
+  <!-- Pricing tiers -->
+  <section class="container-page pb-12">
+    <div class="grid gap-6 lg:grid-cols-3">
+      {tiers.map((t) => (
+        <div class:list={[
+          'card relative flex flex-col p-8',
+          t.highlighted && 'border-[var(--color-accent-500)] shadow-lg shadow-[var(--color-accent-500)]/10',
+        ]}>
+          {t.badge && (
+            <span class="absolute -top-3 left-1/2 -translate-x-1/2 rounded-full bg-[var(--color-accent-500)] px-3 py-0.5 text-xs font-semibold text-[var(--color-brand-950)]">
+              {t.badge}
+            </span>
+          )}
+          <div>
+            <h2 class="text-lg font-semibold">{t.name}</h2>
+            <p class="mt-1 text-sm text-[var(--fg-muted)]">{t.tagline}</p>
+          </div>
+
+          <div class="mt-6">
+            <div class="flex items-baseline gap-1">
+              <span class="text-4xl font-bold" style="font-family: var(--font-display)">
+                {typeof t.price.monthly === 'number' ? `$${t.price.monthly}` : t.price.monthly}
+              </span>
+              {t.price.suffix && (
+                <span class="text-sm text-[var(--fg-muted)]">{t.price.suffix}</span>
+              )}
+            </div>
+            {t.id === 'free' && (
+              <p class="mt-1 text-sm text-[var(--fg-muted)]">No credit card. No time limit.</p>
+            )}
+            {t.id === 'pro' && (
+              <p class="mt-1 text-sm text-[var(--fg-muted)]">14-day free trial · cancel anytime</p>
+            )}
+            {t.id === 'team' && (
+              <p class="mt-1 text-sm text-[var(--fg-muted)]">Flat rate · unlimited members</p>
+            )}
+          </div>
+
+          <a
+            href={t.cta.href}
+            class:list={[
+              'mt-6 justify-center',
+              t.highlighted ? 'btn-primary' : 'btn-secondary',
+            ]}
+          >
+            {t.cta.label}
+          </a>
+
+          <ul class="mt-8 space-y-3 text-sm">
+            {t.features.map((f) => (
+              <li class="flex items-start gap-2">
+                {f.included === true ? (
+                  <Icon name="check" size={16} class="mt-0.5 shrink-0 text-[var(--color-accent-500)]" />
+                ) : f.included === false ? (
+                  <Icon name="x" size={16} class="mt-0.5 shrink-0 text-[var(--fg-subtle)]" />
+                ) : (
+                  <span class="mt-0.5 inline-block h-4 w-4 shrink-0 rounded-full bg-[var(--bg-muted)] text-center text-[10px] font-medium leading-4 text-[var(--fg-muted)]">
+                    ?
+                  </span>
+                )}
+                <span class={f.included === false ? 'text-[var(--fg-subtle)]' : ''}>
+                  {f.label}
+                  {typeof f.included === 'string' && (
+                    <span class="ml-1 text-xs text-[var(--fg-muted)]">({f.included})</span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+  </section>
+
+  <!-- Comparison table -->
+  <section class="container-page py-16 lg:py-20">
+    <div class="mx-auto max-w-5xl">
+      <h2 class="text-2xl font-bold tracking-tight sm:text-3xl text-center" style="font-family: var(--font-display)">
+        Full feature comparison
+      </h2>
+      <p class="mt-3 text-center text-[var(--fg-muted)]">
+        Everything in the open-source version is included in Pro and Team — no feature paywalls.
+      </p>
+
+      <div class="mt-10 overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)]">
+        <table class="w-full text-sm">
+          <thead class="border-b border-[var(--border)] bg-[var(--bg-muted)]/40">
+            <tr>
+              <th class="px-4 py-3 text-left font-semibold">Feature</th>
+              <th class="px-4 py-3 text-center font-semibold">Open source</th>
+              <th class="px-4 py-3 text-center font-semibold text-[var(--color-accent-500)]">Pro</th>
+              <th class="px-4 py-3 text-center font-semibold">Team</th>
+            </tr>
+          </thead>
+          <tbody>
+            {comparisonRows.map((row, i) => (
+              <tr class:list={['border-b border-[var(--border)] last:border-0', i % 2 === 1 && 'bg-[var(--bg-muted)]/20']}>
+                <td class="px-4 py-3">{row.feature}</td>
+                <td class="px-4 py-3 text-center text-[var(--fg-muted)]">{row.free}</td>
+                <td class="px-4 py-3 text-center font-medium text-[var(--color-accent-500)]">{row.pro}</td>
+                <td class="px-4 py-3 text-center text-[var(--fg-muted)]">{row.team}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- FAQ -->
+  <section class="container-page py-16 lg:py-20">
+    <div class="mx-auto max-w-3xl">
+      <h2 class="text-center text-2xl font-bold tracking-tight sm:text-3xl" style="font-family: var(--font-display)">
+        Pricing FAQ
+      </h2>
+      <div class="mt-10 space-y-3">
+        {faqs.map((f) => (
+          <details class="group rounded-xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5 [&[open]]:shadow-sm">
+            <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-base font-medium">
+              {f.q}
+              <Icon name="chevron-down" size={18} class="text-[var(--fg-muted)] transition-transform group-open:rotate-180" />
+            </summary>
+            <p class="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">{f.a}</p>
+          </details>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <section class="container-page py-16">
+    <div class="rounded-3xl border border-[var(--border)] bg-[var(--bg-muted)]/30 p-8 text-center">
+      <h2 class="text-2xl font-bold tracking-tight sm:text-3xl" style="font-family: var(--font-display)">
+        Still on the fence?
+      </h2>
+      <p class="mt-3 text-[var(--fg-muted)]">
+        Self-host is free forever. Hosted is 14 days free, no card. Try both, see which fits.
+      </p>
+      <div class="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <a href="/docs#quickstart" class="btn-secondary">Self-host in 60 seconds</a>
+        <a href="/signup?plan=pro" class="btn-primary">Start 14-day Pro trial</a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

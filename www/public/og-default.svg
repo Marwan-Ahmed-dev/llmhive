@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <radialGradient id="g" cx="50%" cy="0%" r="80%">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.18"/>
+      <stop offset="60%" stop-color="#f59e0b" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="text" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#fcd34d"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+    <pattern id="grid" width="64" height="64" patternUnits="userSpaceOnUse">
+      <path d="M 64 0 L 0 0 0 64" fill="none" stroke="#27272a" stroke-width="1"/>
+    </pattern>
+    <mask id="fade">
+      <rect width="1200" height="630" fill="white"/>
+      <rect width="1200" height="630" fill="url(#grid)" />
+    </mask>
+  </defs>
+
+  <rect width="1200" height="630" fill="#09090b"/>
+  <rect width="1200" height="630" fill="url(#g)"/>
+  <rect width="1200" height="630" fill="url(#grid)" opacity="0.4" mask="url(#fade)"/>
+
+  <!-- Brand mark -->
+  <g transform="translate(96, 96)">
+    <rect width="64" height="64" rx="14" fill="#18181b"/>
+    <circle cx="32" cy="32" r="9.5" fill="#fafafa"/>
+    <circle cx="32" cy="32" r="18" fill="none" stroke="#fafafa" stroke-opacity=".4"
+            stroke-width="3.5" stroke-linecap="round" stroke-dasharray="86 27"
+            transform="rotate(-60 32 32)"/>
+  </g>
+
+  <!-- Brand name -->
+  <text x="184" y="142" font-family="Inter, system-ui, sans-serif" font-weight="700"
+        font-size="36" fill="#fafafa" letter-spacing="-0.02em">llmhive</text>
+
+  <!-- Headline -->
+  <text x="96" y="320" font-family="Space Grotesk, Inter, system-ui, sans-serif"
+        font-weight="700" font-size="76" fill="#fafafa" letter-spacing="-0.03em">
+    One endpoint.
+  </text>
+  <text x="96" y="410" font-family="Space Grotesk, Inter, system-ui, sans-serif"
+        font-weight="700" font-size="76" fill="url(#text)" letter-spacing="-0.03em">
+    Every free LLM.
+  </text>
+  <text x="96" y="500" font-family="Space Grotesk, Inter, system-ui, sans-serif"
+        font-weight="700" font-size="76" fill="#fafafa" letter-spacing="-0.03em">
+    Zero juggling.
+  </text>
+
+  <!-- Subline / stats -->
+  <text x="96" y="568" font-family="Inter, system-ui, sans-serif" font-weight="500"
+        font-size="22" fill="#a1a1aa" letter-spacing="-0.01em">
+    36 providers · 472 free models · ~723B tokens/day · MIT licensed
+  </text>
+</svg>

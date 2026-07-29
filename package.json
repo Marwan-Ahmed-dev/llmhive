@@ -4,14 +4,17 @@
   "workspaces": [
     "shared",
     "server",
-    "client"
+    "client",
+    "www"
   ],
   "scripts": {
-    "dev": "concurrently --kill-others-on-fail --names server,client \"npm run dev -w server\" \"npm run dev -w client\"",
-    "dev:lan": "concurrently --kill-others-on-fail --names server,client \"npm run dev -w server\" \"npm run dev -w client -- --host\"",
+    "dev": "concurrently --kill-others-on-fail --names server,client,www \"npm run dev -w server\" \"npm run dev -w client\" \"npm run dev -w www\"",
+    "dev:lan": "concurrently --kill-others-on-fail --names server,client,www \"npm run dev -w server\" \"npm run dev -w client -- --host\" \"npm run dev -w www\"",
     "test": "npm run test -w server && npm run test -w client --if-present",
-    "build": "npm run build -w server && npm run build -w client",
+    "build": "npm run build -w server && npm run build -w client && npm run build -w www",
     "build:server": "npm run build -w server",
+    "build:www": "npm run build -w www",
+    "dev:www": "npm run dev -w www",
     "init": "node bin/init.mjs",
     "desktop:dev": "npm run build -w client && npm --prefix desktop run dev",
     "desktop:dist": "npm run build -w client && npm --prefix desktop run dist",

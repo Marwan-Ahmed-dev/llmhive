@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /signin
+Disallow: /signup
+Disallow: /forgot-password
+Disallow: /api/
+
+Sitemap: https://llmhive.dev/sitemap-index.xml

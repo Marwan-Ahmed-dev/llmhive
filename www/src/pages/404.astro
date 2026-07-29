@@ -1,0 +1,35 @@
+---
+/**
+ * 404 — friendly page with quick links.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+---
+<BaseLayout
+  title="Page not found"
+  description="The page you're looking for doesn't exist."
+  noindex
+>
+  <section class="container-page flex min-h-[calc(100vh-12rem)] items-center justify-center py-12">
+    <div class="mx-auto max-w-md text-center">
+      <p class="text-7xl font-bold gradient-text" style="font-family: var(--font-display)">404</p>
+      <h1 class="mt-4 text-2xl font-bold tracking-tight" style="font-family: var(--font-display)">
+        Page not found
+      </h1>
+      <p class="mt-3 text-base text-[var(--fg-muted)]">
+        The page you're looking for doesn't exist. Maybe it moved, or maybe the link is just wrong.
+      </p>
+
+      <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <a href="/" class="btn-primary">
+          <Icon name="arrow-right" size={14} />
+          Back to home
+        </a>
+        <a href="/docs" class="btn-secondary">
+          <Icon name="file-text" size={14} />
+          Read the docs
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

@@ -1,0 +1,21 @@
+---
+/**
+ * ThemeScript — runs before paint to apply the .dark class without FOUC.
+ * Reads localStorage('theme'), falls back to prefers-color-scheme.
+ */
+---
+<script is:inline>
+  (function () {
+    try {
+      var stored = localStorage.getItem('theme');
+      var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      var theme = stored ?? (prefersDark ? 'dark' : 'light');
+      if (theme === 'dark') document.documentElement.classList.add('dark');
+    } catch (_) {
+      // localStorage blocked (e.g. private mode) — fall back to OS preference
+      if (window.matchMedia('(prefers-color-scheme: dark)').matches) {
+        document.documentElement.classList.add('dark');
+      }
+    }
+  })();
+</script>

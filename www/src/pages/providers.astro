@@ -1,0 +1,233 @@
+---
+/**
+ * Providers page — every supported provider in detail, grouped by category.
+ * Filterable client-side via a small inline script.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import { PROVIDERS, PROVIDER_CATEGORIES } from '../data/providers';
+import { SITE } from '../consts';
+
+const totalModels = PROVIDERS.reduce((sum, p) => sum + p.models, 0);
+---
+<BaseLayout
+  title="Providers"
+  description={`36 free LLM providers · 472 free models · ~${totalModels >= 1000 ? Math.round(totalModels/100)/10 + 'K' : totalModels} total models. llmhive aggregates every free LLM behind one OpenAI-compatible endpoint.`}
+>
+  <section class="container-page pt-16 pb-12 lg:pt-24 lg:pb-16">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        Providers
+      </p>
+      <h1 class="mt-3 text-4xl font-bold tracking-tight sm:text-5xl text-balance" style="font-family: var(--font-display)">
+        {PROVIDERS.length} free LLM providers.
+        <br />
+        <span class="gradient-text">One endpoint.</span>
+      </h1>
+      <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+        The largest free LLM pool on the internet. Add a key, the router picks. Cancel anytime, no lock-in. All OpenAI-compat, all behind one URL.
+      </p>
+    </div>
+  </section>
+
+  <section class="container-page pb-12">
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="card flex flex-col items-center text-center">
+        <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">{PROVIDERS.length}</p>
+        <p class="mt-1 text-sm text-[var(--fg-muted)]">free providers</p>
+      </div>
+      <div class="card flex flex-col items-center text-center">
+        <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">{SITE.stats.models}</p>
+        <p class="mt-1 text-sm text-[var(--fg-muted)]">enabled free models</p>
+      </div>
+      <div class="card flex flex-col items-center text-center">
+        <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">~723B</p>
+        <p class="mt-1 text-sm text-[var(--fg-muted)]">tokens / day theoretical</p>
+      </div>
+      <div class="card flex flex-col items-center text-center">
+        <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">$0</p>
+        <p class="mt-1 text-sm text-[var(--fg-muted)]">to add a key</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Filter + search -->
+  <section class="container-page pb-8">
+    <div class="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <div class="relative flex-1 sm:max-w-sm">
+        <Icon name="search" size={16} class="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--fg-subtle)]" />
+        <input
+          type="search"
+          id="provider-search"
+          placeholder="Filter providers…"
+          class="input pl-9"
+          aria-label="Filter providers"
+        />
+      </div>
+      <div class="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter by category">
+        <button
+          type="button"
+          data-cat-filter="all"
+          class="rounded-md bg-[var(--color-accent-500)] px-3 py-1.5 text-xs font-medium text-[var(--color-brand-950)]"
+          aria-pressed="true"
+        >
+          All
+        </button>
+        {PROVIDER_CATEGORIES.map((c) => (
+          <button
+            type="button"
+            data-cat-filter={c.id}
+            class="rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
+            aria-pressed="false"
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  <!-- Provider grid by category -->
+  <section class="container-page pb-20">
+    {PROVIDER_CATEGORIES.map((cat) => {
+      const items = PROVIDERS.filter((p) => p.category === cat.id);
+      return (
+        <div class="mb-16" data-cat-section={cat.id}>
+          <div class="mb-6 flex items-end justify-between gap-4">
+            <div>
+              <h2 class="text-2xl font-bold tracking-tight sm:text-3xl" style="font-family: var(--font-display)">
+                {cat.label}
+              </h2>
+              <p class="mt-1 text-sm text-[var(--fg-muted)]">{cat.description}</p>
+            </div>
+            <p class="hidden text-sm text-[var(--fg-muted)] sm:block">
+              {items.length} {items.length === 1 ? 'provider' : 'providers'}
+            </p>
+          </div>
+
+          <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {items.map((p) => (
+              <article
+                class="card-hover flex flex-col"
+                data-provider-card
+                data-provider-name={p.name.toLowerCase()}
+                data-provider-cat={p.category}
+                data-provider-desc={p.description.toLowerCase()}
+              >
+                <div class="flex items-start gap-3">
+                  <span
+                    class="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-base font-semibold text-white"
+                    style={`background-color: ${p.logoColor}`}
+                    aria-hidden="true"
+                  >
+                    {p.name.charAt(0)}
+                  </span>
+                  <div class="flex-1 min-w-0">
+                    <h3 class="text-base font-semibold">{p.name}</h3>
+                    <p class="text-xs text-[var(--fg-muted)]">{p.models} free {p.models === 1 ? 'model' : 'models'}</p>
+                  </div>
+                </div>
+
+                <p class="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">{p.description}</p>
+
+                <div class="mt-3 rounded-md border border-[var(--border)] bg-[var(--bg-muted)]/40 px-3 py-2 text-xs">
+                  <p class="font-semibold text-[var(--fg)]">Free tier</p>
+                  <p class="mt-0.5 text-[var(--fg-muted)]">{p.freeTier}</p>
+                </div>
+
+                {p.notable.length > 0 && (
+                  <div class="mt-3 flex flex-wrap gap-1.5">
+                    {p.notable.slice(0, 3).map((m) => (
+                      <span class="badge font-mono text-[10px]">{m}</span>
+                    ))}
+                  </div>
+                )}
+
+                <div class="mt-4 flex items-center justify-between border-t border-[var(--border)] pt-3 text-xs">
+                  <a
+                    href={p.signupUrl}
+                    target="_blank"
+                    rel="noopener"
+                    class="font-medium text-[var(--color-accent-500)] transition-colors hover:text-[var(--color-accent-400)]"
+                  >
+                    Get API key →
+                  </a>
+                  <a
+                    href={p.website}
+                    target="_blank"
+                    rel="noopener"
+                    class="text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]"
+                    aria-label={`${p.name} website`}
+                  >
+                    <Icon name="globe" size={14} />
+                  </a>
+                </div>
+              </article>
+            ))}
+          </div>
+        </div>
+      );
+    })}
+  </section>
+
+  <section class="container-page py-16">
+    <div class="rounded-3xl border border-[var(--border)] bg-[var(--bg-muted)]/30 p-8 text-center">
+      <h2 class="text-2xl font-bold tracking-tight sm:text-3xl" style="font-family: var(--font-display)">
+        Don't see your provider?
+      </h2>
+      <p class="mx-auto mt-3 max-w-xl text-[var(--fg-muted)]">
+        llmhive accepts any OpenAI-compatible endpoint. Add a custom provider in the dashboard (baseUrl + optional API style) and it'll route just like a built-in.
+      </p>
+      <a href="/docs#custom-providers" class="btn-primary mt-6">
+        <Icon name="code" size={16} />
+        Add a custom provider
+      </a>
+    </div>
+  </section>
+</BaseLayout>
+
+<script is:inline>
+  (function () {
+    var input = document.getElementById('provider-search');
+    var filterButtons = document.querySelectorAll('[data-cat-filter]');
+    var cards = document.querySelectorAll('[data-provider-card]');
+    var sections = document.querySelectorAll('[data-cat-section]');
+    if (!input || !cards.length) return;
+
+    var currentCategory = 'all';
+
+    function applyFilters() {
+      var q = (input.value || '').toLowerCase().trim();
+      cards.forEach(function (card) {
+        var name = card.getAttribute('data-provider-name') || '';
+        var cat = card.getAttribute('data-provider-cat') || '';
+        var desc = card.getAttribute('data-provider-desc') || '';
+        var matchesQuery = !q || name.indexOf(q) !== -1 || desc.indexOf(q) !== -1;
+        var matchesCat = currentCategory === 'all' || cat === currentCategory;
+        card.style.display = matchesQuery && matchesCat ? '' : 'none';
+      });
+      sections.forEach(function (s) {
+        var sectionCat = s.getAttribute('data-cat-section');
+        var visible = currentCategory === 'all' || sectionCat === currentCategory;
+        s.style.display = visible ? '' : 'none';
+      });
+    }
+
+    input.addEventListener('input', applyFilters);
+    filterButtons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        currentCategory = btn.getAttribute('data-cat-filter') || 'all';
+        filterButtons.forEach(function (b) {
+          var active = b === btn;
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+          if (active) {
+            b.className = 'rounded-md bg-[var(--color-accent-500)] px-3 py-1.5 text-xs font-medium text-[var(--color-brand-950)]';
+          } else {
+            b.className = 'rounded-md border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]';
+          }
+        });
+        applyFilters();
+      });
+    });
+  })();
+</script>

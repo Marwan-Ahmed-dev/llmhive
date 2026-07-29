@@ -1,0 +1,114 @@
+---
+/**
+ * Brand page — logo, wordmark, color, typography, usage rules.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Logo from '../components/Logo.astro';
+import Icon from '../components/Icon.astro';
+---
+<BaseLayout
+  title="Brand"
+  description="llmhive brand — logo, wordmark, color, typography, and usage."
+>
+  <section class="container-page pt-16 pb-12 lg:pt-24 lg:pb-16">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        Brand
+      </p>
+      <h1 class="mt-3 text-4xl font-bold tracking-tight sm:text-5xl text-balance" style="font-family: var(--font-display)">
+        The llmhive mark.
+      </h1>
+      <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+        Logo, wordmark, color, and typography guidelines. Use as-is; don't modify, recolor, or add effects.
+      </p>
+    </div>
+  </section>
+
+  <section class="container-page pb-16">
+    <div class="grid gap-6 sm:grid-cols-3">
+      <div class="card flex flex-col items-center text-center">
+        <div class="rounded-xl bg-[var(--bg)] p-6">
+          <Logo size={64} />
+        </div>
+        <p class="mt-4 text-sm font-semibold">Mark</p>
+        <p class="mt-1 text-xs text-[var(--fg-muted)]">Use on dark or light backgrounds</p>
+        <a href="/favicon.svg" class="btn-secondary mt-4 w-full justify-center" download>
+          <Icon name="download" size={14} />
+          SVG
+        </a>
+      </div>
+      <div class="card flex flex-col items-center text-center">
+        <div class="rounded-xl bg-[var(--bg)] p-6">
+          <span class="text-2xl font-semibold tracking-tight" style="font-family: var(--font-display)">llmhive</span>
+        </div>
+        <p class="mt-4 text-sm font-semibold">Wordmark</p>
+        <p class="mt-1 text-xs text-[var(--fg-muted)]">Always lowercase. Inter or Space Grotesk.</p>
+      </div>
+      <div class="card flex flex-col items-center text-center">
+        <div class="flex h-24 w-full items-center justify-center rounded-xl bg-gradient-to-br from-[var(--color-accent-300)] via-[var(--color-accent-500)] to-[var(--color-accent-700)]">
+          <span class="text-2xl font-semibold text-[var(--color-brand-950)] tracking-tight" style="font-family: var(--font-display)">llmhive</span>
+        </div>
+        <p class="mt-4 text-sm font-semibold">Accent gradient</p>
+        <p class="mt-1 text-xs text-[var(--fg-muted)]">For hero copy, key features</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="border-y border-[var(--border)] bg-[var(--bg-muted)]/30 py-16">
+    <div class="container-page">
+      <h2 class="text-2xl font-bold tracking-tight sm:text-3xl text-center" style="font-family: var(--font-display)">Color</h2>
+      <p class="mt-3 text-center text-sm text-[var(--fg-muted)]">Two-color system. Use sparingly.</p>
+
+      <div class="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="card overflow-hidden p-0">
+          <div class="h-32 bg-[var(--color-brand-950)]" aria-label="brand-950 #09090b"></div>
+          <div class="p-4">
+            <p class="text-sm font-semibold">Brand · 950</p>
+            <p class="mt-1 text-xs text-[var(--fg-muted)]">#09090b · zinc-950</p>
+            <p class="mt-2 text-xs">Backgrounds, dark mode</p>
+          </div>
+        </div>
+        <div class="card overflow-hidden p-0">
+          <div class="h-32 bg-[var(--color-brand-50)] border-b border-[var(--border)]" aria-label="brand-50 #fafafa"></div>
+          <div class="p-4">
+            <p class="text-sm font-semibold">Brand · 50</p>
+            <p class="mt-1 text-xs text-[var(--fg-muted)]">#fafafa · zinc-50</p>
+            <p class="mt-2 text-xs">Foreground, light mode</p>
+          </div>
+        </div>
+        <div class="card overflow-hidden p-0">
+          <div class="h-32 bg-[var(--color-accent-500)]" aria-label="accent-500 #f59e0b"></div>
+          <div class="p-4">
+            <p class="text-sm font-semibold">Accent · 500</p>
+            <p class="mt-1 text-xs text-[var(--fg-muted)]">#f59e0b · amber-500</p>
+            <p class="mt-2 text-xs">CTAs, highlights, focus</p>
+          </div>
+        </div>
+        <div class="card overflow-hidden p-0">
+          <div class="h-32 bg-[var(--color-accent-600)]" aria-label="accent-600 #d97706"></div>
+          <div class="p-4">
+            <p class="text-sm font-semibold">Accent · 600</p>
+            <p class="mt-1 text-xs text-[var(--fg-muted)]">#d97706 · amber-600</p>
+            <p class="mt-2 text-xs">Hover, active states</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="container-page py-16">
+    <h2 class="text-2xl font-bold tracking-tight sm:text-3xl text-center" style="font-family: var(--font-display)">Typography</h2>
+    <div class="mt-10 grid gap-6 sm:grid-cols-2">
+      <div class="card">
+        <p class="text-xs font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">Display / heading</p>
+        <p class="mt-2 text-3xl font-bold" style="font-family: var(--font-display)">Space Grotesk</p>
+        <p class="mt-2 text-sm text-[var(--fg-muted)]">Hero, section headings, large numbers</p>
+      </div>
+      <div class="card">
+        <p class="text-xs font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">Body / UI</p>
+        <p class="mt-2 text-3xl font-bold" style="font-family: var(--font-sans)">Inter</p>
+        <p class="mt-2 text-sm text-[var(--fg-muted)]">Paragraphs, UI, button labels</p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

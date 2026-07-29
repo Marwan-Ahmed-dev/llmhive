@@ -1,0 +1,365 @@
+---
+/**
+ * Docs page — quickstart, install options, API reference, custom providers,
+ * environment variables, troubleshooting.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import { SITE } from '../consts';
+
+const tocItems = [
+  { id: 'quickstart', label: 'Quickstart' },
+  { id: 'install', label: 'Install' },
+  { id: 'add-keys', label: 'Add API keys' },
+  { id: 'first-request', label: 'Your first request' },
+  { id: 'api-reference', label: 'API reference' },
+  { id: 'custom-providers', label: 'Custom providers' },
+  { id: 'environment', label: 'Environment' },
+  { id: 'production', label: 'Production' },
+  { id: 'troubleshooting', label: 'Troubleshooting' },
+];
+
+const envVars = [
+  { name: 'PORT', default: '3001', desc: 'HTTP port for the proxy' },
+  { name: 'ENCRYPTION_KEY', default: 'auto-generated', desc: '64-char hex. Required for multi-user + production.' },
+  { name: 'BODY_LIMIT_MB', default: '1', desc: 'Max request body size in MB' },
+  { name: 'PROXY_URL', default: '', desc: 'Outbound HTTP/SOCKS proxy for all upstream calls' },
+  { name: 'PARALLEL_GATE_DEFAULT', default: '8', desc: 'Default parallel cap per provider' },
+  { name: 'PROVIDER_DAILY_REQUEST_CAP_<NAME>', default: 'varies', desc: 'Per-provider daily request cap' },
+  { name: 'DISABLE_BENCHMARK_SCHEDULER', default: '0', desc: 'Set 1 to skip the 6h benchmark runs' },
+  { name: 'DISABLE_EDGE_TTS', default: '0', desc: 'Set 1 to skip the keyless TTS fallback' },
+];
+
+const endpoints = [
+  { method: 'POST', path: '/v1/chat/completions', desc: 'OpenAI-compatible chat (streaming, tools, vision)' },
+  { method: 'POST', path: '/v1/responses', desc: 'OpenAI Responses API' },
+  { method: 'POST', path: '/v1/messages', desc: 'Anthropic Messages (Claude Code compat)' },
+  { method: 'POST', path: '/api/chat', desc: 'Ollama compat' },
+  { method: 'POST', path: '/v1/embeddings', desc: 'OpenAI-compatible embeddings' },
+  { method: 'POST', path: '/v1/audio/speech', desc: 'TTS (multi-provider + keyless edge-tts)' },
+  { method: 'POST', path: '/v1/audio/transcriptions', desc: 'STT (Whisper on Groq, etc.)' },
+  { method: 'POST', path: '/v1/web/search', desc: 'Web search (Jina/Brave/DDG with fallback)' },
+  { method: 'POST', path: '/v1/rag/answer', desc: 'RAG v2 with citations + opt-in cross-encoder re-rank' },
+  { method: 'GET', path: '/v1/models', desc: 'OpenAI-compatible model list (org-scoped availability)' },
+  { method: 'GET', path: '/v1/leaderboard', desc: 'Free-tier benchmark leaderboard' },
+  { method: 'GET', path: '/api/analytics/free-tokens', desc: 'Per-provider free-token economics' },
+  { method: 'GET', path: '/api/health/providers', desc: 'Live provider health snapshot' },
+  { method: 'POST', path: '/api/health/providers/probe', desc: 'Trigger a single-provider probe' },
+  { method: 'POST', path: '/mcp', desc: 'MCP JSON-RPC endpoint' },
+];
+
+const methodColor: Record<string, string> = {
+  GET: 'text-[var(--color-success-500)] bg-[var(--color-success-500)]/10',
+  POST: 'text-[var(--color-accent-500)] bg-[var(--color-accent-500)]/10',
+  PUT: 'text-[var(--color-warning-500)] bg-[var(--color-warning-500)]/10',
+  DELETE: 'text-[var(--color-error-500)] bg-[var(--color-error-500)]/10',
+};
+
+// Code samples with literal { and } that would otherwise trip the JSX
+// parser — kept in the frontmatter as HTML strings and rendered via set:html.
+const firstRequestCode = `<span class="text-[var(--fg-subtle)]"># Shell</span>
+curl http://localhost:3001/v1/chat/completions \\
+  -H "Authorization: Bearer $OPENAI_API_KEY" \\
+  -H "Content-Type: application/json" \\
+  -d '&#123;
+    "model": "auto",
+    "messages": [&#123;"role": "user", "content": "Hello, llmhive."&#125;]
+  &#125;'
+
+<span class="text-[var(--fg-subtle)]"># Python (openai)</span>
+from openai import OpenAI
+client = OpenAI(
+  base_url="http://localhost:3001/v1",
+  api_key="sk-fla-…-demo",
+)
+resp = client.chat.completions.create(
+  model="auto",
+  messages=[&#123;"role": "user", "content": "Hello, llmhive."&#125;],
+)
+print(resp.choices[0].message.content)
+
+<span class="text-[var(--fg-subtle)]"># TypeScript</span>
+import OpenAI from "openai";
+const openai = new OpenAI(&#123;
+  baseURL: "http://localhost:3001/v1",
+  apiKey: process.env.OPENAI_API_KEY,
+&#125;);
+const completion = await openai.chat.completions.create(&#123;
+  model: "auto",
+  messages: [&#123; role: "user", content: "Hello, llmhive." &#125;],
+&#125;);
+console.log(completion.choices[0].message.content);`;
+---
+<BaseLayout
+  title="Docs"
+  description="Quickstart, install, API reference, custom providers, and environment variables for llmhive."
+>
+  <section class="container-page pt-16 pb-12">
+    <div class="grid gap-10 lg:grid-cols-[220px_1fr]">
+      <!-- TOC sidebar -->
+      <aside class="hidden lg:block">
+        <nav class="sticky top-20" aria-label="Table of contents">
+          <p class="mb-3 text-xs font-semibold uppercase tracking-wider text-[var(--fg-subtle)]">On this page</p>
+          <ul class="space-y-1.5 text-sm">
+            {tocItems.map((it) => (
+              <li>
+                <a
+                  href={`#${it.id}`}
+                  class="text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]"
+                >
+                  {it.label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      </aside>
+
+      <article class="prose-doc">
+        <!-- Quickstart -->
+        <section id="quickstart" class="scroll-mt-24">
+          <h1 class="text-4xl font-bold tracking-tight" style="font-family: var(--font-display)">Documentation</h1>
+          <p class="mt-3 text-lg text-[var(--fg-muted)]">
+            Everything you need to install, configure, and deploy llmhive.
+          </p>
+
+          <div class="mt-8 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-6">
+            <h2 id="install" class="!mt-0 text-2xl font-bold scroll-mt-24" style="font-family: var(--font-display)">
+              <a href="#install" class="hover:underline">Install</a>
+            </h2>
+            <p class="text-sm text-[var(--fg-muted)]">
+              llmhive runs anywhere Node 20+ runs. Three install paths, pick one.
+            </p>
+
+            <div class="mt-6 space-y-4">
+              <div>
+                <div class="mb-2 flex items-center gap-2">
+                  <span class="badge"><Icon name="sparkles" size={12} /> Recommended</span>
+                  <h3 class="!mt-0 text-base font-semibold">Option 1 — npx</h3>
+                </div>
+                <pre class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-sm"><code>npx create-llmhive init</code></pre>
+                <p class="mt-1 text-sm text-[var(--fg-muted)]">
+                  Walks you through the first run, generates the encryption key, opens the dashboard at
+                  <a href="http://localhost:5173" class="text-[var(--color-accent-500)] hover:underline">http://localhost:5173</a>.
+                </p>
+              </div>
+
+              <div>
+                <h3 class="!mt-0 text-base font-semibold">Option 2 — Docker</h3>
+                <pre class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-sm"><code>docker run -d \
+  --name llmhive \
+  -p 3001:3001 \
+  -p 5173:5173 \
+  -v llmhive-data:/data \
+  -e ENCRYPTION_KEY=<span class="text-[var(--color-accent-400)]">$(openssl rand -hex 32)</span> \
+  ghcr.io/llmhive/llmhive:latest</code></pre>
+                <p class="mt-1 text-sm text-[var(--fg-muted)]">
+                  Server on :3001, dashboard on :5173, data persisted in the <code class="font-mono text-xs">llmhive-data</code> volume.
+                </p>
+              </div>
+
+              <div>
+                <h3 class="!mt-0 text-base font-semibold">Option 3 — From source</h3>
+                <pre class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-sm"><code>git clone https://github.com/Marwan-Ahmed-dev/llmhive
+cd llmhive
+npm install
+npm run dev          # server on :3001 + dashboard on :5173</code></pre>
+                <p class="mt-1 text-sm text-[var(--fg-muted)]">
+                  Best for contributors. Hot-reloads on both server and client.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <h2 id="add-keys" class="scroll-mt-24 text-2xl font-bold" style="font-family: var(--font-display)">
+            <a href="#add-keys" class="hover:underline">Add API keys</a>
+          </h2>
+          <p class="text-sm text-[var(--fg-muted)]">
+            Open the dashboard at <a href="http://localhost:5173" class="text-[var(--color-accent-500)] hover:underline">http://localhost:5173</a> →
+            Keys. Paste any key — Smart Key Detection auto-identifies the provider. Add a second key for the same provider to add failover.
+          </p>
+          <p class="text-sm text-[var(--fg-muted)]">
+            Or use the CLI:
+          </p>
+          <pre class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-sm"><code>node bin/llmhive.mjs add-key --platform groq --key gsk_...
+# or for a custom OpenAI-compat endpoint
+node bin/llmhive.mjs add-key --platform custom --key sk-... --baseUrl https://api.example.com/v1</code></pre>
+
+          <h2 id="first-request" class="scroll-mt-24 text-2xl font-bold" style="font-family: var(--font-display)">
+            <a href="#first-request" class="hover:underline">Your first request</a>
+          </h2>
+          <p class="text-sm text-[var(--fg-muted)]">
+            Once you've added at least one key, you can use the unified proxy key shown in the dashboard. The local server is OpenAI-compat, so any client works:
+          </p>
+          <pre class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-sm"><code set:html={firstRequestCode} /></pre>
+
+          <p class="text-sm text-[var(--fg-muted)]">
+            Set <code class="font-mono text-xs">model</code> to <code class="font-mono text-xs">"auto"</code> and the router picks. Or pin to any model on any provider: <code class="font-mono text-xs">"groq/llama-3.1-70b"</code>, <code class="font-mono text-xs">"cerebras/llama-3.3-70b"</code>, etc.
+          </p>
+
+          <h2 id="api-reference" class="scroll-mt-24 text-2xl font-bold" style="font-family: var(--font-display)">
+            <a href="#api-reference" class="hover:underline">API reference</a>
+          </h2>
+          <p class="text-sm text-[var(--fg-muted)]">
+            Every public surface — the OpenAI-compat proxy, RAG, audio, MCP, and the operator dashboard API.
+          </p>
+          <div class="not-prose mt-4 overflow-hidden rounded-lg border border-[var(--border)]">
+            <table class="w-full text-sm">
+              <thead class="border-b border-[var(--border)] bg-[var(--bg-muted)]/40 text-left">
+                <tr>
+                  <th class="px-4 py-2 font-semibold">Method</th>
+                  <th class="px-4 py-2 font-semibold">Path</th>
+                  <th class="px-4 py-2 font-semibold">Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                {endpoints.map((e) => (
+                  <tr class="border-b border-[var(--border)] last:border-0">
+                    <td class="px-4 py-2">
+                      <span class={`inline-block rounded px-2 py-0.5 font-mono text-xs font-semibold ${methodColor[e.method]}`}>
+                        {e.method}
+                      </span>
+                    </td>
+                    <td class="px-4 py-2 font-mono text-xs">{e.path}</td>
+                    <td class="px-4 py-2 text-[var(--fg-muted)]">{e.desc}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p class="mt-3 text-sm text-[var(--fg-muted)]">
+            Full OpenAPI 3.1 spec is auto-generated — see <a href="https://github.com/Marwan-Ahmed-dev/llmhive/tree/main/www" class="text-[var(--color-accent-500)] hover:underline">the spec file</a> or <code class="font-mono text-xs">npm run dev</code> and visit <code class="font-mono text-xs">/openapi.json</code>.
+          </p>
+
+          <h2 id="custom-providers" class="scroll-mt-24 text-2xl font-bold" style="font-family: var(--font-display)">
+            <a href="#custom-providers" class="hover:underline">Custom providers</a>
+          </h2>
+          <p class="text-sm text-[var(--fg-muted)]">
+            Any OpenAI-compatible endpoint works. Add it in the dashboard (Keys → Add a key → Custom) or via CLI:
+          </p>
+          <pre class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-sm"><code>node bin/llmhive.mjs add-key \
+  --platform custom \
+  --key sk-... \
+  --baseUrl https://api.example.com/v1 \
+  --label "my-llama-server"</code></pre>
+          <p class="text-sm text-[var(--fg-muted)]">
+            Or any local model server (llama.cpp, LM Studio, vLLM, Ollama):
+          </p>
+          <pre class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-sm"><code><span class="text-[var(--fg-subtle)]"># Ollama</span>
+node bin/llmhive.mjs add-key \
+  --platform custom \
+  --key dummy \
+  --baseUrl http://localhost:11434/v1 \
+  --label "ollama-local"
+
+<span class="text-[var(--fg-subtle)]"># LM Studio</span>
+node bin/llmhive.mjs add-key \
+  --platform custom \
+  --key dummy \
+  --baseUrl http://localhost:1234/v1 \
+  --label "lm-studio"</code></pre>
+
+          <h2 id="environment" class="scroll-mt-24 text-2xl font-bold" style="font-family: var(--font-display)">
+            <a href="#environment" class="hover:underline">Environment variables</a>
+          </h2>
+          <div class="not-prose mt-4 overflow-hidden rounded-lg border border-[var(--border)]">
+            <table class="w-full text-sm">
+              <thead class="border-b border-[var(--border)] bg-[var(--bg-muted)]/40 text-left">
+                <tr>
+                  <th class="px-4 py-2 font-semibold">Variable</th>
+                  <th class="px-4 py-2 font-semibold">Default</th>
+                  <th class="px-4 py-2 font-semibold">Description</th>
+                </tr>
+              </thead>
+              <tbody>
+                {envVars.map((v) => (
+                  <tr class="border-b border-[var(--border)] last:border-0">
+                    <td class="px-4 py-2 font-mono text-xs">{v.name}</td>
+                    <td class="px-4 py-2 font-mono text-xs text-[var(--fg-muted)]">{v.default}</td>
+                    <td class="px-4 py-2 text-[var(--fg-muted)]">{v.desc}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <h2 id="production" class="scroll-mt-24 text-2xl font-bold" style="font-family: var(--font-display)">
+            <a href="#production" class="hover:underline">Production</a>
+          </h2>
+          <p class="text-sm text-[var(--fg-muted)]">
+            Set <code class="font-mono text-xs">ENCRYPTION_KEY</code> to a stable 64-char hex (generate with <code class="font-mono text-xs">openssl rand -hex 32</code>) before the first run. Without it, llmhive auto-generates and persists a key in the local DB — fine for dev, breaks backups.
+          </p>
+          <p class="text-sm text-[var(--fg-muted)]">
+            Persist the SQLite database (default: <code class="font-mono text-xs">./data/llmhive.db</code>). For multi-user, also back up the encryption key separately — losing it means losing all org-key-derived ciphertext.
+          </p>
+
+          <h2 id="troubleshooting" class="scroll-mt-24 text-2xl font-bold" style="font-family: var(--font-display)">
+            <a href="#troubleshooting" class="hover:underline">Troubleshooting</a>
+          </h2>
+          <div class="not-prose mt-4 space-y-3">
+            <details class="group rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-4 [&[open]]:shadow-sm">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium">
+                <span>"Cannot read properties of undefined (reading 'X')"</span>
+                <Icon name="chevron-down" size={16} class="text-[var(--fg-muted)] transition-transform group-open:rotate-180" />
+              </summary>
+              <p class="mt-3 text-sm text-[var(--fg-muted)]">
+                Usually a stale Prisma client, missing DI decorator, or an unloaded env var. Check the trace — the first non-application frame is usually the culprit.
+              </p>
+            </details>
+            <details class="group rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-4 [&[open]]:shadow-sm">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium">
+                <span>"401 Invalid API key" on a /v1/ request</span>
+                <Icon name="chevron-down" size={16} class="text-[var(--fg-muted)] transition-transform group-open:rotate-180" />
+              </summary>
+              <p class="mt-3 text-sm text-[var(--fg-muted)]">
+                The unified key is generated on first start and stored in <code class="font-mono text-xs">settings.unified_api_key</code>. The dashboard reveals it on the home page. If you've lost it, set <code class="font-mono text-xs">REGEN_UNIFIED_KEY=1</code> on the next start (dev only).
+              </p>
+            </details>
+            <details class="group rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-4 [&[open]]:shadow-sm">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium">
+                <span>All my requests are returning 429</span>
+                <Icon name="chevron-down" size={16} class="text-[var(--fg-muted)] transition-transform group-open:rotate-180" />
+              </summary>
+              <p class="mt-3 text-sm text-[var(--fg-muted)]">
+                Either a single key hit its daily cap (add a second key for the same provider) or the upstream is rate-limiting harder than usual. Check <code class="font-mono text-xs">/api/health/providers</code> for the live status. The benchmark harness runs every 6h and surfaces these on the leaderboard.
+              </p>
+            </details>
+            <details class="group rounded-lg border border-[var(--border)] bg-[var(--bg-elevated)] p-4 [&[open]]:shadow-sm">
+              <summary class="flex cursor-pointer list-none items-center justify-between gap-4 text-sm font-medium">
+                <span>How do I add a provider that's not in the list?</span>
+                <Icon name="chevron-down" size={16} class="text-[var(--fg-muted)] transition-transform group-open:rotate-180" />
+              </summary>
+              <p class="mt-3 text-sm text-[var(--fg-muted)]">
+                Use a "Custom" key with any OpenAI-compatible baseUrl. If the provider needs a different auth header or request format, file an issue on GitHub — most can be added in ~30 lines via the existing adapters.
+              </p>
+            </details>
+          </div>
+        </section>
+      </article>
+    </div>
+  </section>
+</BaseLayout>
+
+<style is:global>
+  /* Tiny prose styles for the docs page so we don't pull in the
+     @tailwindcss/typography plugin (kept light for now). */
+  .prose-doc {
+    color: var(--fg);
+    max-width: 100%;
+  }
+  .prose-doc h1,
+  .prose-doc h2,
+  .prose-doc h3 {
+    color: var(--fg);
+  }
+  .prose-doc a {
+    color: var(--color-accent-500);
+  }
+  .prose-doc code:not(pre code) {
+    background: var(--bg-muted);
+    border: 1px solid var(--border);
+    border-radius: 0.25rem;
+    padding: 0.1em 0.35em;
+    font-size: 0.875em;
+  }
+</style>

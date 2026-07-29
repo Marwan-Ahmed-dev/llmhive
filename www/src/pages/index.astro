@@ -1,0 +1,406 @@
+---
+/**
+ * Landing page — hero, value prop, social proof, features grid,
+ * code example, provider logos, free-tokens callout, final CTA.
+ */
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import { SITE, NAV } from '../consts';
+import { FEATURES } from '../data/features';
+import { PROVIDERS } from '../data/providers';
+
+const featured = FEATURES.slice(0, 6);
+const headline = FEATURES.filter((f) => f.id === 'smart-routing')[0]!;
+const token = FEATURES.filter((f) => f.id === 'token-arbitrage')[0]!;
+const healing = FEATURES.filter((f) => f.id === 'self-healing')[0]!;
+const multiuser = FEATURES.filter((f) => f.id === 'multi-user')[0]!;
+const audit = FEATURES.filter((f) => f.id === 'audit-log')[0]!;
+const compat = FEATURES.filter((f) => f.id === 'openai-compat')[0]!;
+
+const providerHighlights = [
+  'groq', 'cerebras', 'google', 'openrouter', 'github-models', 'cloudflare',
+  'mistral', 'cohere', 'huggingface', 'together', 'anthropic', 'pollinations',
+];
+const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes(p.id));
+---
+<BaseLayout
+  title={SITE.tagline}
+  description={SITE.description}
+  bodyClass="overflow-x-hidden"
+>
+  <!-- HERO -->
+  <section class="relative isolate gradient-bg-hero">
+    <div class="absolute inset-0 -z-10 grid-bg" aria-hidden="true"></div>
+
+    <div class="container-page pb-20 pt-20 lg:pb-28 lg:pt-28">
+      <div class="mx-auto max-w-4xl text-center">
+        <a
+          href="/open-source"
+          class="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)]/60 px-3 py-1 text-xs font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
+        >
+          <span class="inline-block h-1.5 w-1.5 rounded-full bg-[var(--color-accent-500)]" aria-hidden="true"></span>
+          v{SITE.version} · 36 providers, 472 models, ~723B tokens/day
+        </a>
+
+        <h1
+          class="mt-6 text-4xl font-bold leading-[1.05] tracking-tight sm:text-5xl lg:text-6xl text-balance"
+          style="font-family: var(--font-display)"
+        >
+          One endpoint.
+          <br />
+          <span class="gradient-text">Every free LLM.</span>
+          <br />
+          Zero juggling.
+        </h1>
+
+        <p class="mt-6 text-lg text-[var(--fg-muted)] text-pretty lg:text-xl">
+          llmhive aggregates <strong class="text-[var(--fg)] font-semibold">36 free LLM providers</strong> behind a single OpenAI-compatible API.
+          Smart routing, automatic fallbacks, and zero per-key juggling.
+          <strong class="text-[var(--fg)] font-semibold">Open source. Self-host in 60 seconds.</strong>
+        </p>
+
+        <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+          <a href="/docs#quickstart" class="btn-primary btn-lg">
+            <Icon name="play" size={16} />
+            Get started in 60 seconds
+          </a>
+          <a href={SITE.github} class="btn-secondary btn-lg" target="_blank" rel="noopener">
+            <Icon name="github" size={16} />
+            Star on GitHub
+          </a>
+        </div>
+
+        <p class="mt-4 text-sm text-[var(--fg-subtle)]">
+          Free forever · MIT licensed · No telemetry · No vendor lock-in
+        </p>
+      </div>
+
+      <!-- Terminal-style code preview -->
+      <div class="mx-auto mt-14 max-w-4xl">
+        <div class="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] shadow-2xl shadow-black/5">
+          <div class="flex items-center justify-between border-b border-[var(--border)] bg-[var(--bg-muted)]/40 px-4 py-2.5">
+            <div class="flex items-center gap-2">
+              <span class="h-2.5 w-2.5 rounded-full bg-[var(--color-error-500)]" aria-hidden="true"></span>
+              <span class="h-2.5 w-2.5 rounded-full bg-[var(--color-warning-500)]" aria-hidden="true"></span>
+              <span class="h-2.5 w-2.5 rounded-full bg-[var(--color-success-500)]" aria-hidden="true"></span>
+            </div>
+            <span class="text-xs font-mono text-[var(--fg-subtle)]">~/projects/demo · bash</span>
+            <span class="w-12" aria-hidden="true"></span>
+          </div>
+          <div class="grid gap-0 lg:grid-cols-5">
+            <pre class="overflow-x-auto p-5 font-mono text-sm leading-relaxed lg:col-span-3"><code><span class="text-[var(--fg-subtle)]"># 1. Add a key (or several — llmhive picks the best)</span>
+<span class="text-[var(--color-accent-400)]">$</span> npx create-llmhive init
+<span class="text-[var(--fg-subtle)]"># Opens the dashboard, walks you through adding your first key</span>
+
+<span class="text-[var(--fg-subtle)]"># 2. Point any OpenAI client at the local endpoint</span>
+<span class="text-[var(--color-accent-400)]">$</span> export <span class="text-[var(--color-success-500)]">OPENAI_API_KEY</span>=<span class="text-[var(--fg)]">"sk-fla-…-demo"</span>
+<span class="text-[var(--color-accent-400)]">$</span> export <span class="text-[var(--color-success-500)]">OPENAI_BASE_URL</span>=<span class="text-[var(--fg)]">"http://localhost:3001/v1"</span>
+
+<span class="text-[var(--fg-subtle)]"># 3. Call any model — the router picks the best available</span>
+<span class="text-[var(--color-accent-400)]">$</span> curl http://localhost:3001/v1/chat/completions <span class="text-[var(--color-accent-400)]">\</span>
+    -H <span class="text-[var(--fg)]">"Authorization: Bearer $OPENAI_API_KEY"</span> <span class="text-[var(--color-accent-400)]">\</span>
+    -d <span class="text-[var(--fg)]">'&#123;
+      "model": "auto",
+      "messages": [&#123;"role":"user","content":"hi"&#125;]
+    &#125;'</span></code></pre>
+            <div class="border-t border-[var(--border)] bg-[var(--bg-muted)]/30 p-5 font-mono text-sm leading-relaxed lg:col-span-2 lg:border-l lg:border-t-0">
+              <p class="text-[var(--fg-subtle)] mb-2"># Response</p>
+              <p><span class="text-[var(--color-accent-400)]">&#123;</span></p>
+              <p class="pl-3"><span class="text-[var(--color-success-500)]">"id"</span>: <span class="text-[var(--fg)]">"chatcmpl-…"</span>,</p>
+              <p class="pl-3"><span class="text-[var(--color-success-500)]">"model"</span>: <span class="text-[var(--fg)]">"llama-3.1-70b"</span>,</p>
+              <p class="pl-3"><span class="text-[var(--color-success-500)]">"provider"</span>: <span class="text-[var(--fg)]">"groq"</span>,</p>
+              <p class="pl-3"><span class="text-[var(--color-success-500)]">"routed_in_ms"</span>: <span class="text-[var(--fg)]">42</span>,</p>
+              <p class="pl-3"><span class="text-[var(--color-success-500)]">"choices"</span>: <span class="text-[var(--color-accent-400)]">[</span> … <span class="text-[var(--color-accent-400)]">]</span></p>
+              <p><span class="text-[var(--color-accent-400)]">&#125;</span></p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- LOGO STRIP — provider names as social proof -->
+  <section class="border-y border-[var(--border)] bg-[var(--bg-muted)]/30">
+    <div class="container-page py-10">
+      <p class="text-center text-sm font-medium uppercase tracking-wider text-[var(--fg-subtle)]">
+        One endpoint · 36 providers · 472 free models · ~723B tokens/day
+      </p>
+      <div class="mt-6 grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+        {highlightedProviders.map((p) => (
+          <div
+            class="flex items-center justify-center gap-2 text-sm text-[var(--fg-muted)] transition-colors hover:text-[var(--fg)]"
+            title={p.name}
+          >
+            <span
+              class="inline-block h-2.5 w-2.5 rounded-full"
+              style={`background-color: ${p.logoColor}`}
+              aria-hidden="true"
+            ></span>
+            <span class="truncate">{p.name}</span>
+          </div>
+        ))}
+      </div>
+      <p class="mt-6 text-center text-sm text-[var(--fg-subtle)]">
+        + 24 more (Cloudflare, NVIDIA, Perplexity, xAI, Replicate, …) ·
+        <a href="/providers" class="text-[var(--fg-muted)] underline decoration-dotted underline-offset-2 hover:text-[var(--fg)]">
+          see all 36 →
+        </a>
+      </p>
+    </div>
+  </section>
+
+  <!-- THE PROBLEM -->
+  <section class="container-page py-20 lg:py-24">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        The problem
+      </p>
+      <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
+        Free tiers are everywhere. They're also a juggling act.
+      </h2>
+      <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+        Every serious AI lab now offers a free tier. On its own each one is a toy.
+        Stacked together, they add up to ~723 <strong class="text-[var(--fg)]">billion</strong> tokens per day.
+        But stacking them by hand means 17 different SDKs, 17 different rate limits, 17 places a request can fail.
+      </p>
+    </div>
+
+    <div class="mt-12 grid gap-6 sm:grid-cols-3">
+      <div class="card">
+        <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-error-500)]/10 text-[var(--color-error-500)]">
+          <Icon name="x-circle" size={20} />
+        </div>
+        <h3 class="mt-4 text-base font-semibold">17 SDKs to learn</h3>
+        <p class="mt-1.5 text-sm text-[var(--fg-muted)]">
+          Anthropic, OpenAI, Cohere, Mistral, Google — each with its own client library, auth header, and quirks.
+        </p>
+      </div>
+      <div class="card">
+        <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-error-500)]/10 text-[var(--color-error-500)]">
+          <Icon name="clock" size={20} />
+        </div>
+        <h3 class="mt-4 text-base font-semibold">17 rate limits to track</h3>
+        <p class="mt-1.5 text-sm text-[var(--fg-muted)]">
+          30 RPM, 1M TPM, 1000 RPD — every provider is different, and they change without notice.
+        </p>
+      </div>
+      <div class="card">
+        <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--color-error-500)]/10 text-[var(--color-error-500)]">
+          <Icon name="zap" size={20} />
+        </div>
+        <h3 class="mt-4 text-base font-semibold">17 places a request can fail</h3>
+        <p class="mt-1.5 text-sm text-[var(--fg-muted)]">
+          429s, 503s, timeouts — and no good way to fail over without rebuilding the call site.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- HOW IT WORKS — three layers -->
+  <section class="border-y border-[var(--border)] bg-[var(--bg-muted)]/30 py-20 lg:py-24">
+    <div class="container-page">
+      <div class="mx-auto max-w-3xl text-center">
+        <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+          How it works
+        </p>
+        <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
+          Three layers that just work.
+        </h2>
+        <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+          Add keys, the router picks. Hit a 429, fall back automatically. Run out of budget, get a clean 502 — never a silent failure.
+        </p>
+      </div>
+
+      <div class="mt-12 grid gap-6 lg:grid-cols-3">
+        <article class="card-hover">
+          <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--color-accent-500)]/10 text-[var(--color-accent-500)]">
+            <Icon name={headline.icon} size={22} />
+          </div>
+          <h3 class="mt-5 text-xl font-semibold">{headline.title}</h3>
+          <p class="mt-2 text-sm text-[var(--fg-muted)]">{headline.tagline}</p>
+          <p class="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">{headline.description}</p>
+          <ul class="mt-4 space-y-2 text-sm">
+            {headline.highlights.map((h) => (
+              <li class="flex items-start gap-2">
+                <Icon name="check" size={16} class="mt-0.5 shrink-0 text-[var(--color-accent-500)]" />
+                <span>{h}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+
+        <article class="card-hover">
+          <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--color-accent-500)]/10 text-[var(--color-accent-500)]">
+            <Icon name={token.icon} size={22} />
+          </div>
+          <h3 class="mt-5 text-xl font-semibold">{token.title}</h3>
+          <p class="mt-2 text-sm text-[var(--fg-muted)]">{token.tagline}</p>
+          <p class="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">{token.description}</p>
+          <ul class="mt-4 space-y-2 text-sm">
+            {token.highlights.map((h) => (
+              <li class="flex items-start gap-2">
+                <Icon name="check" size={16} class="mt-0.5 shrink-0 text-[var(--color-accent-500)]" />
+                <span>{h}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+
+        <article class="card-hover">
+          <div class="flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--color-accent-500)]/10 text-[var(--color-accent-500)]">
+            <Icon name={healing.icon} size={22} />
+          </div>
+          <h3 class="mt-5 text-xl font-semibold">{healing.title}</h3>
+          <p class="mt-2 text-sm text-[var(--fg-muted)]">{healing.tagline}</p>
+          <p class="mt-3 text-sm leading-relaxed text-[var(--fg-muted)]">{healing.description}</p>
+          <ul class="mt-4 space-y-2 text-sm">
+            {healing.highlights.map((h) => (
+              <li class="flex items-start gap-2">
+                <Icon name="check" size={16} class="mt-0.5 shrink-0 text-[var(--color-accent-500)]" />
+                <span>{h}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- FEATURE GRID — all 17 in a bento layout -->
+  <section class="container-page py-20 lg:py-24">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        Every feature you need
+      </p>
+      <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
+        Production-grade under the hood. Simple on the surface.
+      </h2>
+      <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+        OpenAI-compat endpoints, smart routing, automatic fallbacks, multi-tenant, observability, paid-key isolation.
+        All the things you'd build yourself if you had a year. We have, and now you can use them.
+      </p>
+    </div>
+
+    <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {FEATURES.map((f) => (
+        <article class="card-hover group">
+          <div class="flex items-center gap-3">
+            <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--color-accent-500)]/10 text-[var(--color-accent-500)] transition-colors group-hover:bg-[var(--color-accent-500)]/20">
+              <Icon name={f.icon} size={18} />
+            </div>
+            <h3 class="text-base font-semibold">{f.title}</h3>
+          </div>
+          <p class="mt-3 text-sm text-[var(--fg-muted)]">{f.tagline}</p>
+        </article>
+      ))}
+    </div>
+
+    <div class="mt-10 text-center">
+      <a href="/features" class="btn-secondary">
+        See every feature in detail
+        <Icon name="arrow-right" size={16} />
+      </a>
+    </div>
+  </section>
+
+  <!-- FREE TOKENS CALLOUT -->
+  <section class="container-page py-16 lg:py-20">
+    <div class="overflow-hidden rounded-3xl border border-[var(--border)] bg-gradient-to-br from-[var(--bg-elevated)] to-[var(--bg-muted)] p-8 lg:p-12">
+      <div class="grid items-center gap-10 lg:grid-cols-2">
+        <div>
+          <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+            Free-token economics
+          </p>
+          <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
+            ~723 billion tokens/day of theoretical free inference.
+          </h2>
+          <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+            Stack the free tiers of 36 providers and you can do real work — not just toy demos.
+            The /api/analytics/free-tokens endpoint computes your per-day share in real time.
+          </p>
+          <a href="/providers" class="btn-primary mt-6">
+            <Icon name="layers" size={16} />
+            See all 36 providers
+          </a>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="card">
+            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">36</p>
+            <p class="mt-1 text-sm text-[var(--fg-muted)]">Free LLM providers</p>
+          </div>
+          <div class="card">
+            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">472</p>
+            <p class="mt-1 text-sm text-[var(--fg-muted)]">Free models today</p>
+          </div>
+          <div class="card">
+            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">~723B</p>
+            <p class="mt-1 text-sm text-[var(--fg-muted)]">Tokens / day theoretical</p>
+          </div>
+          <div class="card">
+            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">$0</p>
+            <p class="mt-1 text-sm text-[var(--fg-muted)]">Cost for the open-source path</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MULTI-TENANT CALLOUT -->
+  <section class="container-page py-20 lg:py-24">
+    <div class="mx-auto max-w-3xl text-center">
+      <p class="text-sm font-semibold uppercase tracking-wider text-[var(--color-accent-500)]">
+        Multi-tenant by default
+      </p>
+      <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
+        One instance. Many tenants. Safely.
+      </h2>
+      <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
+        Share with friends, teams, small communities. Per-org encryption, role-based auth, audit log, and a cross-org leak guard that catches every refactor regression.
+      </p>
+    </div>
+
+    <div class="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <article class="card-hover">
+        <Icon name={multiuser.icon} size={24} class="text-[var(--color-accent-500)]" />
+        <h3 class="mt-4 text-base font-semibold">{multiuser.title}</h3>
+        <p class="mt-1.5 text-sm text-[var(--fg-muted)]">{multiuser.description}</p>
+      </article>
+      <article class="card-hover">
+        <Icon name={audit.icon} size={24} class="text-[var(--color-accent-500)]" />
+        <h3 class="mt-4 text-base font-semibold">{audit.title}</h3>
+        <p class="mt-1.5 text-sm text-[var(--fg-muted)]">{audit.description}</p>
+      </article>
+      <article class="card-hover">
+        <Icon name={compat.icon} size={24} class="text-[var(--color-accent-500)]" />
+        <h3 class="mt-4 text-base font-semibold">{compat.title}</h3>
+        <p class="mt-1.5 text-sm text-[var(--fg-muted)]">{compat.description}</p>
+      </article>
+    </div>
+  </section>
+
+  <!-- FINAL CTA -->
+  <section class="container-page py-20 lg:py-28">
+    <div class="relative overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--bg-elevated)] p-8 text-center lg:p-16">
+      <div class="absolute inset-0 -z-10 gradient-bg" aria-hidden="true"></div>
+      <h2 class="mx-auto max-w-2xl text-3xl font-bold tracking-tight sm:text-4xl lg:text-5xl text-balance" style="font-family: var(--font-display)">
+        Stop juggling API keys.
+        <br />
+        <span class="gradient-text">Start shipping.</span>
+      </h2>
+      <p class="mx-auto mt-5 max-w-xl text-lg text-[var(--fg-muted)] text-pretty">
+        Self-host in 60 seconds. Or use the hosted dashboard. Either way, you ship faster.
+      </p>
+      <div class="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <a href="/docs#quickstart" class="btn-primary btn-lg">
+          <Icon name="terminal" size={16} />
+          npx create-llmhive init
+        </a>
+        <a href={SITE.github} class="btn-secondary btn-lg" target="_blank" rel="noopener">
+          <Icon name="github" size={16} />
+          Read the source
+        </a>
+      </div>
+    </div>
+  </section>
+</BaseLayout>
