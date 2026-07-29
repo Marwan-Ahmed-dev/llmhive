@@ -45,6 +45,24 @@ describe('OpenAI multimodal array content', () => {
     db.prepare('DELETE FROM api_keys').run();
     db.prepare('DELETE FROM requests').run();
 
+    // Pre-existing flake fix (2026-07-29): intercept UPSTREAM calls
+    // only (anything that isn't loopback). The test's own
+    // `request()` calls against the local Express server need to
+    // pass through to the real fetch — otherwise the `addKey` POST
+    // below would also hit the 401 mock. The mock returns 401 for
+    // any upstream (so the proxy fallback chain fails fast
+    // instead of crossing the 5s per-test timeout under parallel
+    // execution); loopback URLs delegate to the real fetch.
+    const realFetch = global.fetch;
+    global.fetch = ((url: any, init?: any) => {
+      if (typeof url === 'string' && url.startsWith('http://127.0.0.1')) {
+        return realFetch(url, init);
+      }
+      return new Response(JSON.stringify({ error: { message: 'simulated auth failure' } }), {
+        status: 401, headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof global.fetch;
+
     const addKey = await request(app, 'POST', '/api/keys', {
       platform: 'groq',
       key: 'gsk_array_content_test',
