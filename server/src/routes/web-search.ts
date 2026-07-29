@@ -12,7 +12,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import {
   webSearch,
-  rerankByOverlap,
+  rerankResults,
   type WebSearchProvider,
 } from '../services/web-search.js';
 import { buildCitations, formatAnswerPrompt } from '../services/rag-v2.js';
@@ -52,6 +52,18 @@ const answerSchema = z.object({
   provider: z.enum(['jina', 'brave', 'duckduckgo']).optional(),
   maxResults: z.number().int().min(1).max(10).optional(),
   apiKey: z.string().optional(),
+  /** Opt-in to a stronger re-ranker. 'overlap' (default) is the
+   *  free, fast bag-of-words heuristic. 'cross-encoder' hits the
+   *  Jina Rerank API (or Cohere / BGE-HF, depending on jinaApiKey
+   *  support) when jinaApiKey is provided; otherwise it falls
+   *  through to overlap. */
+  reRanker: z.enum(['overlap', 'cross-encoder']).optional(),
+  /** Jina API key for the cross-encoder. Falls back to overlap
+   *  when omitted. The same key typically works for Jina's Reader
+   *  + Rerank APIs. */
+  jinaApiKey: z.string().optional(),
+  /** Optional model override for the cross-encoder. */
+  rerankModel: z.string().optional(),
 });
 
 webSearchRouter.post('/rag/answer', async (req: Request, res: Response) => {
@@ -60,7 +72,7 @@ webSearchRouter.post('/rag/answer', async (req: Request, res: Response) => {
     res.status(400).json({ error: { message: parsed.error.errors.map(e => e.message).join(', ') } });
     return;
   }
-  const { question, model, provider, maxResults, apiKey } = parsed.data;
+  const { question, model, provider, maxResults, apiKey, reRanker, jinaApiKey, rerankModel } = parsed.data;
   // Step 1: search the web.
   const search = await webSearch({
     query: question,
@@ -68,8 +80,14 @@ webSearchRouter.post('/rag/answer', async (req: Request, res: Response) => {
     maxResults: maxResults ?? 5,
     apiKey,
   });
-  // Step 2: re-rank by overlap.
-  const reranked = rerankByOverlap(search.results, question);
+  // Step 2: re-rank. The dispatcher picks cross-encoder when
+  // requested + a Jina key is set; otherwise the cheap overlap
+  // heuristic runs (so the endpoint is free-by-default).
+  const reranked = await rerankResults(question, search.results, {
+    reRanker,
+    jinaApiKey,
+    model: rerankModel,
+  });
   // Step 3: build citations.
   const sources = reranked.map((r, i) => ({
     id: r.id, text: r.snippet, title: r.title, url: r.url,
@@ -128,7 +146,7 @@ webSearchRouter.post('/rag/answer', async (req: Request, res: Response) => {
     res.json({
       answer: text,
       citations: citations.map(c => ({ marker: c.marker, title: c.title, url: c.url })),
-      search: { provider: search.provider, query, results: search.results },
+      search: { provider: search.provider, query: question, results: search.results },
     });
   } catch (err) {
     res.status(502).json({ error: { message: err instanceof Error ? err.message : String(err) } });

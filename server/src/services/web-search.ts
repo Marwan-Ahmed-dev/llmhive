@@ -136,6 +136,152 @@ export function rerankByOverlap(results: SearchResult[], query: string): SearchR
     .map(s => s.r);
 }
 
+// ── Cross-encoder re-ranker (F5 follow-up) ───────────────────────────
+//
+// The overlap-based re-ranker above is a fast bag-of-words heuristic.
+// For queries where the answer is a single phrase, a real
+// cross-encoder (BGE-reranker / Jina Rerank / Cohere Rerank) makes
+// a meaningful difference — it scores (query, document) pairs
+// jointly, so it can tell "Egypt capital city" is asking for
+// "Cairo" and not just any document that mentions Egypt.
+//
+// We default to Jina's Rerank API because:
+//   - Free tier (no card) — fits the "every free thing" theme
+//   - Jina's Reader API key also works for Rerank (one key for both)
+//   - Single POST endpoint, clean JSON response
+//   - Works on short snippets (BGE-large needs >512 tokens; Jina handles shorter)
+//
+// If the upstream fails (rate limit, auth, network), we fall
+// through to the overlap heuristic so the `/v1/rag/answer` endpoint
+// never returns a 502 just because the reranker is down.
+
+/** Jina Rerank API endpoint. POST a {query, documents, top_n} body. */
+export const RERANKER_ENDPOINT = 'https://api.jina.ai/v1/rerank';
+/** Default model — Jina's multilingual reranker (works for EN too). */
+export const RERANKER_DEFAULT_MODEL = 'jina-reranker-v2-base-multilingual';
+
+export interface CrossEncoderPayload {
+  query: string;
+  documents: Array<{ text: string }>;
+  top_n: number;
+  /** Optional model override. Sent as the `model` field. */
+  model?: string;
+}
+
+export function buildCrossEncoderPayload(query: string, results: SearchResult[], model?: string): CrossEncoderPayload {
+  return {
+    query,
+    documents: results.map(r => ({ text: `${r.title} ${r.snippet}` })),
+    top_n: results.length,
+    ...(model ? { model } : {}),
+  };
+}
+
+/** Parse Jina's `[{index, score}, ...]` response into a flat score
+ *  array indexed by the original result position. Returns an empty
+ *  array on malformed input. */
+export function parseCrossEncoderScores(raw: string): number[] {
+  try {
+    const data = JSON.parse(raw);
+    if (!data || !Array.isArray(data.results)) return [];
+    const out: number[] = new Array(data.results.length).fill(0);
+    for (const r of data.results) {
+      if (typeof r?.index === 'number' && typeof r?.score === 'number' && r.index >= 0 && r.index < out.length) {
+        out[r.index] = r.score;
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export interface CrossEncoderOptions {
+  /** Jina API key. Required to actually hit the upstream; without it
+   *  we fall through to overlap without making the request. */
+  apiKey?: string;
+  /** Custom model (defaults to RERANKER_DEFAULT_MODEL). */
+  model?: string;
+  /** Per-request timeout. Default 8s. */
+  timeoutMs?: number;
+}
+
+/** Top-level re-ranker options for the /v1/rag/answer route. Lets
+ *  the caller opt into the cross-encoder path explicitly while still
+ *  falling back to the overlap heuristic when no Jina key is set. */
+export interface RerankOptions {
+  /** 'overlap' (default) or 'cross-encoder' (opt-in). */
+  reRanker?: 'overlap' | 'cross-encoder';
+  /** Required when reRanker='cross-encoder'; without it we fall
+   *  through to overlap rather than fail. */
+  jinaApiKey?: string;
+  /** Model override for the cross-encoder. */
+  model?: string;
+}
+
+/** Re-rank using a cross-encoder. Falls back to overlap on any
+ *  failure (no key, upstream error, parse error) so the caller
+ *  always gets a sorted result. */
+export async function rerankByCrossEncoder(
+  query: string,
+  results: SearchResult[],
+  options: CrossEncoderOptions = {},
+): Promise<SearchResult[]> {
+  if (results.length === 0) return results;
+  if (!options.apiKey) {
+    return rerankByOverlap(results, query);
+  }
+  const model = options.model ?? RERANKER_DEFAULT_MODEL;
+  const payload = buildCrossEncoderPayload(query, results, model);
+  const timeoutMs = options.timeoutMs ?? 8_000;
+  try {
+    const res = await proxyFetch(RERANKER_ENDPOINT, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${options.apiKey}`,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs),
+    }, 'jina-rerank');
+    if (!res.ok) {
+      // Auth/rate-limit/network → fall through to overlap.
+      return rerankByOverlap(results, query);
+    }
+    const raw = await res.text();
+    const scores = parseCrossEncoderScores(raw);
+    if (scores.length !== results.length) {
+      return rerankByOverlap(results, query);
+    }
+    // Sort indices by descending score; stable on ties.
+    const indices = scores.map((_, i) => i);
+    indices.sort((a, b) => scores[b] - scores[a]);
+    return indices.map(i => results[i]!);
+  } catch (err) {
+    if (process.env.DEBUG_RERANK === '1') console.log('[DEBUG rerank] catch:', err);
+    return rerankByOverlap(results, query);
+  }
+}
+
+/** Top-level dispatcher for the /v1/rag/answer route. Picks between
+ *  the cheap overlap heuristic (default) and the cross-encoder
+ *  (opt-in). Always returns a sorted result — the cross-encoder
+ *  path falls back to overlap on any failure inside rerankByCrossEncoder. */
+export async function rerankResults(
+  query: string,
+  results: SearchResult[],
+  options: RerankOptions = {},
+): Promise<SearchResult[]> {
+  if (options.reRanker === 'cross-encoder' && options.jinaApiKey) {
+    return rerankByCrossEncoder(query, results, {
+      apiKey: options.jinaApiKey,
+      ...(options.model ? { model: options.model } : {}),
+    });
+  }
+  return rerankByOverlap(results, query);
+}
+
 // ── Web search (network) ───────────────────────────────────────────────
 export type WebSearchProvider = 'jina' | 'brave' | 'duckduckgo';
 

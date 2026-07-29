@@ -178,3 +178,10 @@ Per-feature checklist (every feature):
 - Mobile apps
 - Web IDE (already have PlaygroundPage)
 - Voice-agent realtime stack (WebRTC etc.) — defer
+
+## Follow-up (post-7-feature)
+
+| # | Item | Status | Commit | Notes |
+|---|------|--------|--------|-------|
+| L1 | RAG v2 cross-encoder re-ranker (Jina Rerank API) | ✅ Done | (this session) | opt-in via `reRanker: 'cross-encoder'` + `jinaApiKey`; overlap stays default; never throws (falls through to overlap on any failure). Status doc: `process/status/2026-07-29-l1-reranker.md`. |
+| K1 | Flake fix in proxy-array-content test | ✅ Done | 1ee46ea | loopback-aware `global.fetch` mock; 18 tests 1.29s (was 8.6s); full suite 47.88s clean. |
