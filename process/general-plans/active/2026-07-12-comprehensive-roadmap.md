@@ -1,33 +1,92 @@
-# llmhive — Comprehensive Roadmap 2026-07-12
+# llmhive — Comprehensive Roadmap
 
-**Status:** Active (extends `2026-07-01-best-fork-master-plan.md`)
+**Status:** Active (refreshed 2026-07-29 — see "Refresh log" at the bottom)
 **Owner:** Marwan-Ahmed-dev
 **Created:** 2026-07-12 — after the keys UX brainstorm
-**Goal:** Single living document for the next 4-6 months of work. Combines
-the prior master plan, the 2026-07-12 brainstorm, and the five new asks
-(keys UI, smart detection, paid keys, more pages, more providers).
+**Last design update:** 2026-07-12
+**Last status update:** 2026-07-29
+**Companion:** `2026-07-01-best-fork-master-plan.md` is the executive summary
+(exec summary was rewritten 2026-07-29 too — both files were drifting from
+reality; the rewrite pins the actual shipped state with commit references)
 
-> **Reading order:**
-> 1. §0 Where we are (orientation)
-> 2. §10 Execution order (the punchline)
-> 3. The phases in between, when you need detail
->
-> When in doubt, §10 is the answer. §1-§9 are the receipts.
+**Goal:** Detailed design + exit criteria for the keys-UX / dashboard / router
+work that was the "next 4-6 months" as of 2026-07-12. Since then, every
+item in this file has been shipped (Phases A-D-F largely done; see §10 for
+what's left). The design below is preserved for two reasons: (1) the few
+remaining items still need the design context, and (2) future you can use
+this as historical reference.
+
+> **Reading order (as of 2026-07-29):**
+> 1. The 2026-07-29 plan-refresh status doc:
+>    `process/status/2026-07-29-plan-refresh.md`
+> 2. The executive summary in `2026-07-01-best-fork-master-plan.md` (§10 has
+>    the actual remaining backlog)
+> 3. This file — design details for any remaining item
 
 ---
 
-## 0. Where we are (verified 2026-07-12)
+## 0. Where we are (verified 2026-07-29)
 
 | Layer | State | Reference |
 |---|---|---|
-| Tests | 689/689 passing across 83 files, 0 tsc errors | `process/status/2026-07-11-execution-status.md` |
-| Server providers | 6 native + 23 OpenAI-compat (incl. custom) | `server/src/providers/index.ts` |
-| Multi-user | Phase 1 (1.1-1.10) — complete at API level | `2026-07-01-…-master-plan.md` |
-| Router | Bandit + scoring + degradation + parallel-gate + semantic cache | `services/router.ts` + `services/scoring.ts` + `services/degradation.ts` + `services/parallel-gate.ts` + `services/semantic-cache.ts` |
-| Proxy surfaces | OpenAI `/v1/chat`, OpenAI `/v1/responses`, Anthropic `/v1/messages` | `routes/proxy.ts` + `routes/responses.ts` + `routes/anthropic.ts` |
-| P-Track | T1 (3) + T1.5 (2) + T2 (5) shipped = 10 new providers | `provider-pool.md` |
-| Dashboard | New shell (sidebar + topbar + Cmd+K), 10 pages, 5 locales, **0 client tests** | `client/src/App.tsx` + `client/src/components/*` |
-| Premium | UI page deleted; **server route still mounted, still calls `freellmapi.co`** | `server/src/routes/premium.ts` ⚠️ |
+| Tests | **963/963** across 124 files; full suite ~50s | `process/status/2026-07-29-*.md` |
+| Server providers | 6 native + ~30 OpenAI-compat (incl. custom) + 36 P-Track free | `server/src/providers/index.ts` |
+| Multi-user | **Phase 1 (1.1-1.10) complete at API + UI level** | `cross-org-leak.test.ts` + `ratelimit-per-org.test.ts` |
+| Router | Bandit + scoring + degradation + parallel-gate + semantic cache + recovery probe + 1-RPM probe | `services/router.ts` + `services/scoring.ts` + `services/degradation.ts` + `services/parallel-gate.ts` + `services/semantic-cache.ts` |
+| Proxy surfaces | OpenAI `/v1/chat`, OpenAI `/v1/responses`, **Anthropic `/v1/messages` (streaming + tools)**, **Ollama `/api/chat`** | `routes/proxy.ts` + `routes/responses.ts` + `routes/anthropic.ts` + `routes/ollama.ts` |
+| P-Track | T1+T1.5+T2+T3+T4 — **36 platforms, 472 enabled free models** | `server/src/services/catalog-sync.ts` |
+| Dashboard | New shell, 16+ pages, 5 locales, **client tests for keys components only** | `client/src/App.tsx` + `client/src/pages/*.tsx` |
+| Premium | **DELETED** (R1+R2 — `13336c7`) | regression test: `__tests__/routes/premium-removed.test.ts` |
+| License SaaS gate | **Phase 12 done** — `20cad3a` (Stripe + landing deliberately deferred) | `server/src/routes/license.ts` |
+| F1-F7 features | **All shipped** (post-7-feature work, see master plan §9) | commits `cce16c5` through `00900d2` |
+
+### Status by section (this file)
+
+| Section | Status | Notes |
+|---|---|---|
+| §1 R1, R2 | ✅ Done | `13336c7` |
+| §1 R3 | ✅ Done | `87fd1b2` — single `mountUnifiedKeyAuth` middleware |
+| §1 R4 | 🟡 **Pending** | `createUser` still creates a new personal org per user; see master plan §10 |
+| §1 R5 | ✅ Done | `4d104e3` — NotFoundPage wired in App.tsx |
+| §1 R6 | 🟡 **Partial** | PageHeader/EmptyState/LoadingState added in Phase 11 (`b0c056a`); per-route `loading.tsx`/`error.tsx` still pending |
+| §1 R7 | 🟡 **Partial** | Vitest + RTL set up (`86d5758`); 5 client test files for key components; AuthGate/Sidebar/CommandPalette/LiveStats/Toast still pending |
+| §1 R8 | 🟡 **Pending** (off-limits) | `lib/crypto.ts` still uses fixed salt `'llmhive-org-key'`; needs explicit user approval per CLAUDE.md |
+| §1 R9 | ✅ Done | `parallel-gate.ts` reads `process.env.PARALLEL_GATE_DEFAULT` |
+| §1 R10 | 🟡 **Pending** | No CORS test yet; 15 min to add |
+| §2 Phase A | ✅ **Done** | A.1 `d690a92`+`86d5758`, A.2 `ae84dfa`, A.3 `c290dee`, A.4 `c75fce7`+`ee78f09`+`c143cdc`+`ab3128a`, A.5 `5725c46`+`065c530` |
+| §3 Phase B | 🟡 **Mostly done** | B1+B3 `f2ea497`, B5 `a96753d`, B6 `1e2ca4f`, B7 `f1b8911`, B8 done via R9; B2 (auto-fetch) and B4 (structured logs) uncertain; B9 (auto:vision) likely done via `4b2e6f9` |
+| §4 Phase C | 🟡 **Mostly done** | C1+C2 `3d36b3d`, C4 `bcf2b2b`+`23c049c`; C3 (cache invalidation), C5 (per-key weight), C6 (TPM forecast), C7 (auto:race), C8 (PII) uncertain |
+| §5 Phase D | ✅ **Done** | D1 `a5052d3`+`6311511`+`e672900`, D2 `7a27b0c`, D3 likely done via `4b2e6f9`, D4 via `3b4bf26` (Phase 9) |
+| §6 Phase E | ✅ **Done** | E1 `0329de3`+`9699eed`, E2 `b0c056a`, E3 `d64c361`+image providers |
+| §7 Phase F | 🟡 **Partial** | F1+F5 `4e60712`; F2/F3/F6/F7/F8/F9/F10 still pending |
+| §8 Phase G | 🚧 **Gated** | Per the original plan — Stripe + landing explicitly deferred until validation |
+
+### Remaining concrete backlog (from the original §10)
+
+| # | Item | Why | Effort |
+|---|------|-----|--------|
+| M-SSE | MCP GET /mcp streamable-HTTP SSE | Last post-F7 item; deferred in `d9d8683` | 45 min |
+| R4 | `createUser` reuses default org (id 1) for first user | Stops every signup from creating a fresh "personal" org | 15 min |
+| R6 | Per-route `loading.tsx` / `error.tsx` in dashboard | Better UX during route transitions | 2-3 h |
+| R7 | More client tests | Currently 5 test files for keys components only | 4-6 h |
+| R10 | CORS test | 15 min, defense-in-depth | 15 min |
+| RAG UI | New `/dashboard/rag` page | L1 (cross-encoder re-ranker) has no UI yet | 1-2 h |
+| C5 | Per-key weight override | `api_keys.weight` column + UI slider | 1-2 days |
+| C6 | TPM/RPM forecast | Linear regression on last hour | ½ day |
+| C7 | `auto:race` strategy | Speculative parallel calls; reuses parallel-gate | 2-3 days |
+| C8 | PII redaction middleware | One middleware + regex lib | 1-2 days |
+| F2 | One-click deploys (Railway, Fly.io, Render, Northflank) | Per-platform templates | 1-2 days |
+| F3 | Docker compose with Ollama sidecar | Local dev experience | ½ day |
+| F6 | E2E tests with Playwright | Critical paths only | 1-2 days |
+| F7 | Bundle analyzer in CI | >5% growth flag per PR | ½ day |
+| F8 | Real docs site (Astro + MDX) | Lives at llmhive.dev | 1 week |
+| F9 | Android/Termux install guide | Markdown doc | ½ day |
+| F10 | GitHub Action badge for test count | Cosmetic | 5 min |
+
+**Gated (do not start):** §8 SaaS gate — Stripe + landing page deliberately
+deferred per the original plan. License-key activation (Phase 12) is the
+server-side gate; payment integration is the next step when validation
+warrants.
 
 ---
 
@@ -520,92 +579,83 @@ Only then: pricing, Stripe, hosted offering.
 
 ---
 
-## 10. Execution order (the punchline)
+## 10. Execution order (refreshed 2026-07-29)
 
-Recommended session-by-session cadence. Each session ships 1-3 commits
-of focused work; no context-switching between phases mid-session.
+The original Sessions 1-11 are all **done**. What's left is the residual
+backlog in §0 + the small remaining roadmap items (Phase B/C/F). Reorder
+by ROI / blast radius:
 
-### Session 1 — Preflight + Detection (~1-2 days)
-1. §1 R1 + R2 (delete premium route, strip license plumbing)
-2. §1 R3 (extract unified-key middleware)
-3. §1 R5 + R6 (404 page + skeletons)
-4. §A.1 (Smart Key Detection — server + client)
-- **Exit:** 4 commits, 689+ tests, no behavior regression. New `KeyPasteInput`
-  is wired into the existing Keys page.
+### Session 12 — M-SSE + R4 + R10 (small cleanups, ~1.5 h)
+1. M-SSE — Implement GET /mcp streamable-HTTP SSE (45 min, last post-F7 item)
+2. R4 — `createUser` reuses default org (id 1) for first user (15 min)
+3. R10 — CORS test (15 min)
+- **Exit:** 3 commits, no behavior regression. SSE is spec-compliant,
+  signup no longer spams `organizations` table.
 
-### Session 2 — Keys UI redesign + R7 client tests (~1-2 days)
-1. §1 R7 (Vitest + Testing Library setup + 5 smoke tests)
-2. §A.2 (KeysPage full redesign: KeyPasteInput, ProviderGroup, KeyRow,
-   KeyHealthBadge, EmptyState, search/filter, drag-reorder, per-row
-   re-check)
-- **Exit:** 1-2 commits, 8-10 client tests pass, the keys page feels new.
+### Session 13 — RAG UI (~1-2 h)
+1. New `/dashboard/rag` page: question input, provider picker, reRanker
+   toggle (overlap / cross-encoder), Jina key input, citation list
+2. Wire to `/v1/rag/answer` (L1 backend already shipped)
+- **Exit:** 1-2 commits, end-to-end RAG in the dashboard. The L1 backend
+  has a real consumer for the first time.
 
-### Session 3 — Paid Keys page (~2 days)
-1. §A.3 (paid_keys table, route, router integration, spend tracker,
-   pricing table, PaidKeysPage UI, sidebar + Cmd+K entry)
-- **Exit:** 1-2 commits, paid keys work end-to-end. 700+ tests.
+### Session 14 — Client tests + per-page loading states (~1 day)
+1. R6 — Per-route `loading.tsx` / `error.tsx` in `client/src/pages/*.tsx`
+2. R7 — Client tests for AuthGate, Sidebar, CommandPalette, LiveStats, Toast
+- **Exit:** 1-2 commits, dashboard feels responsive during route changes,
+  critical shell components have regression guards.
 
-### Session 4 — Server cleanups + auto:vision (~1-2 days)
-1. §3 B1-B9 (request log endpoint + UI, auto-/v1/models fetch, prom
-   metrics, structured logs, body limit, free-only enforcement, env
-   plumbing, auto:vision)
-- **Exit:** 1-2 commits, 700+ tests, 4 new pages, 1 new strategy.
+### Session 15 — Router polish (~1 week)
+1. C5 — Per-key weight override (api_keys.weight + UI slider)
+2. C6 — TPM/RPM forecast
+3. C7 — `auto:race` strategy (speculative parallel)
+- **Exit:** 2-3 commits, smarter routing under bursty load.
 
-### Session 5 — More pages + UX polish (~1-2 days)
-1. §A.4 Request Inspector, 404, Saved Prompts, API Tokens UI
-2. §A.4 Onboarding wizard
-- **Exit:** 1-2 commits, 5-7 new pages, 1 new drawer.
+### Session 16 — DX & deploys (~1 week)
+1. F2 — One-click deploys (Railway, Fly.io, Render, Northflank templates)
+2. F3 — Docker compose with Ollama sidecar
+3. F6 — E2E tests with Playwright (critical paths)
+4. F7 — Bundle analyzer in CI
+5. F9 — Termux install guide
+6. F10 — GitHub Action badge for test count
+- **Exit:** 3-5 commits, installable in one command, CI catches regressions.
 
-### Session 6 — Anthropic full + Ollama compat (~3 days)
-1. §5 D1 (Anthropic tools + vision + streaming) — the big one
-2. §5 D2 (Ollama /api/generate)
-- **Exit:** 2-3 commits, Claude Code CLI works end-to-end, 700+ tests.
-
-### Session 7 — Router intelligence (~2 days)
-1. §4 C1 (auto:cost), C2 (sticky-by-prefix), C4 (streaming cache
-   write-through), C5 (per-key weight), C6 (TPM forecast)
-- **Exit:** 1-2 commits, smarter routing, 700+ tests.
-
-### Session 8 — P-Track T3 (12-15 providers, ~one PR each or batched)
-1. §A.5 T3.1-T3.15
-- **Exit:** 1-3 commits, 35+ providers total. **Claim the "largest free
-  pool" title.**
-
-### Session 9 — Eval harness + RAG start (~1 week)
-1. §A.4 Eval page + §4.1 §5 D4 (eval harness backend)
-2. §6 E1 RAG (sqlite-vss, opt-in memory)
-- **Exit:** 2-3 commits, eval leaderboard live, RAG working for one
-  org-scoped vector store.
-
-### Session 10 — Files + multi-modal (~2 weeks)
-1. §6 E2 (file upload + chunk + embed)
-2. §6 E3 (image/audio/video providers — Pollinations + HF + fal.ai)
-- **Exit:** 2-3 commits, RAG with file context, multi-modal inputs work.
-
-### Session 11 — DX & distribution (~1 week)
-1. §7 F1 (npx llmhive init)
-2. §7 F2 (one-click deploys)
-3. §7 F4 (public catalog API)
-4. §7 F5 (OpenAPI spec + docs)
-- **Exit:** 3-4 commits, installable in 1 command.
-
-### Session 12+ — Defer to demand
-- §6 E2-E3 (RAG, files, multi-modal — already in §10)
-- §7 F6-F10 (E2E tests, bundle analyzer, docs site, mobile guide)
-- §8 (SaaS gate)
+### Session 17+ — Defer to demand
+- C8 — PII redaction middleware (opt-in per org)
+- F8 — Real docs site (Astro + MDX at llmhive.dev)
+- §8 — SaaS gate (Stripe + landing page) — explicitly gated on validation
 
 ---
 
 ## 11. Tracking
 
-- This file is the source of truth for "what's next" — supersedes
-  sections of `2026-07-01-best-fork-master-plan.md` for the things it
-  covers in more detail
+- `2026-07-01-best-fork-master-plan.md` is the **executive summary** for
+  new sessions — read it first
+- This file is the **design details** for any remaining item — read it
+  when you pick something from §10
 - After each session, append a "Shipped" entry to
-  `process/status/<DATE>-execution-status.md` with the commits and
-  the next planned session
-- Set up `mavis cron self llmhive-roadmap --every 3d` to keep this
-  on the radar
+  `process/status/<DATE>-*.md` with the commits and the next planned
+  session
+- Set up `mavis cron self llmhive-roadmap --every 3d` to keep this on
+  the radar (replaces the original cron note; same cadence)
+
+---
+
+## Refresh log
+
+### 2026-07-29 — Plan files rewrite (this update)
+- Both this file and `2026-07-01-best-fork-master-plan.md` had drifted
+  from reality: the master plan still listed Phases 1.4-1.10 as pending
+  and the comprehensive roadmap had all of Phases A-F as upcoming.
+- Verified actual state from the git log: all phases (0-7, 9-12) are
+  committed. The two `*Continue*` session picks that prompted the
+  rewrite — Phase 1.5 (`741ab42`) and R1+R2 (`13336c7`) — were both
+  already done.
+- New §0 in this file + new §10 + status table per section.
+- The original design content (§1-§7, appendices) is preserved as the
+  authoritative design reference. §10's "Session 1-11" is replaced with
+  the actual remaining backlog (Session 12-17+).
+- Master plan rewritten as a thin executive summary that points here.
 
 ---
 
@@ -699,5 +749,6 @@ adds to `paid_keys.spend_cents`, and returns 402 if over the cap.
 
 ---
 
-*Last updated: 2026-07-12. Next review: when 3+ phases in this file
-ship, or after 30 days, whichever comes first.*
+*Design updated: 2026-07-12. Status refreshed: 2026-07-29 (see
+Refresh log above). Next review: when 3+ items in the Session 12-17
+backlog ship, or 30 days, whichever comes first.*

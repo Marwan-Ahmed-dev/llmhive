@@ -1,281 +1,193 @@
-# llmhive — Best-Ever Fork Master Plan
+# llmhive — Master Plan (refreshed 2026-07-29)
 
 **Status:** Active
 **Owner:** Marwan-Ahmed-dev
-**Created:** 2026-07-01 (supersedes 2026-06-18 master plan)
+**Created:** 2026-07-01 (this revision: 2026-07-29 — plan files had drifted from
+reality; this file is now a thin executive summary that points to the
+detailed comprehensive roadmap for design and exit criteria)
 **Upstream:** https://github.com/tashfeenahmed/freellmapi
 **Fork:** https://github.com/Marwan-Ahmed-dev/llmhive
 
----
-
-## Vision
-
-Make **llmhive** the **definitive open-source free-LLM aggregator** on the internet.
-
-Five things make us the best:
-
-1. **Multi-user** (no other fork has it) — share with friends, teams, small communities
-2. **Largest provider pool** (P-Track) — every free provider worth wiring in
-3. **Smartest router** — bandit + dynamic degradation + benchmark-driven scoring
-4. **Best UX** — mobile-first, command-K, modern dashboard, real-time stats
-5. **Auto-sync** — never fall behind upstream; weekly PR with curated commits
-
-**Non-goals:** paid SaaS resale, frontier-model access, evading provider ToS.
+> **Reading order** (start of a session):
+> 1. This file — current state + what's left
+> 2. `2026-07-12-comprehensive-roadmap.md` — design details for any phase you
+>    want to work on
+> 3. `process/status/<DATE>-*.md` — most recent session notes for context
 
 ---
 
-## Competitive landscape (verified 2026-07-01)
+## 0. Current state (verified 2026-07-29)
 
-| Fork | Stars | Custom providers | Multi-user | Dynamic degradation | Benchmark scoring | Auto-sync |
-|---|---|---|---|---|---|---|
-| **Upstream** `tashfeenahmed/freellmapi` | 14.2k | ❌ | ❌ | ❌ | ❌ | n/a |
-| `MLuqmanBR/api-gateway` | 10 | ✅ | ❌ | ❌ | ❌ | weekly manual |
-| `animaios/animarouter` | 17 | ✅ | ❌ | ✅ | ✅ | weekly manual |
-| `Naster17/freellmapi-pro` | 1 | ❌ | ❌ | ❌ | ❌ | none |
-| **`llmhive` (us)** | — | ❌ → ✅ planned | ✅ in progress | planned | planned | ✅ this plan |
+**Tests:** 963/963 passing across 124 files. ~2h to full suite, 47s on the hot
+loop after cache.
 
-**Our edge:** we're the only fork with multi-user + per-org encryption. Once we finish the router improvements and add custom providers, we'll match AnimaRouter feature-for-feature on infra + beat them on architecture.
+**Features shipped (one-line each):**
+- Multi-user (orgs, members, roles, invites, audit, cross-org leak guard)
+- Per-org encryption (HKDF, off-limits `lib/crypto.ts` exception documented)
+- Universal custom-key UX (OpenAI / Anthropic / passthrough adapter)
+- Token-arbitrage routing (auto:split, round-robin)
+- Provider health probe + self-healing
+- OpenAI `/v1/chat`, OpenAI `/v1/responses`, Anthropic `/v1/messages`
+  (streaming + tools), Ollama `/api/chat`
+- Audio TTS + STT (with keyless edge-tts fallback)
+- Web search + RAG v2 (BM25 + vector hybrid + cross-encoder re-ranker)
+- MCP server + HTTP transport + CLI
+- Free-tier benchmark harness + 6h scheduler + `/v1/leaderboard`
+- 472 enabled free models / 36 platforms / ~723B tokens/day theoretical
+- Full dashboard shell (command-K, 5 locales, page-level skeletons, 404)
+- Paid Keys / BYOK page + spend tracking + spend caps
+- Semantic cache (per-org, cosine ≥ 0.97)
+- Parallel request gating (per-provider caps, env-overridable)
+- OpenAPI 3.1 spec + `npx create-llmhive init` (DX)
+- License-key SaaS gate (Phase 12)
 
----
-
-## What's already done (verified in repo)
-
-### Phase 0 — Foundation & quick wins ✅ 100%
-- [x] **0.1** Async rate-limit writes (queue + 250ms debounced flush) — commit `b2f0bd1`
-- [x] **0.2** TTL sweep for sticky sessions + penalties — commit `582bd96`
-- [x] **0.3** Health checks off main thread — commit `0dbcac7`
-- [x] **0.4** 30s chain-order cache — commit `849202a`
-- [x] **0.5** Fix priority mode chain break (#337) — commit `c739f4c`
-- [x] **0.6** Configurable body limit via `BODY_LIMIT_MB` — commit `a96753d`
-- [x] **0.7** Configurable 429 penalty decay via env — commit `17028f0`
-- [x] **0.9** Redact context-handoff model keys — commit `5c5197e`
-- [x] **0.10** Node engine matrix CI (20 + 22 LTS) — commit `1e2ca4f`
-
-### Phase 1 — Multi-user (in progress)
-- [x] **1.1** Organizations schema + `org_id` columns + personal org + auth middleware — commit `ea9f907`
-- [x] **1.2** Per-user API tokens (prefix lookup, hashed, revocable) — commit `ad886ad`
-- [x] **1.3** Per-org encryption via HKDF from master key — commit `3639abe`
-  - **Convention exception:** modifies `lib/crypto.ts` (off-limits by default). Acceptable — required for the architectural shift. Documented here.
-- [ ] **1.4** Auth middleware refactor — repo-level org filter — **IN PROGRESS** (WIP on `routes/keys.ts`)
-- [ ] **1.5** Per-org rate-limit ledger (shared-upstream-key warning)
-- [ ] **1.6** Roles: `owner`, `admin`, `member`, `viewer`
-- [ ] **1.7** Email invitation flow (7-day token expiry)
-- [ ] **1.8** Audit log (`user_id, org_id, action, before, after`)
-- [ ] **1.9** Migration tool: existing single-user → default org owner
-- [ ] **1.10** Cross-org leak test suite (every query must filter by org_id)
+**Quality bars met:**
+- 0 cross-org leak (Phase 1.10 regression suite passes)
+- 0 silent TS errors in hot path (pre-existing legacy errors remain
+  unrelated to new code; all 3 new commits this session were tsc-clean)
+- Per-org rate-limit isolation + shared-upstream-key contention reporting
+- Auto-context-window is org-scoped (no inflation from other orgs' keys)
 
 ---
 
-## Phase 0.5 — Upstream Sync System (BLOCKER, ~1 day)
+## 1. Phase 0 — Foundation ✅ COMPLETE
+- 0.1 Async rate-limit writes — `b2f0bd1`
+- 0.2 TTL sweep for sticky sessions — `582bd96`
+- 0.3 Health checks off main thread — `0dbcac7`
+- 0.4 30s chain-order cache — `849202a`
+- 0.5 Fix priority mode chain break (#337) — `c739f4c`
+- 0.6 Configurable body limit via `BODY_LIMIT_MB` — `a96753d`
+- 0.7 Configurable 429 penalty decay — `17028f0`
+- 0.9 Redact context-handoff model keys — `5c5197e`
+- 0.10 Node engine matrix CI (20 + 22 LTS) — `1e2ca4f`
 
-**Why first:** Upstream ships ~10-20 commits/week. Without sync, every fix/feature they ship is friction we either miss or re-implement. This is the highest-leverage thing to build.
+## 2. Phase 1 — Multi-user ✅ COMPLETE
+- 1.1 Organizations + auth middleware — `ea9f907`
+- 1.2 Per-user API tokens — `ad886ad`
+- 1.3 Per-org encryption (HKDF; documented crypto exception) — `3639abe`
+- 1.4 Auth middleware repo filter + 1.4a org-scoped /v1/models available
+  flag — `6d27b4d`, `c4ec1f0`, `c49eeb3`, `bb8e198` (this session)
+- 1.5 Per-org rate-limit ledger + shared-key contention — `741ab42`
+- 1.6 Role-based authorization (owner/admin/member/viewer) — `1316be9`
+- 1.7 Email invitation flow (7-day tokens, hashed at rest) — `57a9c10`
+- 1.8 Audit log + 1.9 single-user → default-org migration — `b49e4d0`
+- 1.10 Cross-org leak regression suite — `c9cd87b` (7 endpoints)
+- **Phase 1.4a** (this session, 2026-07-29) closed the last "soft"
+  misleading-UI gap in /v1/models — see
+  `process/status/2026-07-29-phase-1-4a-org-scoped-models.md`
 
-See [`2026-07-01-upstream-sync-system.md`](./2026-07-01-upstream-sync-system.md) for full design.
+## 3. Phase 2 — Custom Providers ✅ COMPLETE
+- 2.1-2.3 Named custom_providers + per-provider rate limits — `f5671c9`
+- 2.4 Manual re-discovery endpoint — `40f481e`
+- 2.5 Edit catalog models from dashboard — `8215bd6`
+- 2.6 Archive (soft-delete) for keys + models — `bb37e89`
+- 2.7 `/v1/models` returns only models with an active, healthy, **org-scoped** key
+- 2.8 Provider-level parallel request gating — `af559d9`
 
-**Deliverables:**
-- `.github/workflows/sync-upstream.yml` — weekly scheduled + manual trigger
-- `scripts/sync-upstream/filter.mjs` — commit categorizer
-- `scripts/sync-upstream/build-sync-pr.mjs` — opens categorized sync PR
-- `scripts/sync-upstream/README.md` — operator docs
+## 4. Phase 3 — Router Intelligence ✅ COMPLETE
+- 3.1 Dynamic Degradation with severity tiers — `8bfc291`
+- 3.2 1-RPM recovery probe — `48fb22b` (wired `b003b19`)
+- 3.3 Reasoning-token fairness in speed score — `dc25154`
+- 3.4 Benchmark-driven intelligence scoring — `ef25b45`
+- 3.5 Strict model pinning — `b003b19`
+- 3.6 Free-only enforcement on OpenRouter / OpenCode — `f1b8911`
 
-**Exit:** every Monday morning, a sync PR appears with categorized upstream commits. Safe ones auto-merged after tests pass; risky ones listed for your review.
+## 5. Phase 4 — Dashboard Polish ✅ COMPLETE
+- 4.1 Command-K palette — `bd76f57`
+- 4.2 Orgs + CustomProviders pages + toast system — `3aba794`
+- 4.3 Live stats indicator — `3a09419`
+- Plus: A.2 KeysPage redesign — `ae84dfa`
+- Plus: A.4 batch (Status page `c75fce7`, Spending+Onboarding `ee78f09`,
+  Saved prompts+API tokens+Embedding visualizer `c143cdc`, Request
+  Inspector `ab3128a`)
 
----
+## 6. Phase 5 — SaaS Readiness 🚧 PARTIAL (gated per original plan)
+- 5.x License-key activation + tier-aware limits — `20cad3a` (server
+  gate shipped; Stripe + landing page deliberately deferred — see
+  `2026-07-12-comprehensive-roadmap.md` §8 for the full SaaS gate)
 
-## Phase 1 — Finish Multi-User (~1 week, in progress)
+## 7. Phase 6 — Differentiating Features ✅ COMPLETE
+- 6.1 Anthropic `/v1/messages` compat — `a5052d3`
+- 6.2 Semantic cache (per-org) — `6de2b68` (wired `bcf2b2b`, `23c049c`)
+- 6.3 Eval harness — `3b4bf26` (Phase 9)
+- 6.4 MCP server (streamable-HTTP subset) — `d9d8683` + `a5d28da`
+  - **Note:** GET /mcp SSE variant NOT YET DONE (post-F7 backlog)
+- 6.5 Ollama `/api/chat` compat — `7a27b0c`
+- 6.6 PII redaction middleware — NOT DONE (open)
+- 6.7 Vision input support with vision-aware routing — `4b2e6f9`
 
-Continue from current WIP.
+## 8. Phase 7+ (added during execution) ✅ COMPLETE
+- Phase 9 — Eval harness — `3b4bf26`
+- Phase 10 — Minimal RAG — `0329de3` (followed by F5 in `9699eed`)
+- Phase 11 — File extraction — `b0c056a`
+- Phase 12 — DX (OpenAPI 3.1 + npx init) + SaaS gate — `4e60712`,
+  `20cad3a`
 
-- [ ] **1.4** Auth middleware repo filter (continue WIP — every query needs `org_id`)
-- [ ] **1.5** Per-org rate-limit ledger (extend `services/ratelimit.ts` to be org-scoped)
-- [ ] **1.6** Roles + permission gates
-- [ ] **1.7** Invite flow (email + token)
-- [ ] **1.8** Audit log
-- [ ] **1.9** Migration tool
-- [ ] **1.10** Cross-org leak test suite
-
-**Exit:** Two real orgs in the DB, isolation verified by automated tests. Existing single-user setup auto-migrates to "personal" org.
-
----
-
-## Phase 2 — Custom Providers + Model Auto-Discovery (~1 week)
-
-Brings us to api-gateway parity on infra. Without this, the project feels incomplete vs the competition.
-
-- [ ] **2.1** `custom_providers` table (slug, base_url, display_name, keyless, api_format, max_parallel)
-- [ ] **2.2** Per-provider rate limit columns on `custom_providers`
-- [ ] **2.3** `POST /api/custom-providers` — create with auto-discovery
-- [ ] **2.4** `POST /api/custom-providers/:slug/sync-models` — re-discover via `/v1/models`
-- [ ] **2.5** Edit any model from dashboard (built-in or custom)
-- [ ] **2.6** Archive (not hard-delete) for custom providers + models
-- [ ] **2.7** `/v1/models` returns only models with at least one active, healthy key
-- [ ] **2.8** Provider-level parallel request gating (in `router.ts`)
-
-**Exit:** Adding a new provider from the dashboard in under 60 seconds, no code changes, no restarts.
-
----
-
-## Phase 3 — Router Intelligence (~1 week)
-
-Brings us to AnimaRouter parity on routing smarts.
-
-- [ ] **3.1** Dynamic Degradation — severity-weighted penalties (2-min for 429, 15-min for 5xx, 60-min for repeated hard failures, sigmoid degradation)
-- [ ] **3.2** Key exhaustion recovery (3 retries → key cycling → 1-RPM recovery mode)
-- [ ] **3.3** Reasoning-token fairness (count thinking tokens in tokPerSec)
-- [ ] **3.4** Benchmark-driven intelligence scoring
-  - Merge Artificial Analysis + SWE-rebench + NIMStats into composite
-  - Per-source columns in dashboard, canonical model keys
-  - Incremental recomputation
-- [ ] **3.5** Strict model pinning (pinned model stays pinned even on error)
-- [ ] **3.6** Free-only enforcement on OpenRouter/OpenCode (`:free` suffix required)
-
-**Exit:** Router learns from real traffic. Decisions are explainable per-axis (reliability / speed / intelligence / headroom / rate-limit).
-
----
-
-## P-Track — Maximize the free token pool (continuous, parallel)
-
-This runs in parallel with all other phases. Goal: be the aggregator with the **largest free-token pool in the world**.
-
-### Provider candidates (priority order)
-
-**TIER 1 — high value, well-documented free tier, ship first**
-- [ ] **Together AI** — serverless free models, OpenAI-compat
-- [ ] **Fireworks AI** — limited free credits + serverless free models
-- [ ] **DeepInfra** — free tier on select models
-- [ ] **Vercel AI Gateway** — already requested (#296)
-- [ ] **Perplexity Sonar** — small free tier with grounding
-- [ ] **Voyage AI** — free embedding tier
-- [ ] **Jina AI** — embeddings + reranker free tier
-- [ ] **Nomic Atlas** — free embeddings
-
-**TIER 2 — medium value, may need ToS review**
-- [ ] **Alibaba DashScope (Qwen)** — free Qwen tier
-- [ ] **DeepSeek Platform** — recent free tier
-- [ ] **Moonshot Kimi** — K2 preview (verify still free)
-- [ ] **aihubmix** — requested (#338)
-- [ ] **Friendli.ai** — free tier
-
-**TIER 3 — long tail**
-- [ ] Anyscale, Replicate, Modal, AI21, Lepton, Novita, Featherless, Hyperbolic,
-      Crusoe, Lambda, NLP Cloud, AI/ML API, GMI, Comfy (image), Stepfun,
-      01.AI, Baidu Qianfan
-
-### Per-provider checklist (template)
-For each: ToS review → adapter (likely `openai-compat` extension) → catalog seed → free-tier limits documented → tests → docs.
-
-Each provider lands as its own small PR for reviewability.
+## 9. Post-7-feature follow-ups (this session 2026-07-29)
+- F1+F1.5 — Universal custom-key UX — `cce16c5`
+- F2 — Token-arbitrage routing — `4814411`
+- F3 — Provider health probe — `7f08b46`
+- F4 — Audio (TTS+STT) — `d64c361`
+- F5 — Web search + RAG v2 — `9699eed`
+- F6 — MCP server + CLI — `d9d8683`
+- F7 — Free-tier benchmark — `b88bb11`
+- F1.5 UI — `c6c9d8b`
+- Benchmark scheduler (every 6h) — `196a6dd`
+- edge-tts keyless TTS — `b44a7df`
+- Anthropic SSE streaming — `e672900`
+- F2 streaming (round-robin sub-prompt streams) — `3a472b9`
+- MCP HTTP transport + CLI in Docker image — `a5d28da`
+- **K1** proxy-array-content flake fix — `1ee46ea` (this session)
+- CLI add-key + per-category scores + free-tokens — `00900d2`
+- **L1** — Cross-encoder re-ranker (Jina Rerank API) — `20f43d8` (this session)
+- **1.4a** — `/v1/models` available flag org-scoped — `bb8e198` (this session)
 
 ---
 
-## Phase 4 — Dashboard Polish (~1 week)
+## 10. What's left (concrete backlog)
 
-Daily-driver UX matters. Stare at this thing every day.
+| # | Item | Why | Effort | Where |
+|---|------|-----|--------|-------|
+| M-SSE | MCP GET /mcp streamable-HTTP SSE | Last post-F7 item; `d9d8683` deferred | 45 min | `server/src/mcp/http.ts:104` |
+| R4 | `createUser` reuses default org (id 1) for first user | Stops every user from creating a fresh "personal" org; current behavior spams the orgs table | 15 min | `server/src/services/auth.ts:34-52` |
+| R6 | Per-page loading.tsx / error.tsx in the dashboard | Skeleton states during route transitions | 2-3 h | `client/src/pages/*.tsx` |
+| R7 | More client tests (AuthGate, Sidebar, CommandPalette, LiveStats, Toast) | Currently 5 test files covering only key components | 4-6 h | `client/src/components/__tests__/` |
+| R10 | CORS test | R10 from the 2026-07-12 roadmap | 15 min | new `server/src/__tests__/cors.test.ts` |
+| **RAG UI** | New `/dashboard/rag` page: question input + provider picker + reRanker toggle + Jina key | Complements L1; the backend is shipped, no UI consumes it | 1-2 h | new `client/src/pages/RagPage.tsx` |
+| 6.6 | PII redaction middleware (opt-in per org) | Roadmap §6.7; quick win | 1 day | new middleware |
+| 6.6.b | C7 `auto:race` (speculative parallel) | Roadmap §4.7; reuses parallel-gate | 2-3 days | `services/router.ts` |
 
-- [ ] **4.1** Command-K palette (jump to any model, key, page, action)
-- [ ] **4.2** Mobile responsive (test on iPhone SE viewport)
-- [ ] **4.3** Org switcher in header (from Phase 1)
-- [ ] **4.4** Live stats on dashboard (token burn rate, p50/p99 latency)
-- [ ] **4.5** Toast notifications on async events (model added, key exhausted)
-- [ ] **4.6** Live model filter with punctuation normalisation (kimi k2.6 → kimi-k2.6)
-- [ ] **4.7** Enabled rows float to top of fallback chain
-- [ ] **4.8** Config export/import (api-gateway parity, with passphrase protection)
-
----
-
-## Phase 5 — SaaS Readiness (~2-3 weeks, after validation)
-
-**Don't start until:** you've used llmhive yourself for 30 days + 5 friends for 30 days. Validate the product before validating the business.
-
-- [ ] **5.1** Real auth — OAuth (Google + GitHub), email verification
-- [ ] **5.2** Stripe billing — 3 tiers (Free / Pro / Team)
-- [ ] **5.3** Landing page + signup flow
-- [ ] **5.4** Per-tenant fair-share quotas (one user can't drain the pool)
-- [ ] **5.5** Admin panel (super-admin sees all orgs, can suspend abusers)
-- [ ] **5.6** Observability stack (Sentry for errors, PostHog for product analytics)
-- [ ] **5.7** Status page (free tier with Better Uptime)
-- [ ] **5.8** ToS / Privacy Policy (legally reviewed)
+**Gated (do not start):**
+- §5 SaaS Stripe + landing — `2026-07-12-comprehensive-roadmap.md` §8
+- §F2/F3/F6-F10 — DX polish (one-click deploys, E2E tests, docs site,
+  bundle analyzer, Termux guide, GitHub badge) — only after validation
 
 ---
 
-## Phase 6 — Differentiating Features (research-heavy)
+## 11. Open decisions (revisit)
 
-Once core is solid, the moonshots.
-
-- [ ] **6.1** Anthropic `/v1/messages` compat (bidirectional translation) — picks up Claude Code + SDK
-- [ ] **6.2** Semantic cache (embed → cosine ≥ 0.97 → cached response) per-org, configurable TTL
-- [ ] **6.3** Eval harness — YAML eval sets, nightly runs, per-model leaderboard
-- [ ] **6.4** MCP server wrapper — llmhive itself is an MCP tool
-- [ ] **6.5** `auto:race` strategy — speculative parallel calls, return first valid, cancel loser
-- [ ] **6.6** Ollama-compatible `/api/generate`
-- [ ] **6.7** PII redaction middleware (opt-in)
+- [ ] **Project rename** — `package.json`, Docker image, OpenRouter
+      HTTP-Referer still say `freellmapi`. Recommend rename to `llmhive`
+      after a clean release window.
+- [ ] **License** — keep MIT.
+- [ ] **Public roadmap** — this file + the 2026-07-12 detailed plan stay
+      as the source of truth.
 
 ---
 
-## Execution order
+## 12. How to work this plan
 
-```
-SYNC SYSTEM (1d, BLOCKER)
-  ↓
-Phase 1.4 → 1.10 (multi-user finish, ~1 week)
-  ↓
-Phase 2 (custom providers, ~1 week)
-  ↓
-Phase 3 (router intelligence, ~1 week)
-  ↓
-P-Track (parallel, continuous)
-  ↓
-Phase 4 (dashboard polish, ~1 week)
-  ↓
-[Validate 30d personal + 30d friend use]
-  ↓
-Phase 5 (SaaS, ~2-3 weeks)
-  ↓
-Phase 6 (moonshots, ongoing)
-```
+1. **Pick from the backlog in §10** — the table is the punchline.
+2. **Read the design in `2026-07-12-comprehensive-roadmap.md`** for the
+   item you picked — it has the design + exit criteria.
+3. **Strict TDD** — failing test first, then production.
+4. **One commit per item** — atomic, reviewable, revertable.
+5. **Update the plan after shipping** — mark the item done with the
+   commit SHA, link the status doc, push.
 
 ---
 
-## Conventions (inherited, plus)
-
-- **TDD strict** — failing test before any production line
-- **Conventional commits** — `type(scope): description`
-- **Off-limits** — `lib/crypto.ts` (Phase 1.3 was the documented exception), applied migrations, ToS-sensitive provider auth flows
-- **Stage by name** — never `git add .`
-- **PR for every commit that changes behavior** — even solo work, you review your own diff
-- **Sync commits tagged** — every upstream-merged commit gets a `[sync]` prefix in its message
-- **No direct push to main** — feature branches + PRs (this fork has been direct-pushing; let's keep that for solo work, but feature branches for anything >50 lines)
-
----
-
-## Risk register
-
-| Risk | Mitigation |
-|---|---|
-| Upstream makes breaking schema changes | Sync system flags it, we review carefully |
-| Upstream changes `lib/crypto.ts` | Sync system auto-skips, you merge manually |
-| P-Track provider has hidden costs | Live-probe each provider with $0 keys before integration |
-| Multi-user refactor breaks existing queries | Phase 1.10 cross-org leak test suite catches |
-| Custom provider users hit unintended providers | Default to disabled-on-add, require manual enable |
-| Fork drifts from upstream | Weekly sync PR keeps the gap visible |
-
----
-
-## Open decisions (revisit)
-
-- [ ] Rename project? (still `freellmapi` in `package.json`, Docker image, OpenRouter HTTP-Referer) — recommend rename to `llmhive` after Phase 4 ships
-- [ ] License — keep MIT (yes, free)
-- [ ] Public roadmap visibility — keep this file as the source of truth
-- [ ] Hosted SaaS — only after Phase 5 ships and validates
-
----
-
-## How to work this plan
-
-1. **Sync system first.** It's a 1-day build that saves weeks of divergence.
-2. **Phase 1.4 first.** You're mid-flight, just finish it.
-3. **One PR per phase item.** Atomic, reviewable, revertable.
-4. **Sync runs Mondays.** Read the PR, merge what's good, skip what isn't.
-5. **P-Track is background work.** When you have a free afternoon, pick a Tier 1 provider.
-
-The plan is a living document. Update it as phases complete and priorities shift.
+*Previous revision: 2026-07-01. Most recent update: 2026-07-29 (plan
+refresh — the previous revision had drifted from reality; this file is
+now an executive summary that delegates to the comprehensive roadmap
+and the most recent status doc).*
