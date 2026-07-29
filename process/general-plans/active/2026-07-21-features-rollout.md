@@ -183,5 +183,6 @@ Per-feature checklist (every feature):
 
 | # | Item | Status | Commit | Notes |
 |---|------|--------|--------|-------|
-| L1 | RAG v2 cross-encoder re-ranker (Jina Rerank API) | ✅ Done | (this session) | opt-in via `reRanker: 'cross-encoder'` + `jinaApiKey`; overlap stays default; never throws (falls through to overlap on any failure). Status doc: `process/status/2026-07-29-l1-reranker.md`. |
+| L1 | RAG v2 cross-encoder re-ranker (Jina Rerank API) | ✅ Done | 20f43d8 | opt-in via `reRanker: 'cross-encoder'` + `jinaApiKey`; overlap stays default; never throws (falls through to overlap on any failure). Status doc: `process/status/2026-07-29-l1-reranker.md`. |
 | K1 | Flake fix in proxy-array-content test | ✅ Done | 1ee46ea | loopback-aware `global.fetch` mock; 18 tests 1.29s (was 8.6s); full suite 47.88s clean. |
+| 1.4a | `/v1/models` available flag is org-scoped | ✅ Done | (this session) | Subquery now filters `api_keys` by `k.org_id`; auto's advertised context window no longer inflated by other orgs' keys. Status doc: `process/status/2026-07-29-phase-1-4a-org-scoped-models.md`. |

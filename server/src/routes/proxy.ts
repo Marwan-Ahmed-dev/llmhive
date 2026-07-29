@@ -135,14 +135,24 @@ proxyRouter.get('/models', (req: Request, res: Response) => {
   // what's connected vs. disabled/keyless (#242). `?available=true` (alias
   // `?connected=true`) narrows the list to only models that can serve a request
   // right now — the previous default behavior. `available` is computed as
-  // "enabled AND an enabled key can serve it"; dedup prefers an available
-  // instance of a model id over a disabled/keyless one.
+  // "enabled AND an enabled key owned by the current org can serve it" (Phase
+  // 1.4a — was previously global, which leaked other orgs' keys into the
+  // availability flag). Dedup prefers an available instance of a model id over
+  // a disabled/keyless one.
+  //
+  // Phase 1.4a: the `available` subquery now filters api_keys by `k.org_id =
+  // ?` so a model is only reported "available" if the current org can actually
+  // serve it. `req.orgId` is resolved by the unified-key auth middleware
+  // (the org with the most keys, or the operator's personal org in a
+  // single-user install).
+  const orgId = req.orgId ?? 1;
   const availableExpr = `
     (CASE WHEN m.enabled = 1 AND m.archived = 0 AND EXISTS (
         SELECT 1 FROM api_keys k
         WHERE k.platform = m.platform
           AND k.enabled = 1
           AND k.archived = 0
+          AND k.org_id = ?
           AND (m.key_id IS NULL OR k.id = m.key_id)
       ) THEN 1 ELSE 0 END)`;
   const db = getDb();
@@ -161,7 +171,7 @@ proxyRouter.get('/models', (req: Request, res: Response) => {
     )
     WHERE rn = 1
     ORDER BY available DESC, enabled DESC, intelligence_rank ASC, id ASC
-  `).all() as ModelListRow[];
+  `).all(orgId, orgId) as ModelListRow[];
 
   const q = String(req.query.available ?? req.query.connected ?? '').toLowerCase();
   const onlyAvailable = q === '1' || q === 'true' || q === 'yes';
