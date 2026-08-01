@@ -30,7 +30,17 @@ export function userCount(): number {
   return row.c;
 }
 
-/** Create a user. Throws { code: 'email_taken' } if the email already exists. */
+/**
+ * Create a user. Throws { code: 'email_taken' } if the email already exists.
+ *
+ * R4 (2026-07-29 plan refresh): the very first user of a fresh
+ * install reuses the default personal org that migrations create on
+ * bootstrap (id 1), instead of inserting a fresh "personal" row
+ * every signup. This keeps a single-user self-host to one org row
+ * (matching what the operator's UI shows), and the second-and-onward
+ * users in a multi-tenant install still get their own personal
+ * org — they're a new tenant, not the operator.
+ */
 export function createUser(email: string, password: string): SessionUser {
   const db = getDb();
   const normalized = normalizeEmail(email);
@@ -40,12 +50,36 @@ export function createUser(email: string, password: string): SessionUser {
     err.code = 'email_taken';
     throw err;
   }
+  // Snapshot the user count BEFORE we insert — the first user is
+  // "no users exist yet", not "this user exists".
+  const isFirstUser = userCount() === 0;
   const result = db.prepare('INSERT INTO users (email, password_hash) VALUES (?, ?)')
     .run(normalized, hashPassword(password));
   const userId = Number(result.lastInsertRowid);
-  // Create default personal organization and associate user as owner
-  const orgResult = db.prepare('INSERT INTO organizations (name) VALUES (?)').run('personal');
-  const orgId = Number(orgResult.lastInsertRowid);
+  // Reuse the default personal org (id 1) for the very first user;
+  // create a fresh personal org for every subsequent signup.
+  let orgId: number;
+  if (isFirstUser) {
+    // The default personal org was created by migrations on bootstrap.
+    // Look it up rather than assuming id=1 in case a future migration
+    // changes the seed.
+    const def = db
+      .prepare("SELECT id FROM organizations WHERE name = 'personal' ORDER BY id ASC LIMIT 1")
+      .get() as { id: number } | undefined;
+    if (def) {
+      orgId = def.id;
+    } else {
+      const orgResult = db
+        .prepare("INSERT INTO organizations (name) VALUES ('personal')")
+        .run();
+      orgId = Number(orgResult.lastInsertRowid);
+    }
+  } else {
+    const orgResult = db
+      .prepare("INSERT INTO organizations (name) VALUES ('personal')")
+      .run();
+    orgId = Number(orgResult.lastInsertRowid);
+  }
   db.prepare('INSERT INTO org_members (user_id, org_id, role) VALUES (?, ?, ?)')
     .run(userId, orgId, 'owner');
   return { userId, email: normalized };
