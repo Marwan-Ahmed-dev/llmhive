@@ -120,4 +120,51 @@ describe('MCP HTTP transport (post-F6)', () => {
     expect(status).toBe(405);
     expect(body.error.message).toMatch(/GET not supported/);
   });
+
+  it('GET /mcp returns 405 when Accept is not text/event-stream', async () => {
+    // Browser fetches that don't opt in via Accept should still see 405,
+    // not an open stream. The streamable-HTTP spec is opt-in.
+    const { status, body } = await callJson(app, 'GET', '/mcp', undefined, { Accept: 'application/json' });
+    expect(status).toBe(405);
+    expect(body.error.message).toMatch(/GET not supported/);
+  });
+
+  it('GET /mcp with Accept: text/event-stream opens a streamable SSE response', async () => {
+    // Streamable-HTTP spec: GET with the right Accept opens a long-lived
+    // text/event-stream. We send a hello notification immediately, then
+    // heartbeats. The test reads the first chunk and aborts so the test
+    // doesn't hang on the open connection.
+    const server = app.listen(0);
+    await new Promise((r) => server.once('listening', r));
+    const addr = server.address() as { port: number };
+    const ac = new AbortController();
+    const res = await fetch(`http://127.0.0.1:${addr.port}/mcp`, {
+      method: 'GET',
+      headers: { Accept: 'text/event-stream' },
+      signal: ac.signal,
+    });
+    try {
+      expect(res.status).toBe(200);
+      expect(res.headers.get('content-type')).toMatch(/^text\/event-stream/);
+      // Read the first chunk — should contain the hello SSE event.
+      const reader = res.body!.getReader();
+      const { value } = await reader.read();
+      const text = new TextDecoder().decode(value);
+      expect(text).toMatch(/^event: message/);
+      expect(text).toMatch(/data: /);
+      // The hello payload identifies the server so MCP clients can show
+      // which llmhive instance they're connected to.
+      const dataLine = text.split('\n').find((l) => l.startsWith('data: '))!;
+      const payload = JSON.parse(dataLine.slice('data: '.length));
+      expect(payload.jsonrpc).toBe('2.0');
+      expect(payload.params.serverInfo.name).toBe('llmhive');
+      // Abort the request so the test doesn't hang on the long-lived
+      // stream. The server's `req.on('close')` should clear the
+      // heartbeat timer.
+      await reader.cancel();
+    } finally {
+      ac.abort();
+      await new Promise<void>((r) => server.close(() => r()));
+    }
+  });
 });

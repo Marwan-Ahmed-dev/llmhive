@@ -7,10 +7,14 @@
  * surface for Claude Desktop; this is a convenience endpoint.
  *
  * Spec coverage: MCP "streamable-HTTP" is a single endpoint that
- * accepts JSON-RPC requests over HTTP. Full spec also includes
- * server-sent events for streaming + push notifications; we don't
- * implement that yet (the test suite expects `GET /mcp` to return
- * 405) — JSON-RPC over POST is enough for current MCP clients.
+ * accepts JSON-RPC requests over HTTP. We implement:
+ *   - `POST /mcp`        JSON-RPC requests + notifications
+ *   - `GET /mcp` (SSE)   long-lived `text/event-stream` for
+ *                        server-initiated notifications + heartbeats
+ *   - `OPTIONS /mcp`     CORS preflight for browser-based clients
+ * The stdio transport (server.ts) is still the primary surface for
+ * Claude Desktop; the HTTP transport is a convenience for web-based
+ * MCP clients (browser extensions, web IDEs, Cursor's HTTP mode).
  *
  * The endpoint mirrors the JSON-RPC error shape used by the stdio
  * transport (`handleMcpRequest`); we wrap the same router with
@@ -19,7 +23,7 @@
  * payload expected).
  */
 import { Router, type Request, type Response } from 'express';
-import { handleMcpRequest, type JsonRpcRequest, type JsonRpcResponse } from './server.js';
+import { handleMcpRequest, getMcpServerInfo, type JsonRpcRequest, type JsonRpcResponse } from './server.js';
 
 export const mcpHttpRouter = Router();
 
@@ -98,13 +102,49 @@ mcpHttpRouter.post('/mcp', (req: Request, res: Response) => {
   }
 });
 
-// GET is reserved for the streamable-HTTP SSE variant (server-initiated
-// notifications + long-lived stream subscriptions). Not implemented yet;
-// returning 405 is the honest answer.
-mcpHttpRouter.get('/mcp', (_req: Request, res: Response) => {
-  res.status(405).json({
+// GET is reserved for the streamable-HTTP SSE variant. Clients that
+// opt in via `Accept: text/event-stream` get a long-lived
+// `text/event-stream` connection we use to push server-initiated
+// JSON-RPC notifications. We immediately emit a hello notification
+// (server info) so the client knows the stream is alive, then
+// heartbeat every 15s to keep middleboxes from closing the connection.
+// The stream stays open until the client disconnects; the heartbeat
+// timer is cleared on `req.close` so we don't leak intervals.
+const SSE_HEARTBEAT_MS = 15_000;
+mcpHttpRouter.get('/mcp', (req: Request, res: Response) => {
+  const accept = (req.headers['accept'] ?? '').toLowerCase();
+  if (!accept.includes('text/event-stream')) {
+    res.status(405).json({
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32000, message: 'GET not supported on /mcp — use POST for JSON-RPC requests, or send `Accept: text/event-stream` for the streamable-HTTP SSE variant' },
+    });
+    return;
+  }
+  res.status(200);
+  res.setHeader('Content-Type', 'text/event-stream');
+  res.setHeader('Cache-Control', 'no-cache, no-transform');
+  res.setHeader('Connection', 'keep-alive');
+  res.setHeader('X-Accel-Buffering', 'no'); // disable nginx buffering when proxied
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.flushHeaders();
+
+  // Hello event — identifies the server so MCP clients can show which
+  // llmhive instance the stream is bound to.
+  const hello = {
     jsonrpc: '2.0',
-    id: null,
-    error: { code: -32000, message: 'GET not supported on /mcp — streamable-HTTP SSE is not yet implemented; use POST for JSON-RPC requests, or use the stdio transport for streaming' },
+    method: 'notifications/server-info',
+    params: { serverInfo: getMcpServerInfo() },
+  };
+  res.write(`event: message\ndata: ${JSON.stringify(hello)}\n\n`);
+
+  // Heartbeat comments (lines starting with `:` are ignored by EventSource
+  // clients but keep the TCP connection warm through proxies).
+  const heartbeat = setInterval(() => {
+    res.write(`: heartbeat ${Date.now()}\n\n`);
+  }, SSE_HEARTBEAT_MS);
+
+  req.on('close', () => {
+    clearInterval(heartbeat);
   });
 });
