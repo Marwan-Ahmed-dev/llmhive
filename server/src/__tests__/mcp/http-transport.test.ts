@@ -115,7 +115,11 @@ describe('MCP HTTP transport (post-F6)', () => {
     server.close();
   });
 
-  it('GET /mcp returns 405 (GET is for streamable-HTTP SSE; not implemented yet)', async () => {
+  it('GET /mcp returns 405 when no Accept header is sent (streamable-HTTP is opt-in)', async () => {
+    // The streamable-HTTP GET endpoint is opt-in via `Accept: text/event-stream`.
+    // A bare GET (no Accept, or Accept for some other content type) is
+    // still a 405 with a JSON-RPC error envelope so non-SSE clients get a
+    // clear "use POST or set Accept: text/event-stream" hint.
     const { status, body } = await callJson(app, 'GET', '/mcp');
     expect(status).toBe(405);
     expect(body.error.message).toMatch(/GET not supported/);
