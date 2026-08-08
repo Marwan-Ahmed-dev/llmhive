@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll } from 'vitest';
+import { describe, it, expect, beforeAll, vi } from 'vitest';
 import type { Express } from 'express';
 import { createApp } from '../../app.js';
 import { initDb, getDb } from '../../db/index.js';
 import { migrateDbSchema } from '../../db/migrations.js';
+import * as keyDetector from '../../services/key-detector.js';
 
 // Phase A.1 (2026-07-12): integration test for the /api/keys/detect
 // endpoint. The keys-router test is mounted behind requireAuth, so we go
@@ -104,21 +105,36 @@ describe('GET /api/keys/detect (Smart Key Detection)', () => {
   });
 
   it('with probe=1 on an ambiguous sk- key, returns the prefix-only match when the probe fails', async () => {
-    // sk-fake… won't probe successfully (no real provider). The route must
-    // fall back to the prefix-only top match, not 500.
-    const { status, body } = await callJson(
-      app,
-      'GET',
-      '/api/keys/detect?key=' + encodeURIComponent('sk-fake1234567890abcdef1234567890abcdef1234567890ab') + '&probe=1',
-      undefined,
-      { Authorization: `Bearer ${sessionToken}` },
-    );
-    expect(status).toBe(200);
-    // The top match should still be one of the OpenAI-compat candidates
-    // (the probe didn't confirm any one, so the UI shows the prefix guess).
-    expect(['openai', 'together', 'fireworks', 'deepinfra', 'deepseek',
-            'dashscope', 'aihubmix', 'moonshot-cn', 'friendli',
-            'vercel', 'llm7']).toContain(body.matches[0].platform);
-    expect(body.matches[0].confidence).toBe('low');
+    // The probe path is real network code (up to 3 sequential fetches with
+    // 3s timeouts). For this test we stub the probe to reject so the route
+    // exercises its "probe failed → fall back to prefix" branch without
+    // waiting for the worst-case 9s of network. The fallback path itself
+    // is what we're asserting on.
+    const probeSpy = vi.spyOn(keyDetector, 'probeAmbiguousOpenAICompat')
+      .mockRejectedValueOnce(new Error('probe disabled in test'));
+    try {
+      const { status, body } = await callJson(
+        app,
+        'GET',
+        '/api/keys/detect?key=' + encodeURIComponent('sk-fake1234567890abcdef1234567890abcdef1234567890ab') + '&probe=1',
+        undefined,
+        { Authorization: `Bearer ${sessionToken}` },
+      );
+      expect(status).toBe(200);
+      // The top match should still be one of the OpenAI-compat candidates
+      // (the probe didn't confirm any one, so the UI shows the prefix guess).
+      expect(['openai', 'together', 'fireworks', 'deepinfra', 'deepseek',
+              'dashscope', 'aihubmix', 'moonshot-cn', 'friendli',
+              'vercel', 'llm7']).toContain(body.matches[0].platform);
+      expect(body.matches[0].confidence).toBe('low');
+      // The route reports the probe error so the UI can show "probe failed
+      // (probe disabled in test)" alongside the prefix guess.
+      expect(body.probed).toBe(false);
+      expect(body.probeError).toMatch(/probe disabled in test/);
+      // Sanity: the stubbed probe was actually called.
+      expect(probeSpy).toHaveBeenCalledTimes(1);
+    } finally {
+      probeSpy.mockRestore();
+    }
   });
 });
