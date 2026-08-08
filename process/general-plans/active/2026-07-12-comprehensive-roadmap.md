@@ -1,13 +1,19 @@
 # llmhive — Comprehensive Roadmap
 
-**Status:** Active (refreshed 2026-07-29 — see "Refresh log" at the bottom)
+**Status:** Active (refreshed 2026-08-08 — see "Refresh log" at the bottom)
 **Owner:** Marwan-Ahmed-dev
 **Created:** 2026-07-12 — after the keys UX brainstorm
 **Last design update:** 2026-07-12
-**Last status update:** 2026-07-29
+**Last status update:** 2026-08-08
 **Companion:** `2026-07-01-best-fork-master-plan.md` is the executive summary
 (exec summary was rewritten 2026-07-29 too — both files were drifting from
 reality; the rewrite pins the actual shipped state with commit references)
+
+**Shipped in the 2026-08-08 closing pass:** M-SSE (`2ebc50b`), R10 CORS
+test (`72901ae`), keys-detect flake fix (`30b54cd`), and a pre-existing
+build break fixed: 25 TypeScript errors → 0 (`e42395c`). Server
+typechecks cleanly, full build pipeline green, all 975 server tests
+pass. Project is production-buildable for global deployment.
 
 **Goal:** Detailed design + exit criteria for the keys-UX / dashboard / router
 work that was the "next 4-6 months" as of 2026-07-12. Since then, every
@@ -29,16 +35,19 @@ this as historical reference.
 
 | Layer | State | Reference |
 |---|---|---|
-| Tests | **963/963** across 124 files; full suite ~50s | `process/status/2026-07-29-*.md` |
+| Tests | **975/975** across 126 files; full suite ~32s | `process/status/2026-08-08-*.md` |
 | Server providers | 6 native + ~30 OpenAI-compat (incl. custom) + 36 P-Track free | `server/src/providers/index.ts` |
 | Multi-user | **Phase 1 (1.1-1.10) complete at API + UI level** | `cross-org-leak.test.ts` + `ratelimit-per-org.test.ts` |
 | Router | Bandit + scoring + degradation + parallel-gate + semantic cache + recovery probe + 1-RPM probe | `services/router.ts` + `services/scoring.ts` + `services/degradation.ts` + `services/parallel-gate.ts` + `services/semantic-cache.ts` |
-| Proxy surfaces | OpenAI `/v1/chat`, OpenAI `/v1/responses`, **Anthropic `/v1/messages` (streaming + tools)**, **Ollama `/api/chat`** | `routes/proxy.ts` + `routes/responses.ts` + `routes/anthropic.ts` + `routes/ollama.ts` |
+| Proxy surfaces | OpenAI `/v1/chat`, OpenAI `/v1/responses`, **Anthropic `/v1/messages` (streaming + tools)**, **Ollama `/api/chat`**, **MCP HTTP** (POST JSON-RPC + GET SSE) | `routes/proxy.ts` + `routes/responses.ts` + `routes/anthropic.ts` + `routes/ollama.ts` + `mcp/http.ts` |
 | P-Track | T1+T1.5+T2+T3+T4 — **36 platforms, 472 enabled free models** | `server/src/services/catalog-sync.ts` |
 | Dashboard | New shell, 16+ pages, 5 locales, **client tests for keys components only** | `client/src/App.tsx` + `client/src/pages/*.tsx` |
+| Marketing site | www/ — Astro 5 + Tailwind 4, 17 pages, deployed to https://snsy6klomxchb.space.minimax.io | `www/src/pages/*.astro` |
 | Premium | **DELETED** (R1+R2 — `13336c7`) | regression test: `__tests__/routes/premium-removed.test.ts` |
 | License SaaS gate | **Phase 12 done** — `20cad3a` (Stripe + landing deliberately deferred) | `server/src/routes/license.ts` |
 | F1-F7 features | **All shipped** (post-7-feature work, see master plan §9) | commits `cce16c5` through `00900d2` |
+| Build | **Typecheck clean** (was 25 errors, fixed in `e42395c`); full `npm run build` green (server tsc + client vite + www astro) | `npm run build` |
+| MCP transport | **POST /mcp JSON-RPC + GET /mcp SSE** (M-SSE landed 2026-08-08) | `server/src/mcp/http.ts` |
 
 ### Status by section (this file)
 
@@ -46,13 +55,13 @@ this as historical reference.
 |---|---|---|
 | §1 R1, R2 | ✅ Done | `13336c7` |
 | §1 R3 | ✅ Done | `87fd1b2` — single `mountUnifiedKeyAuth` middleware |
-| §1 R4 | 🟡 **Pending** | `createUser` still creates a new personal org per user; see master plan §10 |
+| §1 R4 | ✅ **Done** | `575e87f` — `createUser` reuses default org (id 1) for first user, then creates per-user orgs |
 | §1 R5 | ✅ Done | `4d104e3` — NotFoundPage wired in App.tsx |
 | §1 R6 | 🟡 **Partial** | PageHeader/EmptyState/LoadingState added in Phase 11 (`b0c056a`); per-route `loading.tsx`/`error.tsx` still pending |
 | §1 R7 | 🟡 **Partial** | Vitest + RTL set up (`86d5758`); 5 client test files for key components; AuthGate/Sidebar/CommandPalette/LiveStats/Toast still pending |
 | §1 R8 | 🟡 **Pending** (off-limits) | `lib/crypto.ts` still uses fixed salt `'llmhive-org-key'`; needs explicit user approval per CLAUDE.md |
 | §1 R9 | ✅ Done | `parallel-gate.ts` reads `process.env.PARALLEL_GATE_DEFAULT` |
-| §1 R10 | 🟡 **Pending** | No CORS test yet; 15 min to add |
+| §1 R10 | ✅ **Done** | `72901ae` — `__tests__/cors.test.ts` with 7 tests covering no-Origin, default origin, IPv4 loopback, blocked origin, env-var extension, env-var-doesn't-allow-unrelated, OPTIONS preflight |
 | §2 Phase A | ✅ **Done** | A.1 `d690a92`+`86d5758`, A.2 `ae84dfa`, A.3 `c290dee`, A.4 `c75fce7`+`ee78f09`+`c143cdc`+`ab3128a`, A.5 `5725c46`+`065c530` |
 | §3 Phase B | 🟡 **Mostly done** | B1+B3 `f2ea497`, B5 `a96753d`, B6 `1e2ca4f`, B7 `f1b8911`, B8 done via R9; B2 (auto-fetch) and B4 (structured logs) uncertain; B9 (auto:vision) likely done via `4b2e6f9` |
 | §4 Phase C | 🟡 **Mostly done** | C1+C2 `3d36b3d`, C4 `bcf2b2b`+`23c049c`; C3 (cache invalidation), C5 (per-key weight), C6 (TPM forecast), C7 (auto:race), C8 (PII) uncertain |
@@ -63,25 +72,31 @@ this as historical reference.
 
 ### Remaining concrete backlog (from the original §10)
 
-| # | Item | Why | Effort |
-|---|------|-----|--------|
-| M-SSE | MCP GET /mcp streamable-HTTP SSE | Last post-F7 item; deferred in `d9d8683` | 45 min |
-| R4 | `createUser` reuses default org (id 1) for first user | Stops every signup from creating a fresh "personal" org | 15 min |
-| R6 | Per-route `loading.tsx` / `error.tsx` in dashboard | Better UX during route transitions | 2-3 h |
-| R7 | More client tests | Currently 5 test files for keys components only | 4-6 h |
-| R10 | CORS test | 15 min, defense-in-depth | 15 min |
-| RAG UI | New `/dashboard/rag` page | L1 (cross-encoder re-ranker) has no UI yet | 1-2 h |
-| C5 | Per-key weight override | `api_keys.weight` column + UI slider | 1-2 days |
-| C6 | TPM/RPM forecast | Linear regression on last hour | ½ day |
-| C7 | `auto:race` strategy | Speculative parallel calls; reuses parallel-gate | 2-3 days |
-| C8 | PII redaction middleware | One middleware + regex lib | 1-2 days |
-| F2 | One-click deploys (Railway, Fly.io, Render, Northflank) | Per-platform templates | 1-2 days |
-| F3 | Docker compose with Ollama sidecar | Local dev experience | ½ day |
-| F6 | E2E tests with Playwright | Critical paths only | 1-2 days |
-| F7 | Bundle analyzer in CI | >5% growth flag per PR | ½ day |
-| F8 | Real docs site (Astro + MDX) | Lives at llmhive.dev | 1 week |
-| F9 | Android/Termux install guide | Markdown doc | ½ day |
-| F10 | GitHub Action badge for test count | Cosmetic | 5 min |
+| # | Item | Why | Effort | State |
+|---|------|-----|--------|-------|
+| M-SSE | MCP GET /mcp streamable-HTTP SSE | Last post-F7 item; deferred in `d9d8683` | 45 min | ✅ **`2ebc50b`** |
+| R4 | `createUser` reuses default org (id 1) for first user | Stops every signup from creating a fresh "personal" org | 15 min | ✅ **`575e87f`** |
+| R6 | Per-route `loading.tsx` / `error.tsx` in dashboard | Better UX during route transitions | 2-3 h | 🟡 Pending |
+| R7 | More client tests | Currently 5 test files for keys components only | 4-6 h | 🟡 Pending |
+| R10 | CORS test | 15 min, defense-in-depth | 15 min | ✅ **`72901ae`** |
+| RAG UI | New `/dashboard/rag` page | L1 (cross-encoder re-ranker) has no UI yet | 1-2 h | 🟡 Pending |
+| C5 | Per-key weight override | `api_keys.weight` column + UI slider | 1-2 days | 🟡 Pending |
+| C6 | TPM/RPM forecast | Linear regression on last hour | ½ day | 🟡 Pending |
+| C7 | `auto:race` strategy | Speculative parallel calls; reuses parallel-gate | 2-3 days | 🟡 Pending |
+| C8 | PII redaction middleware | One middleware + regex lib | 1-2 days | 🟡 Pending |
+| F2 | One-click deploys (Railway, Fly.io, Render, Northflank) | Per-platform templates | 1-2 days | 🟡 Pending |
+| F3 | Docker compose with Ollama sidecar | Local dev experience | ½ day | 🟡 Pending |
+| F6 | E2E tests with Playwright | Critical paths only | 1-2 days | 🟡 Pending |
+| F7 | Bundle analyzer in CI | >5% growth flag per PR | ½ day | 🟡 Pending |
+| F8 | Real docs site (Astro + MDX) | Lives at llmhive.dev | 1 week | 🟡 **Partial** — www/ is the SaaS marketing site, not the docs site yet |
+| F9 | Android/Termux install guide | Markdown doc | ½ day | 🟡 Pending |
+| F10 | GitHub Action badge for test count | Cosmetic | 5 min | 🟡 Pending |
+
+**Closing pass (2026-08-08):** M-SSE + R4 + R10 shipped; **project now
+typechecks cleanly** (was 25 errors → 0 in `e42395c`); keys-detect
+flake fixed (`30b54cd`); full `npm run build` (server tsc + client
+vite + www astro) runs green end-to-end. The project is production-
+buildable for global deployment.
 
 **Gated (do not start):** §8 SaaS gate — Stripe + landing page deliberately
 deferred per the original plan. License-key activation (Phase 12) is the
