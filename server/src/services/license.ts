@@ -142,20 +142,26 @@ export function activateLicense(orgId: number, key: string, verify: LicenseVerif
   if (!verify.ok || !verify.tier || !verify.payload) {
     throw new Error(`cannot activate invalid key: ${verify.reason}`)
   }
+  // After the guard above, payload is defined — pull it into a local so
+  // the rest of the function can reference it without re-narrowing at
+  // every use site (TS doesn't always preserve the narrowing across
+  // property accesses inside nested function bodies).
+  const payload = verify.payload;
+  const tier = verify.tier;
   const db = getDb()
   const tx = db.transaction(() => {
-    db.prepare('UPDATE organizations SET tier = ? WHERE id = ?').run(verify.tier, orgId)
+    db.prepare('UPDATE organizations SET tier = ? WHERE id = ?').run(tier, orgId)
     db.prepare(`
       INSERT INTO license_keys (org_id, tier, key_hash, label, activated_at, expires_at)
       VALUES (?, ?, ?, ?, datetime('now'), ?)
-    `).run(orgId, verify.tier, hashKey(key), verify.payload.label, verify.payload.exp === 0 ? null : new Date(verify.payload.exp * 1000).toISOString())
+    `).run(orgId, tier, hashKey(key), payload.label, payload.exp === 0 ? null : new Date(payload.exp * 1000).toISOString())
     db.prepare(`
       INSERT INTO license_activations (org_id, key_label, tier, source, ip, user_agent, activated_at)
       VALUES (?, ?, ?, 'manual', ?, ?, datetime('now'))
-    `).run(orgId, verify.payload.label, verify.tier, ip, ua)
+    `).run(orgId, payload.label, tier, ip, ua)
   })
   tx()
-  return { tier: verify.tier, label: verify.payload.label }
+  return { tier, label: payload.label }
 }
 
 function hashKey(key: string): string {

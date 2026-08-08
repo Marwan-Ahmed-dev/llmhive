@@ -63,7 +63,12 @@ function withDb<T>(fn: (db: RateLimitDb) => T): T | undefined {
 interface PendingUsageEvent {
   platform: string;
   modelId: string;
-  keyId: number;
+  /**
+   * `null` for keyless providers / image-gen calls that have no per-key
+   * quota (pollinations, fal, replicate etc.). Stored as a nullable column
+   * in `usage_events`; rolled up to the org-level counter.
+   */
+  keyId: number | null;
   orgId: number;
   kind: UsageKind;
   tokens: number;
@@ -80,7 +85,7 @@ let usagePruneCountForTests = 0;
 function queueUsage(
   platform: string,
   modelId: string,
-  keyId: number,
+  keyId: number | null,
   orgId: number,
   kind: UsageKind,
   tokens: number,
@@ -152,7 +157,7 @@ export function __resetUsagePruneCountForTests(): void {
 function queuedCount(
   platform: string,
   modelId: string,
-  keyId: number,
+  keyId: number | null,
   orgId: number,
   kind: UsageKind,
   windowMs: number,
@@ -202,7 +207,7 @@ function queuedProviderRequestCount(
 function countPersistedRequests(
   platform: string,
   modelId: string,
-  keyId: number,
+  keyId: number | null,
   orgId: number,
   windowMs: number,
   now: number,
@@ -227,7 +232,7 @@ function countPersistedRequests(
 function sumPersistedTokens(
   platform: string,
   modelId: string,
-  keyId: number,
+  keyId: number | null,
   orgId: number,
   windowMs: number,
   now: number,
@@ -264,7 +269,7 @@ function memoryTokenCount(key: string, windowMs: number, now: number): number {
 function requestCount(
   platform: string,
   modelId: string,
-  keyId: number,
+  keyId: number | null,
   orgId: number,
   windowMs: number,
   now: number,
@@ -278,7 +283,7 @@ function requestCount(
 function tokenCount(
   platform: string,
   modelId: string,
-  keyId: number,
+  keyId: number | null,
   orgId: number,
   windowMs: number,
   now: number,
@@ -496,7 +501,7 @@ export function getSharedKeyContention(
 export function recordRequest(
   platform: string,
   modelId: string,
-  keyId: number,
+  keyId: number | null,
   orgId: number,
 ) {
   const now = Date.now();
@@ -513,7 +518,7 @@ export function recordRequest(
 export function recordTokens(
   platform: string,
   modelId: string,
-  keyId: number,
+  keyId: number | null,
   orgId: number,
   tokens: number,
 ) {
@@ -546,7 +551,7 @@ const COOLDOWN_DURATIONS = [
   DAY,          // 4th and beyond
 ];
 
-export function getNextCooldownDuration(platform: string, modelId: string, keyId: number): number {
+export function getNextCooldownDuration(platform: string, modelId: string, keyId: number | null): number {
   const key = `${platform}:${modelId}:${keyId}`;
   const now = Date.now();
   const hits = (cooldownHits.get(key) ?? []).filter(t => t > now - DAY);
@@ -618,7 +623,7 @@ export const MODEL_FORBIDDEN_COOLDOWN_MS = DAY;
 export function getCooldownDurationForLimit(
   platform: string,
   modelId: string,
-  keyId: number,
+  keyId: number | null,
   orgId: number,
   limits: { rpd: number | null; tpd: number | null },
   retryAfterMs?: number | null,
@@ -655,7 +660,7 @@ function persistedCooldownExpiry(
   });
 }
 
-function persistCooldown(platform: string, modelId: string, keyId: number, expiresAtMs: number) {
+function persistCooldown(platform: string, modelId: string, keyId: number | null, expiresAtMs: number) {
   withDb(db => {
     db.prepare(`
       INSERT INTO rate_limit_cooldowns (platform, model_id, key_id, expires_at_ms)
@@ -677,7 +682,7 @@ function clearPersistedCooldown(platform: string, modelId: string, keyId: number
   });
 }
 
-export function setCooldown(platform: string, modelId: string, keyId: number, durationMs = 60_000) {
+export function setCooldown(platform: string, modelId: string, keyId: number | null, durationMs = 60_000) {
   const key = `${platform}:${modelId}:${keyId}:cooldown`;
   const expiresAtMs = Date.now() + durationMs;
   cooldowns.set(key, expiresAtMs);

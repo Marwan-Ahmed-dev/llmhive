@@ -305,6 +305,15 @@ export interface ChatCompletionChunk {
     };
     finish_reason: string | null;
   }[];
+  /**
+   * Optional. Present on the FINAL chunk when the upstream provider is
+   * called with `stream_options.include_usage: true` (OpenAI / OpenAI-compat
+   * providers that respect the option). The Anthropic provider can also
+   * surface a final usage block on its own message_delta event, which
+   * the route adapters pass through. We read this in the streaming paths
+   * to populate token accounting for the call.
+   */
+  usage?: TokenUsage;
 }
 
 // ---- Analytics Types ----

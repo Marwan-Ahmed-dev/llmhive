@@ -218,8 +218,9 @@ ragRouter.post('/ask', handle(async (req, res) => {
   try {
     route = routeRequest(
       Math.ceil((userMessage.length + sysPrompt.length) / 4),
-      undefined, undefined, false, false, undefined, undefined, false, orgId,
+      undefined,
       model ? lookupModelDbId(model) : undefined,
+      false, false, undefined, undefined, false, orgId,
     )
   } catch (err: any) {
     res.status(502).json({ error: sanitizeProviderErrorMessage(err?.message) ?? 'no available key' })
@@ -265,7 +266,7 @@ ragRouter.get('/documents', handle(async (req, res) => {
 }))
 
 ragRouter.delete('/documents/:id', handle(async (req, res) => {
-  const id = parseInt(req.params.id, 10)
+  const id = parseInt(String(req.params.id ?? ''), 10)
   if (isNaN(id)) { res.status(400).json({ error: 'invalid id' }); return }
   const orgId = req.orgId ?? 1
   const tx = getDb().transaction(() => {

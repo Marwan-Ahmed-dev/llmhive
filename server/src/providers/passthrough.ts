@@ -155,7 +155,7 @@ export class PassthroughProvider extends BaseProvider {
     if (!res.body) {
       throw new Error(`${this.name}: no response body for streaming`);
     }
-    yield* this.readSseStream(res.body, options?.timeoutMs ?? this.timeoutMs + 30_000);
+    yield* this.readSseStream(res, options?.timeoutMs ?? this.timeoutMs + 30_000);
   }
 
   /** A key-validity probe that's as cheap as the provider allows. We

@@ -35,7 +35,7 @@ leaderboardRouter.get('/leaderboard', (req: Request, res: Response) => {
 });
 
 leaderboardRouter.get('/leaderboard/:platform', (req: Request, res: Response) => {
-  const platform = req.params.platform;
+  const platform = String(req.params.platform ?? '');
   const limit = Math.min(parseInt(String(req.query.limit ?? '20'), 10) || 20, 100);
   const rows = listBenchmarkResults({ platform, limit });
   res.json({

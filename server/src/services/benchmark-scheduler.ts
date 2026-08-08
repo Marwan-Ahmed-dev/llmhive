@@ -36,14 +36,19 @@ export interface BenchmarkSchedulerOptions {
   perCallTimeoutMs?: number;
   /** Override the set of (platform, model) pairs to test. Defaults to
    *  every enabled pair with a configured key. */
-  targets?: Array<{ platform: string; modelId: string; apiKey: string }>;
+  targets?: Array<{ platform: string; modelId: string; apiKey: string; keyId?: number | null }>;
 }
 
 interface Target {
   platform: string;
   modelId: string;
   apiKey: string;
-  keyId: number;
+  /**
+   * `null` for keyless custom models (e.g. `pollinations/*`) that don't
+   * have a stored api_keys row. Such targets are skipped in the
+   * benchmark loop below since `benchmarkOne` requires a real API key.
+   */
+  keyId?: number | null;
 }
 
 async function loadTargets(): Promise<Target[]> {

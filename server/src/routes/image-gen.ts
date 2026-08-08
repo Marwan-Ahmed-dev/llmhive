@@ -113,7 +113,7 @@ imageGenRouter.post('/images/generations', handle(async (req, res) => {
     res.json(out);
   } catch (err: any) {
     const safe = sanitizeProviderErrorMessage(err?.message);
-    setCooldown(platform, model, null, getCooldownDurationForLimit(platform, model, null, orgId, {}, err?.retryAfterMs));
+    setCooldown(platform, model, null, getCooldownDurationForLimit(platform, model, null, orgId, { rpd: null, tpd: null }, err?.retryAfterMs));
     recordRateLimitHit(0);
     res.status(502).json({ error: { message: safe, type: 'api_error' } });
   }

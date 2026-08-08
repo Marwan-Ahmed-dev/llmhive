@@ -87,10 +87,11 @@ evalRouter.post('/runs', handle(async (req, res) => {
     try {
       route = routeRequest(
         Math.ceil(c.prompt.length / 4),
-        undefined, undefined, false, false, undefined, undefined, false, orgId,
+        undefined,
         // Pin the model the operator asked for (look up by model_id first
         // and pass as preferredModelDbId so the router prefers it).
         lookupModelDbId(model, db),
+        false, false, undefined, undefined, false, orgId,
       );
     } catch (err: any) {
       errorCount++;
@@ -190,7 +191,7 @@ evalRouter.get('/runs', handle(async (req, res) => {
 }));
 
 evalRouter.get('/runs/:id', handle(async (req, res) => {
-  const id = parseInt(req.params.id, 10);
+  const id = parseInt(String(req.params.id ?? ''), 10);
   if (isNaN(id)) { res.status(400).json({ error: 'invalid id' }); return; }
   const orgId = req.orgId ?? 1;
   const run = getDb().prepare(`
