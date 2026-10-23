@@ -25,6 +25,7 @@ import {
   logRequest,
 } from './proxy.js';
 import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
+import { maybeRedactChatMessages } from '../lib/pii-redaction.js';
 
 export const responsesRouter = Router();
 
@@ -295,7 +296,8 @@ responsesRouter.post('/responses', async (req: Request, res: Response) => {
   }
 
   const stream = reqData.stream ?? false;
-  const messages = toChatMessages(reqData);
+  // Phase 3.6 — opt-in PII redaction before sticky / cache / upstream.
+  const messages = maybeRedactChatMessages(req.orgId ?? 1, toChatMessages(reqData));
   const tools = toChatTools(reqData.tools);
   // name → parameter schema, for repairing double-encoded tool arguments on
   // the way back out (see lib/tool-args.ts).

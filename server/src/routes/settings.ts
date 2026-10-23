@@ -3,8 +3,28 @@ import type { Request, Response } from 'express';
 import { getUnifiedApiKey, regenerateUnifiedKey, getSetting, setSetting } from '../db/index.js';
 import { applyProxyUrl, applyProxyEnabled, applyProxyBypass, isProxyActive, getProxyUrl, isProxyEnabled, getProxyBypassPlatforms } from '../lib/proxy.js';
 import { getSavedFusionConfig, setSavedFusionConfig, savedFusionConfigSchema, getFusionMaxK } from '../services/fusion.js';
+import { isPiiRedactionEnabled, setPiiRedactionEnabled } from '../lib/pii-redaction.js';
 
 export const settingsRouter = Router();
+
+// Opt-in PII redaction (Phase 3.6). Default off. Scoped to the caller's org.
+settingsRouter.get('/pii-redaction', (req: Request, res: Response) => {
+  const orgId = req.orgId ?? 1;
+  res.json({ enabled: isPiiRedactionEnabled(orgId) });
+});
+
+settingsRouter.put('/pii-redaction', (req: Request, res: Response) => {
+  const orgId = req.orgId ?? 1;
+  const { enabled } = req.body as { enabled?: unknown };
+  if (typeof enabled !== 'boolean') {
+    res.status(400).json({
+      error: { message: 'enabled must be a boolean', type: 'invalid_request_error' },
+    });
+    return;
+  }
+  setPiiRedactionEnabled(orgId, enabled);
+  res.json({ enabled: isPiiRedactionEnabled(orgId) });
+});
 
 // Get the saved fusion default config (panel mode, models, judge, k, strategy).
 settingsRouter.get('/fusion', (_req: Request, res: Response) => {
