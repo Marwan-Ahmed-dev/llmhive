@@ -28,6 +28,7 @@ const ITEMS: CommandItem[] = [
   { id: 'p-dashboard', label: 'Dashboard', description: 'Overview, traffic, key health', group: 'Pages', path: '/', keywords: ['home', 'overview', 'status'] },
   { id: 'p-models', label: 'Models', description: 'Catalog + fallback chain', group: 'Pages', path: '/models', keywords: ['catalog', 'fallback', 'chain'] },
   { id: 'p-playground', label: 'Playground', description: 'Try a prompt against any model', group: 'Pages', path: '/playground', keywords: ['chat', 'try', 'prompt'] },
+  { id: 'p-rag', label: 'Web answers', description: 'Search, re-rank, and answer with citations', group: 'Pages', path: '/rag', keywords: ['rag', 'search', 'citations', 'web', 'jina', 'rerank'] },
   { id: 'p-keys', label: 'Keys', description: 'API key + provider keys', group: 'Pages', path: '/keys', keywords: ['api', 'provider', 'credentials'] },
   { id: 'p-analytics', label: 'Analytics', description: 'Request volume + per-model stats', group: 'Pages', path: '/analytics', keywords: ['stats', 'usage', 'requests'] },
   { id: 'p-requests', label: 'Request Inspector', description: 'Per-request log (last 24h)', group: 'Pages', path: '/requests', keywords: ['logs', 'inspector', 'debug', 'errors'] },

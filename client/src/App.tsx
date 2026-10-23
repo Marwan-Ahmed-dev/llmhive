@@ -39,6 +39,7 @@ import OrgsPage from '@/pages/OrgsPage'
 import CustomProvidersPage from '@/pages/CustomProvidersPage'
 import DashboardPage from '@/pages/DashboardPage'
 import NotFoundPage from '@/pages/NotFoundPage'
+import RagPage from '@/pages/RagPage'
 
 const queryClient = new QueryClient()
 
@@ -202,6 +203,8 @@ function Shell() {
               <Route path="/models/fusion" element={<FusionPage />} />
               <Route path="/models/embeddings" element={<EmbeddingsPage />} />
               <Route path="/playground" element={<PlaygroundPage />} />
+              <Route path="/rag" element={<RagPage />} />
+              <Route path="/dashboard/rag" element={<RagPage />} />
               <Route path="/keys" element={<KeysPage />} />
               <Route path="/keys/paid" element={<PaidKeysPage />} />
               <Route path="/orgs" element={<OrgsPage />} />

@@ -16,6 +16,7 @@ import {
   KeyRound,
   CreditCard,
   FlaskConical,
+  Globe,
   Network,
   BarChart3,
   Users,
@@ -38,6 +39,8 @@ interface NavItemDef {
   // Optional matcher so child routes (e.g. /models/chat, /models/fusion)
   // highlight the same sidebar item.
   matchPrefix?: string
+  // Extra pathnames that should highlight this item (aliases).
+  extraPaths?: string[]
   group: 'main' | 'config'
 }
 
@@ -52,6 +55,7 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
     { to: '/', label: t('nav.dashboard'), icon: LayoutDashboard, group: 'main' },
     { to: '/models/chat', label: t('nav.models'), icon: Network, matchPrefix: '/models', group: 'main' },
     { to: '/playground', label: t('nav.playground'), icon: FlaskConical, group: 'main' },
+    { to: '/rag', label: t('nav.rag'), icon: Globe, group: 'main', extraPaths: ['/dashboard/rag'] },
     { to: '/keys', label: t('nav.keys'), icon: KeyRound, group: 'main', matchPrefix: '/keys' },
     { to: '/keys/paid', label: t('nav.paidKeys'), icon: CreditCard, group: 'main' },
     { to: '/analytics', label: t('nav.analytics'), icon: BarChart3, group: 'main' },
@@ -132,7 +136,12 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                   {group === 'main' ? t('sidebar.workflow') : t('sidebar.config')}
                 </p>
                 <ul className="space-y-0.5">
-                  {groupItems.map((item) => (
+                  {groupItems.map((item) => {
+                    const aliasActive = Boolean(
+                      item.extraPaths?.includes(window.location.pathname)
+                      || (item.matchPrefix && window.location.pathname.startsWith(item.matchPrefix)),
+                    )
+                    return (
                     <li key={item.to}>
                       <NavLink
                         to={item.to}
@@ -140,7 +149,7 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                         className={({ isActive }) =>
                           cn(
                             'nav-item group flex items-center gap-3 rounded-lg px-2.5 py-2 text-sm',
-                            isActive || (item.matchPrefix && window.location.pathname.startsWith(item.matchPrefix))
+                            (isActive || aliasActive)
                               ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
                               : 'text-sidebar-foreground/75 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
                           )
@@ -151,7 +160,7 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                             <item.icon
                               className={cn(
                                 'size-4 shrink-0 transition-colors',
-                                isActive ? 'text-sidebar-primary' : 'text-sidebar-foreground/55 group-hover:text-sidebar-foreground/80',
+                                (isActive || aliasActive) ? 'text-sidebar-primary' : 'text-sidebar-foreground/55 group-hover:text-sidebar-foreground/80',
                               )}
                             />
                             <span className="truncate">{item.label}</span>
@@ -159,7 +168,8 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                         )}
                       </NavLink>
                     </li>
-                  ))}
+                    )
+                  })}
                 </ul>
               </div>
             )
