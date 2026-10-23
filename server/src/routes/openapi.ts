@@ -218,7 +218,7 @@ const SPEC = {
         type: 'object',
         required: ['model', 'messages'],
         properties: {
-          model: { type: 'string', description: 'A model id, or "auto" / "auto:cheap" / "auto:smart" / "auto:fast" / "auto:reliable" for routing strategies.' },
+          model: { type: 'string', description: 'A model id, or "auto" / "auto:cheap" / "auto:smart" / "auto:fast" / "auto:reliable" / "auto:race" for routing strategies.' },
           messages: { type: 'array', items: { type: 'object' } },
           temperature: { type: 'number' },
           top_p: { type: 'number' },

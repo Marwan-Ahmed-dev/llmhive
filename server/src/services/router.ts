@@ -537,6 +537,9 @@ const GLOBAL_SORT_ALIASES: Record<string, string> = {
   // the actual call is dispatched via services/token-arbitrage.ts when
   // the proxy sees this strategyKey.
   split: 'split', fanout: 'split', parallel: 'split',
+  // C7 (2026-07-12) — speculative first-valid-wins. Chain is ordered
+  // fastest-first; the proxy dispatches via services/race.ts.
+  race: 'race', speculative: 'race', first: 'race',
 };
 
 function getActiveChain(db: Database): ChainRow[] {
@@ -616,6 +619,13 @@ function getChainByGlobalSort(db: Database, globalAxis: string): ChainRow[] {
     // services/token-arbitrage.ts and is triggered by the strategyKey
     // on the route.
     return orderChain(allEnabled, 'reliable');
+  }
+
+  if (globalAxis === 'race') {
+    // C7 — auto:race. Prefer the fastest models so the speculative
+    // parallel set is biased toward low TTFB; services/race.ts then
+    // picks a diverse subset and first-valid-wins.
+    return orderChain(allEnabled, 'fastest');
   }
 
   const strategyMap: Record<string, RoutingStrategy> = {

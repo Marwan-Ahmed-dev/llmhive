@@ -23,6 +23,7 @@ import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
 import { rescueInlineToolCalls, startsWithDialectMarker, couldBecomeDialectMarker, containsDialectMarker } from '../lib/tool-call-rescue.js';
 import { getContextHandoffMode, recordIncomingMessages, maybeInjectContextHandoff, recordSuccessfulModel, hasPriorModel, HANDOFF_MAX_TOKENS } from '../services/context-handoff.js';
 import { isFusionModel, runFusion, fusionConfigSchema, FusionError, FUSION_MODEL_ID } from '../services/fusion.js';
+import { runRace, RaceError } from '../services/race.js';
 import { rememberRoute as rememberStickyRoute, recallRoute as recallStickyRoute, forgetRoute as forgetStickyRoute } from '../services/sticky-router.js';
 import { isRetryableError, isPaymentRequiredError, isModelNotFoundError, isModelAccessForbiddenError, isAuthError } from '../lib/error-classify.js';
 import { logRequest } from '../lib/request-log.js';
@@ -217,6 +218,17 @@ proxyRouter.get('/models', (req: Request, res: Response) => {
         context_window: autoContextWindow,
         context_length: autoContextWindow,
         // Available whenever auto is — fusion needs at least one routable model.
+        available: autoContextWindow != null,
+        unavailable_reason: autoContextWindow != null ? null : 'no_models',
+      },
+      {
+        id: 'auto:race',
+        object: 'model',
+        created: 0,
+        owned_by: 'freellmapi',
+        name: 'Race (speculative parallel — first valid answer wins)',
+        context_window: autoContextWindow,
+        context_length: autoContextWindow,
         available: autoContextWindow != null,
         unavailable_reason: autoContextWindow != null ? null : 'no_models',
       },
@@ -705,6 +717,64 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
   if (isAutoModel(requestedModel)) {
     resolvedChain = resolveRoutingChain(requestedModel);
     strategyKey = resolvedChain.strategyKey;
+  }
+
+  // ── auto:race — speculative first-valid-wins ───────────────────────────────
+  // Fire a small diverse set of healthy models in parallel (via services/race.ts
+  // + the parallel gate). First non-empty completion wins; losers are soft-
+  // cancelled. Streaming replays the winner as a single SSE turn (same shape
+  // as a normal completion stream) so OpenAI clients stay happy.
+  if (strategyKey === 'auto:race') {
+    const raceOptions = { temperature, max_tokens, top_p, tools, tool_choice, parallel_tool_calls };
+    try {
+      const { response, routedVia, winner, meta } = await runRace({
+        messages,
+        options: raceOptions,
+        estimatedTokens: estimatedTotal,
+        orgId: req.orgId!,
+      });
+      res.setHeader('X-Routed-Via', routedVia);
+      res.setHeader('X-Race-Meta', `${meta.raced}raced,${meta.cancelled}cancelled,${meta.failed}failed`);
+      if (stream) {
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        const writeFrame = (o: unknown) => { try { res.write(`data: ${JSON.stringify(o)}\n\n`); } catch { /* socket gone */ } };
+        const streamId = response.id || `race-${Date.now()}`;
+        const base = {
+          id: streamId,
+          object: 'chat.completion.chunk',
+          created: response.created ?? Math.floor(Date.now() / 1000),
+          model: winner.model,
+        };
+        const finalText = contentToString(response.choices[0]?.message?.content ?? '');
+        writeFrame({ ...base, choices: [{ index: 0, delta: { role: 'assistant' }, finish_reason: null }] });
+        if (finalText) {
+          writeFrame({ ...base, choices: [{ index: 0, delta: { content: finalText }, finish_reason: null }] });
+        }
+        writeFrame({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: response.usage });
+        try { res.write('data: [DONE]\n\n'); res.end(); } catch { /* socket gone */ }
+        return;
+      }
+      res.json(response);
+    } catch (err: any) {
+      if (err instanceof RaceError) {
+        res.status(err.status).json({
+          error: {
+            message: err.message,
+            type: err.status === 429 ? 'rate_limit_error' : 'routing_error',
+          },
+        });
+      } else {
+        res.status(502).json({
+          error: {
+            message: `auto:race error: ${sanitizeProviderErrorMessage(err?.message)}`,
+            type: 'server_error',
+          },
+        });
+      }
+    }
+    return;
   }
 
   // Context handoff only applies to auto-routed requests. Pinned-model requests
