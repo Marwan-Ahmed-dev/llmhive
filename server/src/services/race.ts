@@ -39,7 +39,6 @@ import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
 import {
   isRetryableError,
   isPaymentRequiredError,
-  isModelNotFoundError,
   isModelAccessForbiddenError,
 } from '../lib/error-classify.js';
 import { getProviderLimitsForKey } from './custom-provider-limits.js';
