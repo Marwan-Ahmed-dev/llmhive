@@ -50,6 +50,9 @@ export interface CompletionOptions {
    * stripped before the request body is built); used by the probe script so
    * NVIDIA's 15-60s serverless cold starts don't read as failures. */
   timeoutMs?: number;
+  /** Aborts the upstream HTTP call. Not serialized into the provider body.
+   * auto:race uses this to cancel losers once a valid answer has won. */
+  signal?: AbortSignal;
 }
 
 export abstract class BaseProvider {
@@ -84,10 +87,21 @@ export abstract class BaseProvider {
   ): Promise<Response> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    // Link an external signal (auto:race loser cancel) so it aborts the same
+    // upstream call the timeout does. init.signal is replaced below.
+    const external = init.signal ?? undefined;
+    const onExternalAbort = () => {
+      controller.abort(external?.reason);
+    };
+    if (external) {
+      if (external.aborted) controller.abort(external.reason);
+      else external.addEventListener('abort', onExternalAbort, { once: true });
+    }
     try {
       return await proxyFetch(url, { ...init, signal: controller.signal }, this.platform);
     } finally {
       clearTimeout(timeout);
+      external?.removeEventListener('abort', onExternalAbort);
     }
   }
 

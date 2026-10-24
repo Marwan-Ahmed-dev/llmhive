@@ -54,6 +54,7 @@ export class CloudflareProvider extends BaseProvider {
         tool_choice: options?.tool_choice,
         parallel_tool_calls: options?.parallel_tool_calls,
       }),
+      signal: options?.signal,
     });
 
     if (!res.ok) {

@@ -111,6 +111,7 @@ export class PassthroughProvider extends BaseProvider {
         method: 'POST',
         headers: this.buildHeaders(apiKey),
         body: JSON.stringify(body),
+        signal: options?.signal,
       },
       options?.timeoutMs ?? this.timeoutMs,
     );

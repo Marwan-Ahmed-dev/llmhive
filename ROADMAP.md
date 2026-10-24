@@ -20,7 +20,7 @@ Note: Docker `Build (linux/amd64|arm64)` and `Sync upstream` checks already fail
 
 ## Done
 
-- **`auto:race` strategy** — `model: "auto:race"` (aliases `auto:speculative`, `auto:first`) races a small diverse set of healthy models through the parallel gate, returns the first non-empty completion, and soft-cancels the losers. Listed in `GET /v1/models`. Streaming replays the winner as SSE.
+- **`auto:race` strategy** — `model: "auto:race"` (aliases `auto:speculative`, `auto:first`) races a small diverse set of healthy models through the parallel gate and returns the first valid completion (text or tool calls). Losers are aborted so they do not run out their timeouts; token usage is recorded only when a call actually produced it. Listed in `GET /v1/models`. Streaming replays the winner, including tool calls and the real finish_reason. The race forwards the normalized prompt (redacted when org PII redaction is on) and skips context handoff, sticky routing, and the semantic cache.
 - Foundation already in tree: async rate-limit writes, sticky-session TTL, off-thread health checks, scored-chain cache, priority-mode failover, configurable body limit and 429 decay, context-handoff redaction, Node 20 and 22.
 - Multi-user already in tree: organizations, hashed API tokens, per-org encryption, org-scoped queries, roles, invitations, audit log, and cross-org leak tests.
 - Proxy surfaces already in tree: `/v1/chat/completions`, `/v1/responses`, `/v1/messages`, Ollama chat, embeddings, audio, image generation, MCP JSON-RPC plus SSE, document RAG, web search, and the leaderboard.

@@ -206,6 +206,7 @@ export class AnthropicCompatProvider extends BaseProvider {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
+      signal: options?.signal,
     }, options?.timeoutMs ?? this.timeoutMs);
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));

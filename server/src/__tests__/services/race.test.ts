@@ -8,6 +8,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
   raceChat,
+  raceReplayFrames,
   selectRaceContestants,
   RACE_DEFAULT_K,
   RACE_HARD_MAX_K,
@@ -36,6 +37,29 @@ function mkResp(content: string, model = 'm'): ChatCompletionResponse {
 
 function delay(ms: number): Promise<void> {
   return new Promise((r) => setTimeout(r, ms));
+}
+
+function mkToolResp(): ChatCompletionResponse {
+  return {
+    id: 'chatcmpl-tool',
+    object: 'chat.completion',
+    created: 1,
+    model: 'tool-model',
+    choices: [{
+      index: 0,
+      message: {
+        role: 'assistant',
+        content: null,
+        tool_calls: [{
+          id: 'call_1',
+          type: 'function',
+          function: { name: 'get_weather', arguments: '{"city":"Paris"}' },
+        }],
+      },
+      finish_reason: 'tool_calls',
+    }],
+    usage: { prompt_tokens: 6, completion_tokens: 4, total_tokens: 10 },
+  };
 }
 
 beforeEach(() => {
@@ -220,9 +244,151 @@ describe('raceChat (first-valid-wins)', () => {
     expect(result.winner.platform).toBe('p2');
     // While racing, the slower contestant held a slot.
     expect(midInflight).toBe(1);
-    // After settle, both slots are free.
+    // The winner returns before the slower chat finishes; its slot frees
+    // when that call settles in the background.
+    await delay(40);
     expect(getInflight({ orgId: 7, provider: 'p1', keyId: 10 })).toBe(0);
     expect(getInflight({ orgId: 7, provider: 'p2', keyId: 20 })).toBe(0);
+  });
+
+  it('returns as soon as the first valid response arrives', async () => {
+    let slowFinished = false;
+    const started = Date.now();
+    const result = await raceChat({
+      contestants: [
+        {
+          platform: 'slow',
+          model: 's',
+          keyId: 1,
+          orgId: 1,
+          chat: async () => {
+            await delay(400);
+            slowFinished = true;
+            return mkResp('slow');
+          },
+        },
+        {
+          platform: 'fast',
+          model: 'f',
+          keyId: 2,
+          orgId: 1,
+          chat: async () => {
+            await delay(20);
+            return mkResp('fast');
+          },
+        },
+      ],
+      useParallelGate: false,
+    });
+
+    expect(result.response.choices[0]!.message.content).toBe('fast');
+    expect(Date.now() - started).toBeLessThan(200);
+    expect(slowFinished).toBe(false);
+    expect(result.winnerLatencyMs).toBeGreaterThan(0);
+  });
+
+  it('aborts in-flight losers when the first valid response wins', async () => {
+    let loserSignal: AbortSignal | undefined;
+    const result = await raceChat({
+      contestants: [
+        {
+          platform: 'slow',
+          model: 's',
+          keyId: 1,
+          orgId: 1,
+          chat: (signal) => new Promise((resolve, reject) => {
+            loserSignal = signal;
+            const timer = setTimeout(() => resolve(mkResp('slow')), 400);
+            signal.addEventListener('abort', () => {
+              clearTimeout(timer);
+              reject(new DOMException('The operation was aborted', 'AbortError'));
+            });
+          }),
+        },
+        {
+          platform: 'fast',
+          model: 'f',
+          keyId: 2,
+          orgId: 1,
+          chat: async () => {
+            await delay(20);
+            return mkResp('fast');
+          },
+        },
+      ],
+      useParallelGate: false,
+    });
+
+    expect(result.winner.platform).toBe('fast');
+    expect(loserSignal?.aborted).toBe(true);
+  });
+
+  it('treats a tool-call-only response as valid', async () => {
+    const result = await raceChat({
+      contestants: [
+        {
+          platform: 'tools',
+          model: 't',
+          keyId: 1,
+          orgId: 1,
+          chat: async () => mkToolResp(),
+        },
+        {
+          platform: 'text',
+          model: 'x',
+          keyId: 2,
+          orgId: 1,
+          chat: async () => {
+            await delay(80);
+            return mkResp('too late');
+          },
+        },
+      ],
+      useParallelGate: false,
+    });
+
+    expect(result.winner.platform).toBe('tools');
+    expect(result.response.choices[0]!.message.tool_calls?.[0]?.function.name).toBe('get_weather');
+    expect(result.response.choices[0]!.finish_reason).toBe('tool_calls');
+  });
+
+  it('hands a losing response that already completed to onLose', async () => {
+    const lost: ChatCompletionResponse[] = [];
+    const late = mkResp('consumed');
+    late.usage = { prompt_tokens: 4, completion_tokens: 9, total_tokens: 13 };
+
+    const result = await raceChat({
+      contestants: [
+        {
+          platform: 'fast',
+          model: 'f',
+          keyId: 1,
+          orgId: 1,
+          chat: async () => {
+            await delay(15);
+            return mkResp('win');
+          },
+        },
+        {
+          platform: 'late',
+          model: 'l',
+          keyId: 2,
+          orgId: 1,
+          chat: async () => {
+            await delay(40);
+            return late;
+          },
+          onLose: (response) => lost.push(response),
+        },
+      ],
+      useParallelGate: false,
+    });
+
+    expect(result.winner.platform).toBe('fast');
+    expect(lost).toHaveLength(0);
+    await delay(60);
+    expect(lost).toHaveLength(1);
+    expect(lost[0]!.usage.total_tokens).toBe(13);
   });
 
   it('skips a contestant whose parallel-gate slot is already full', async () => {
@@ -260,6 +426,31 @@ describe('raceChat (first-valid-wins)', () => {
     expect(called).toEqual(['p2']);
     expect(result.winner.platform).toBe('p2');
     release({ orgId: 1, provider: 'p1', keyId: 1 });
+  });
+});
+
+describe('raceReplayFrames', () => {
+  it('preserves tool calls and the winner finish_reason', () => {
+    const frames = raceReplayFrames(mkToolResp(), 'tool-model');
+    const serialized = JSON.stringify(frames);
+    expect(serialized).toContain('get_weather');
+    expect(serialized).toContain('Paris');
+    const finish = frames[frames.length - 1] as {
+      choices: Array<{ finish_reason: string | null }>;
+    };
+    expect(finish.choices[0]!.finish_reason).toBe('tool_calls');
+    expect(serialized).not.toContain('"finish_reason":"stop"');
+  });
+
+  it('passes through a non-stop finish_reason', () => {
+    const resp = mkResp('partial');
+    resp.choices[0]!.finish_reason = 'length';
+    const frames = raceReplayFrames(resp, 'm');
+    const finish = frames[frames.length - 1] as {
+      choices: Array<{ finish_reason: string | null; delta: { content?: string } }>;
+    };
+    expect(finish.choices[0]!.finish_reason).toBe('length');
+    expect(JSON.stringify(frames)).toContain('partial');
   });
 });
 

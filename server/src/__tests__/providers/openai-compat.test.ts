@@ -48,6 +48,34 @@ describe('OpenAICompatProvider', () => {
     expect(capturedBody.messages[0].role).toBe('user');
   });
 
+  it('aborts the upstream fetch when options.signal aborts', async () => {
+    const controller = new AbortController();
+    let sawSignal: AbortSignal | undefined;
+    vi.spyOn(global, 'fetch').mockImplementation((_url, init) => {
+      sawSignal = (init as RequestInit | undefined)?.signal ?? undefined;
+      return new Promise((_resolve, reject) => {
+        const signal = (init as RequestInit | undefined)?.signal;
+        if (signal?.aborted) {
+          reject(new DOMException('The operation was aborted', 'AbortError'));
+          return;
+        }
+        signal?.addEventListener('abort', () => {
+          reject(new DOMException('The operation was aborted', 'AbortError'));
+        });
+      });
+    });
+
+    const pending = provider.chatCompletion(
+      'k',
+      [{ role: 'user', content: 'hi' }],
+      'm',
+      { signal: controller.signal },
+    );
+    controller.abort();
+    await expect(pending).rejects.toThrow(/abort/i);
+    expect(sawSignal?.aborted).toBe(true);
+  });
+
   it('should pass tool-calling params through untouched', async () => {
     let capturedBody: any = null;
     vi.spyOn(global, 'fetch').mockImplementation(async (_url, init) => {

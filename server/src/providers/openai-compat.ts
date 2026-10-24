@@ -113,6 +113,7 @@ export class OpenAICompatProvider extends BaseProvider {
         tool_choice: options?.tool_choice,
         parallel_tool_calls: this.resolveParallelToolCalls(options),
       }),
+      signal: options?.signal,
     }, options?.timeoutMs ?? this.timeoutMs);
 
     if (!res.ok) {

@@ -1,10 +1,12 @@
 /**
  * C7 — auto:race wired through POST /v1/chat/completions.
  */
+import { readFileSync } from 'node:fs';
 import { describe, it, expect, beforeAll, beforeEach, afterEach, vi } from 'vitest';
 import type { Express } from 'express';
 import { createApp } from '../../app.js';
 import { initDb, getDb, getUnifiedApiKey } from '../../db/index.js';
+import { getRateLimitStatus } from '../../services/ratelimit.js';
 import { mintDashboardToken, isGatedApiPath } from '../helpers/auth.js';
 
 let dashToken = '';
@@ -89,6 +91,19 @@ describe('auto:race route (/v1/chat/completions)', () => {
 
   afterEach(() => vi.restoreAllMocks());
 
+  it('sends the normalized messages binding, which PII redaction rewrites before the race', () => {
+    const src = readFileSync(new URL('../../routes/proxy.ts', import.meta.url), 'utf8');
+    const raceAt = src.indexOf("strategyKey === 'auto:race'");
+    const callAt = src.indexOf('runRace({', raceAt);
+    const call = src.slice(callAt, src.indexOf('});', callAt));
+    expect(call).toMatch(/\bmessages,/);
+    expect(call).not.toMatch(/rawMessages|parsed\.data\.messages/);
+    // PR #3 assigns `messages` from maybeRedactChatMessages above this call.
+    // Once that line is in the file, it has to stay before the race.
+    const assignAt = src.indexOf('const messages = maybeRedactChatMessages');
+    if (assignAt !== -1) expect(assignAt).toBeLessThan(callAt);
+  });
+
   it('lists auto:race in GET /v1/models', async () => {
     const { status, body } = await request(app, 'GET', '/v1/models', undefined, authHeaders());
     expect(status).toBe(200);
@@ -168,6 +183,280 @@ describe('auto:race route (/v1/chat/completions)', () => {
     expect(headers.get('content-type')).toMatch(/text\/event-stream/);
     expect(text).toContain('streamed-winner');
     expect(text).toContain('data: [DONE]');
+  });
+
+  it('returns before slower contestants finish and aborts their upstream calls', async () => {
+    const signals: AbortSignal[] = [];
+    const origFetch = global.fetch;
+    vi.spyOn(global, 'fetch').mockImplementation((url, init) => {
+      const u = typeof url === 'string' ? url : url.toString();
+      const signal = (init as RequestInit | undefined)?.signal ?? undefined;
+      const respond = (content: string) => ({
+        ok: true,
+        json: () => Promise.resolve({
+          id: 'chatcmpl-race',
+          object: 'chat.completion',
+          created: 1,
+          model: 'm',
+          choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }],
+          usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 },
+        }),
+      });
+      if (u.includes('api.cerebras.ai')) {
+        return new Promise((resolve) => setTimeout(() => resolve(respond('from-cerebras') as any), 30));
+      }
+      if (u.includes('api.groq.com') || u.includes('api.mistral.ai')) {
+        if (signal) signals.push(signal);
+        return new Promise((resolve, reject) => {
+          const timer = setTimeout(() => resolve(respond('slow') as any), 800);
+          signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new DOMException('The operation was aborted', 'AbortError'));
+          });
+        });
+      }
+      return origFetch(url as any, init as any);
+    });
+
+    const started = Date.now();
+    const { status, body } = await request(app, 'POST', '/v1/chat/completions', {
+      model: 'auto:race',
+      messages: [{ role: 'user', content: 'hello' }],
+    }, authHeaders());
+
+    expect(status).toBe(200);
+    expect(body.choices[0].message.content).toBe('from-cerebras');
+    expect(Date.now() - started).toBeLessThan(400);
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((s) => s.aborted)).toBe(true);
+  });
+
+  it('returns a tool-call-only completion instead of treating it as empty', async () => {
+    const toolBody = {
+      id: 'chatcmpl-tool',
+      object: 'chat.completion',
+      created: 1,
+      model: 'm',
+      choices: [{
+        index: 0,
+        message: {
+          role: 'assistant',
+          content: null,
+          tool_calls: [{
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'get_weather', arguments: '{"city":"Paris"}' },
+          }],
+        },
+        finish_reason: 'tool_calls',
+      }],
+      usage: { prompt_tokens: 6, completion_tokens: 4, total_tokens: 10 },
+    };
+    const origFetch = global.fetch;
+    vi.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+      const u = typeof url === 'string' ? url : url.toString();
+      if (u.includes('api.cerebras.ai')) return { ok: true, json: () => Promise.resolve(toolBody) } as any;
+      if (u.includes('api.groq.com') || u.includes('api.mistral.ai')) {
+        return { ok: false, status: 429, headers: new Headers(), text: () => Promise.resolve('rate limited') } as any;
+      }
+      return origFetch(url as any, init as any);
+    });
+
+    const { status, body } = await request(app, 'POST', '/v1/chat/completions', {
+      model: 'auto:race',
+      messages: [{ role: 'user', content: 'hello' }],
+      tools: [{ type: 'function', function: { name: 'get_weather', parameters: { type: 'object' } } }],
+    }, authHeaders());
+
+    expect(status).toBe(200);
+    expect(body.choices[0].message.tool_calls[0].function.name).toBe('get_weather');
+    expect(body.choices[0].finish_reason).toBe('tool_calls');
+  });
+
+  it('replays tool calls and the real finish_reason in the SSE stream', async () => {
+    const toolBody = {
+      id: 'chatcmpl-tool',
+      object: 'chat.completion',
+      created: 1,
+      model: 'm',
+      choices: [{
+        index: 0,
+        message: {
+          role: 'assistant',
+          content: null,
+          tool_calls: [{
+            id: 'call_1',
+            type: 'function',
+            function: { name: 'get_weather', arguments: '{"city":"Paris"}' },
+          }],
+        },
+        finish_reason: 'tool_calls',
+      }],
+      usage: { prompt_tokens: 6, completion_tokens: 4, total_tokens: 10 },
+    };
+    const origFetch = global.fetch;
+    vi.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+      const u = typeof url === 'string' ? url : url.toString();
+      if (u.includes('api.groq.com')) return { ok: true, json: () => Promise.resolve(toolBody) } as any;
+      if (u.includes('api.cerebras.ai') || u.includes('api.mistral.ai')) {
+        return { ok: false, status: 429, headers: new Headers(), text: () => Promise.resolve('rate limited') } as any;
+      }
+      return origFetch(url as any, init as any);
+    });
+
+    const { status, text, headers } = await request(app, 'POST', '/v1/chat/completions', {
+      model: 'auto:race',
+      stream: true,
+      messages: [{ role: 'user', content: 'hello' }],
+    }, authHeaders());
+
+    expect(status).toBe(200);
+    expect(headers.get('content-type')).toMatch(/text\/event-stream/);
+    expect(text).toContain('get_weather');
+    expect(text).toContain('"finish_reason":"tool_calls"');
+    expect(text).not.toContain('"finish_reason":"stop"');
+    expect(text).toContain('data: [DONE]');
+  });
+
+  it('keeps a length finish_reason in the SSE replay', async () => {
+    const origFetch = global.fetch;
+    vi.spyOn(global, 'fetch').mockImplementation(async (url, init) => {
+      const u = typeof url === 'string' ? url : url.toString();
+      if (u.includes('api.groq.com')) {
+        return {
+          ok: true,
+          json: () => Promise.resolve({
+            id: 'chatcmpl-len',
+            object: 'chat.completion',
+            created: 1,
+            model: 'm',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'partial' }, finish_reason: 'length' }],
+            usage: { prompt_tokens: 2, completion_tokens: 1, total_tokens: 3 },
+          }),
+        } as any;
+      }
+      if (u.includes('api.cerebras.ai') || u.includes('api.mistral.ai')) {
+        return { ok: false, status: 429, headers: new Headers(), text: () => Promise.resolve('rate limited') } as any;
+      }
+      return origFetch(url as any, init as any);
+    });
+
+    const { status, text } = await request(app, 'POST', '/v1/chat/completions', {
+      model: 'auto:race',
+      stream: true,
+      messages: [{ role: 'user', content: 'hello' }],
+    }, authHeaders());
+
+    expect(status).toBe(200);
+    expect(text).toContain('partial');
+    expect(text).toContain('"finish_reason":"length"');
+  });
+
+  it('logs the winner latency instead of zero', async () => {
+    mockUpstreams(
+      { 'api.cerebras.ai': 'timed' },
+      new Set(['api.groq.com', 'api.mistral.ai']),
+      { 'api.cerebras.ai': 40 },
+    );
+
+    const { status } = await request(app, 'POST', '/v1/chat/completions', {
+      model: 'auto:race',
+      messages: [{ role: 'user', content: 'hello' }],
+    }, authHeaders());
+    expect(status).toBe(200);
+
+    const row = getDb().prepare(
+      `SELECT latency_ms FROM requests WHERE status = 'success' AND platform = 'cerebras' ORDER BY id DESC LIMIT 1`,
+    ).get() as { latency_ms: number } | undefined;
+    expect(row).toBeTruthy();
+    expect(row!.latency_ms).toBeGreaterThan(0);
+  });
+
+  it('records token usage for a loser that already responded, and not for an aborted loser', async () => {
+    const origFetch = global.fetch;
+    vi.spyOn(global, 'fetch').mockImplementation((url, init) => {
+      const u = typeof url === 'string' ? url : url.toString();
+      const signal = (init as RequestInit | undefined)?.signal ?? undefined;
+      if (u.includes('api.groq.com')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            id: 'chatcmpl-empty',
+            object: 'chat.completion',
+            created: 1,
+            model: 'm',
+            choices: [{ index: 0, message: { role: 'assistant', content: '' }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 11, completion_tokens: 0, total_tokens: 40 },
+          }),
+        } as any);
+      }
+      if (u.includes('api.cerebras.ai')) {
+        return new Promise((resolve) => setTimeout(() => resolve({
+          ok: true,
+          json: () => Promise.resolve({
+            id: 'chatcmpl-win',
+            object: 'chat.completion',
+            created: 1,
+            model: 'm',
+            choices: [{ index: 0, message: { role: 'assistant', content: 'winner' }, finish_reason: 'stop' }],
+            usage: { prompt_tokens: 5, completion_tokens: 7, total_tokens: 12 },
+          }),
+        } as any), 30));
+      }
+      if (u.includes('api.mistral.ai')) {
+        return new Promise((_resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error('should have aborted')), 800);
+          signal?.addEventListener('abort', () => {
+            clearTimeout(timer);
+            reject(new DOMException('The operation was aborted', 'AbortError'));
+          });
+        });
+      }
+      return origFetch(url as any, init as any);
+    });
+
+    const limits = { rpm: null, rpd: null, tpm: null, tpd: null };
+    const groqKey = getDb().prepare(
+      `SELECT id FROM api_keys WHERE platform = 'groq' ORDER BY id DESC LIMIT 1`,
+    ).get() as { id: number };
+    const groqModels = getDb().prepare(
+      `SELECT model_id FROM models WHERE platform = 'groq' AND enabled = 1`,
+    ).all() as Array<{ model_id: string }>;
+    const groqBefore = new Map(groqModels.map((m) => [
+      m.model_id,
+      getRateLimitStatus('groq', m.model_id, groqKey.id, 1, limits).tpm.used,
+    ]));
+    const mistralKey = getDb().prepare(
+      `SELECT id FROM api_keys WHERE platform = 'mistral' ORDER BY id DESC LIMIT 1`,
+    ).get() as { id: number };
+    const mistralModels = getDb().prepare(
+      `SELECT model_id FROM models WHERE platform = 'mistral' AND enabled = 1`,
+    ).all() as Array<{ model_id: string }>;
+    const mistralBefore = new Map(mistralModels.map((m) => [
+      m.model_id,
+      getRateLimitStatus('mistral', m.model_id, mistralKey.id, 1, limits).tpm.used,
+    ]));
+
+    const { status, body } = await request(app, 'POST', '/v1/chat/completions', {
+      model: 'auto:race',
+      messages: [{ role: 'user', content: 'hello' }],
+    }, authHeaders());
+    expect(status).toBe(200);
+    expect(body.choices[0].message.content).toBe('winner');
+
+    const groq = getDb().prepare(
+      `SELECT platform, model_id, key_id, org_id FROM requests WHERE platform = 'groq' ORDER BY id DESC LIMIT 1`,
+    ).get() as { platform: string; model_id: string; key_id: number; org_id: number } | undefined;
+    expect(groq).toBeTruthy();
+    const after = getRateLimitStatus(groq!.platform, groq!.model_id, groq!.key_id, groq!.org_id, limits).tpm.used;
+    expect(after - (groqBefore.get(groq!.model_id) ?? 0)).toBeGreaterThanOrEqual(40);
+
+    const mistral = getDb().prepare(
+      `SELECT platform, model_id, key_id, org_id, error FROM requests WHERE platform = 'mistral' ORDER BY id DESC LIMIT 1`,
+    ).get() as { platform: string; model_id: string; key_id: number; org_id: number; error: string | null } | undefined;
+    expect(mistral?.error ?? '').toMatch(/abort/i);
+    const mistralAfter = getRateLimitStatus(mistral!.platform, mistral!.model_id, mistral!.key_id, mistral!.org_id, limits).tpm.used;
+    expect(mistralAfter - (mistralBefore.get(mistral!.model_id) ?? 0)).toBe(0);
   });
 
   it('accepts auto:speculative as an alias', async () => {

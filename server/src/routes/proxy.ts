@@ -23,7 +23,7 @@ import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
 import { rescueInlineToolCalls, startsWithDialectMarker, couldBecomeDialectMarker, containsDialectMarker } from '../lib/tool-call-rescue.js';
 import { getContextHandoffMode, recordIncomingMessages, maybeInjectContextHandoff, recordSuccessfulModel, hasPriorModel, HANDOFF_MAX_TOKENS } from '../services/context-handoff.js';
 import { isFusionModel, runFusion, fusionConfigSchema, FusionError, FUSION_MODEL_ID } from '../services/fusion.js';
-import { runRace, RaceError } from '../services/race.js';
+import { runRace, raceReplayFrames, RaceError } from '../services/race.js';
 import { rememberRoute as rememberStickyRoute, recallRoute as recallStickyRoute, forgetRoute as forgetStickyRoute } from '../services/sticky-router.js';
 import { isRetryableError, isPaymentRequiredError, isModelNotFoundError, isModelAccessForbiddenError, isAuthError } from '../lib/error-classify.js';
 import { logRequest } from '../lib/request-log.js';
@@ -721,9 +721,18 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
 
   // ── auto:race — speculative first-valid-wins ───────────────────────────────
   // Fire a small diverse set of healthy models in parallel (via services/race.ts
-  // + the parallel gate). First non-empty completion wins; losers are soft-
-  // cancelled. Streaming replays the winner as a single SSE turn (same shape
-  // as a normal completion stream) so OpenAI clients stay happy.
+  // + the parallel gate). Return on the first valid completion — text or a
+  // tool-call-only turn — and abort the losers. A race can spend up to 3
+  // upstream calls (hard max 5); aborted calls that never return a body are
+  // not charged, and a loser that already produced usage is recorded.
+  //
+  // `messages` is the normalized prompt built above. When org PII redaction
+  // is enabled (maybeRedactChatMessages, PR #3), that binding is already
+  // rewritten before this block. Pass `messages`, not the raw request body.
+  //
+  // This short-circuit is intentional: auto:race does not use context
+  // handoff, sticky routing, or the semantic cache. Those run only on the
+  // sequential path below.
   if (strategyKey === 'auto:race') {
     const raceOptions = { temperature, max_tokens, top_p, tools, tool_choice, parallel_tool_calls };
     try {
@@ -740,19 +749,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         res.setHeader('Cache-Control', 'no-cache');
         res.setHeader('Connection', 'keep-alive');
         const writeFrame = (o: unknown) => { try { res.write(`data: ${JSON.stringify(o)}\n\n`); } catch { /* socket gone */ } };
-        const streamId = response.id || `race-${Date.now()}`;
-        const base = {
-          id: streamId,
-          object: 'chat.completion.chunk',
-          created: response.created ?? Math.floor(Date.now() / 1000),
-          model: winner.model,
-        };
-        const finalText = contentToString(response.choices[0]?.message?.content ?? '');
-        writeFrame({ ...base, choices: [{ index: 0, delta: { role: 'assistant' }, finish_reason: null }] });
-        if (finalText) {
-          writeFrame({ ...base, choices: [{ index: 0, delta: { content: finalText }, finish_reason: null }] });
-        }
-        writeFrame({ ...base, choices: [{ index: 0, delta: {}, finish_reason: 'stop' }], usage: response.usage });
+        for (const frame of raceReplayFrames(response, winner.model)) writeFrame(frame);
         try { res.write('data: [DONE]\n\n'); res.end(); } catch { /* socket gone */ }
         return;
       }
