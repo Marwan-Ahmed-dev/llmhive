@@ -17,6 +17,17 @@ COPY package.json package-lock.json ./
 COPY shared/package.json ./shared/
 COPY server/package.json ./server/
 COPY client/package.json ./client/
+# NOTE: www/ (the SaaS marketing site) is deliberately NOT copied here.
+# It is a separate Astro workspace deployed as a static site, and its
+# dependencies (astro, tailwind) are ~170 MB that the runtime image
+# would never use. Because the root package.json lists `www` as a
+# workspace, `npm ci` simply skips it when the directory is absent.
+#
+# Consequence: the image must build with `npm run build:app` (server +
+# dashboard), NOT the root `npm run build` — the latter also builds www
+# and would fail with `'astro' is not recognized` because astro was
+# never installed. See server/src/__tests__/deploy/dockerfile.test.ts,
+# which pins this contract.
 
 RUN npm ci
 
@@ -25,7 +36,9 @@ WORKDIR /app
 
 COPY . .
 
-RUN npm run build
+# build:app = server + dashboard only. The www marketing site is a
+# separate artifact (see the note above).
+RUN npm run build:app
 RUN npm prune --omit=dev
 
 FROM ${NODE_IMAGE} AS runtime

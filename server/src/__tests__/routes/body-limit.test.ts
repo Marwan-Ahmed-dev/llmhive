@@ -51,7 +51,12 @@ describe('Phase 0.6 — BODY_LIMIT_MB configures express.json limit', () => {
         resolve();
       });
     });
-  });
+    // The hook cold-imports app.js (Express + every route + every
+    // provider). On a loaded machine that import regularly took >10s and
+    // tripped vitest's default 10s hookTimeout — a false failure that has
+    // nothing to do with the body limit. 60s is generous but the import
+    // is real work, not a hang.
+  }, 60_000);
 
   afterAll(() => {
     // Restore original env so other test files aren't affected.

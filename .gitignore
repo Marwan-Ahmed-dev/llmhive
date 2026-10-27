@@ -24,3 +24,9 @@ monetization/
 /proxy_out.txt
 /test_out.txt
 /timeout_out.txt
+
+# Server stdout/stderr captures from local smoke tests
+/.srv.log
+/.srv-err.log
+/.ts.log
+/.build.log

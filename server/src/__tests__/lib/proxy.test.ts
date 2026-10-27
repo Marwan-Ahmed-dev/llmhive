@@ -10,6 +10,21 @@ import {
   proxyFetch,
 } from '../../lib/proxy.js';
 
+// `lib/proxy.ts` lazy-loads undici on first proxy use (`await import('undici')`)
+// so the common no-proxy path stays free of undici's init cost. That lazy
+// import is a cold ESM load of a large package: on a loaded CI box it
+// regularly took 9+ seconds and blew the 5s test timeout, failing the
+// suite for reasons that had nothing to do with the proxy logic.
+//
+// Mocking undici keeps the test hermetic AND fast — the lazy-import path
+// is still exercised (the module still awaits `import('undici')`), it just
+// resolves to a stub instead of the real package.
+vi.mock('undici', () => ({
+  ProxyAgent: class MockProxyAgent {
+    constructor(public options: { uri: string }) {}
+  },
+}));
+
 // Reset module-level proxy state before each test so cases don't bleed into
 // each other (the lib keeps a process-wide config + a short dispatcher cache).
 beforeEach(() => {
