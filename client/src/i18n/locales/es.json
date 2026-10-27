@@ -490,5 +490,12 @@
     "freeNote": "En el nivel free, las funciones de pago (generacion de imagen, corpus RAG grandes, eval por lotes) estan sujetas a los limites de arriba. Activa una clave starter / pro / enterprise para levantarlos.",
     "featureAll": "todas las funciones desbloqueadas",
     "featureImageOnly": "gen de imagen + RAG + eval con limites menores"
+  },
+  "errors": {
+    "title": "Algo salió mal",
+    "body": "No se pudo cargar esta página. Tus claves y datos están a salvo.",
+    "retry": "Reintentar",
+    "reload": "Recargar la página",
+    "loading": "Cargando…"
   }
 }

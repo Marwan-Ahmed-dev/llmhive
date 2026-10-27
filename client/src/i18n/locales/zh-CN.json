@@ -490,5 +490,12 @@
     "freeNote": "免费套餐下,付费功能(图像生成、大型 RAG 语料、批量 eval)受上方限额限制。激活 starter / pro / enterprise 密钥即可解除。",
     "featureAll": "所有功能已解锁",
     "featureImageOnly": "图像生成 + RAG + eval,限额较小"
+  },
+  "errors": {
+    "title": "出了点问题",
+    "body": "这个页面加载失败。你的密钥和数据都是安全的。",
+    "retry": "重试",
+    "reload": "重新加载页面",
+    "loading": "加载中…"
   }
 }

@@ -490,5 +490,12 @@
     "freeNote": "Sur le tier free, les fonctionnalites payantes (gen dimages, corpus RAG volumineux, eval par lots) sont soumises aux limites ci-dessus. Activez une cle starter / pro / enterprise pour les lever.",
     "featureAll": "toutes les fonctionnalites debloquees",
     "featureImageOnly": "gen dimages + RAG + eval avec des limites reduites"
+  },
+  "errors": {
+    "title": "Une erreur est survenue",
+    "body": "Cette page n’a pas pu être chargée. Vos clés et vos données sont en sôreté.",
+    "retry": "Réessayer",
+    "reload": "Recharger la page",
+    "loading": "Chargement…"
   }
 }

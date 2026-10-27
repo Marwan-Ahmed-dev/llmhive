@@ -20,6 +20,7 @@ import { CommandPalette } from '@/components/command-palette'
 import { ToastProvider } from '@/components/toast'
 import { LiveStats } from '@/components/live-stats'
 import { Sidebar } from '@/components/sidebar'
+import { RouteBoundary, ErrorBoundary } from '@/components/error-boundary'
 import { I18nProvider, useI18n, SUPPORTED_LOCALES, type Locale } from '@/i18n'
 import { logout } from '@/lib/api'
 import KeysPage from '@/pages/KeysPage'
@@ -40,7 +41,22 @@ import CustomProvidersPage from '@/pages/CustomProvidersPage'
 import DashboardPage from '@/pages/DashboardPage'
 import NotFoundPage from '@/pages/NotFoundPage'
 
-const queryClient = new QueryClient()
+// R6 (2026-07-28): queries throw on error so the per-route boundary can
+// catch them and offer a retry. Before this, a failed fetch left every
+// page rendering `undefined` data — sometimes a blank screen, sometimes
+// a TypeError that took down the whole tree.
+//
+// Only QUERIES throw. Mutations keep their inline error handling
+// (`create.error`, `addKey.isError`, toasts, …) because those are
+// expected, recoverable, and already rendered next to the form that
+// caused them.
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      throwOnError: true,
+    },
+  },
+})
 
 function getPreferredDarkMode() {
   if (typeof window === 'undefined') return false
@@ -187,6 +203,15 @@ function Shell() {
     setMobileOpen(false)
   }, [location.pathname])
 
+  // R6 (2026-07-28): every route is wrapped in <RouteBoundary> so a
+  // failed request or a render-time crash shows an error card with a
+  // working "Try again" button instead of a blank page. Per-route (not
+  // one boundary around <Routes>) so a broken page doesn't take the
+  // sidebar and top bar down with it.
+  const guarded = (element: React.ReactElement) => (
+    <RouteBoundary>{element}</RouteBoundary>
+  )
+
   return (
     <div className="min-h-screen flex">
       <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
@@ -195,28 +220,28 @@ function Shell() {
         <main className="flex-1 min-w-0">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
             <Routes>
-              <Route path="/" element={<DashboardPage />} />
+              <Route path="/" element={guarded(<DashboardPage />)} />
               <Route path="/dashboard" element={<Navigate to="/" replace />} />
               <Route path="/models" element={<Navigate to="/models/chat" replace />} />
-              <Route path="/models/chat" element={<FallbackPage />} />
-              <Route path="/models/fusion" element={<FusionPage />} />
-              <Route path="/models/embeddings" element={<EmbeddingsPage />} />
-              <Route path="/playground" element={<PlaygroundPage />} />
-              <Route path="/keys" element={<KeysPage />} />
-              <Route path="/keys/paid" element={<PaidKeysPage />} />
-              <Route path="/orgs" element={<OrgsPage />} />
-              <Route path="/custom-providers" element={<CustomProvidersPage />} />
+              <Route path="/models/chat" element={guarded(<FallbackPage />)} />
+              <Route path="/models/fusion" element={guarded(<FusionPage />)} />
+              <Route path="/models/embeddings" element={guarded(<EmbeddingsPage />)} />
+              <Route path="/playground" element={guarded(<PlaygroundPage />)} />
+              <Route path="/keys" element={guarded(<KeysPage />)} />
+              <Route path="/keys/paid" element={guarded(<PaidKeysPage />)} />
+              <Route path="/orgs" element={guarded(<OrgsPage />)} />
+              <Route path="/custom-providers" element={guarded(<CustomProvidersPage />)} />
               <Route path="/fallback" element={<Navigate to="/models/chat" replace />} />
-              <Route path="/analytics" element={<AnalyticsPage />} />
-              <Route path="/requests" element={<RequestInspectorPage />} />
-              <Route path="/api-tokens" element={<ApiTokensPage />} />
-              <Route path="/embeddings/visualize" element={<EmbeddingVisualizerPage />} />
-              <Route path="/spending" element={<SpendingPage />} />
-              <Route path="/status" element={<StatusPage />} />
-              <Route path="/license" element={<LicensePage />} />
+              <Route path="/analytics" element={guarded(<AnalyticsPage />)} />
+              <Route path="/requests" element={guarded(<RequestInspectorPage />)} />
+              <Route path="/api-tokens" element={guarded(<ApiTokensPage />)} />
+              <Route path="/embeddings/visualize" element={guarded(<EmbeddingVisualizerPage />)} />
+              <Route path="/spending" element={guarded(<SpendingPage />)} />
+              <Route path="/status" element={guarded(<StatusPage />)} />
+              <Route path="/license" element={guarded(<LicensePage />)} />
               <Route path="/test" element={<Navigate to="/playground" replace />} />
               <Route path="/health" element={<Navigate to="/keys" replace />} />
-              <Route path="*" element={<NotFoundPage />} />
+              <Route path="*" element={guarded(<NotFoundPage />)} />
             </Routes>
           </div>
         </main>
@@ -233,7 +258,14 @@ function App() {
           <AuthGate>
             <ToastProvider>
               <CommandPalette />
-              <Shell />
+              {/* R6 (2026-07-28): last-resort net. The per-route boundary
+                  covers page content; this one covers the chrome around it
+                  (top bar, sidebar, command palette). Without it, a throw
+                  from a component mounted above the routes would blank the
+                  whole app with no way back. */}
+              <ErrorBoundary>
+                <Shell />
+              </ErrorBoundary>
             </ToastProvider>
           </AuthGate>
         </BrowserRouter>

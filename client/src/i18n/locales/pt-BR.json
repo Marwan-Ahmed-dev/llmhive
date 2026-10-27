@@ -490,5 +490,12 @@
     "freeNote": "No nivel free, os recursos pagos (geracao de imagem, corpus RAG grandes, eval em lote) estao sujeitos aos limites acima. Ative uma chave starter / pro / enterprise para remove-los.",
     "featureAll": "todos os recursos desbloqueados",
     "featureImageOnly": "geracao de imagem + RAG + eval com limites menores"
+  },
+  "errors": {
+    "title": "Algo deu errado",
+    "body": "Não foi possível carregar esta página. Suas chaves e dados estão seguros.",
+    "retry": "Tentar novamente",
+    "reload": "Recarregar a página",
+    "loading": "Carregando…"
   }
 }

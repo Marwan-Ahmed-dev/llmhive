@@ -520,5 +520,12 @@
     "freeNote": "On the free tier, paid features (image gen, large RAG corpora, batch eval) are subject to the per-tier limits above. Activate a starter / pro / enterprise key to remove them.",
     "featureAll": "all features unlocked",
     "featureImageOnly": "image gen + RAG + eval at smaller limits"
+  },
+  "errors": {
+    "title": "Something went wrong",
+    "body": "This page could not be loaded. Your keys and data are safe.",
+    "retry": "Try again",
+    "reload": "Reload page",
+    "loading": "Loading…"
   }
 }

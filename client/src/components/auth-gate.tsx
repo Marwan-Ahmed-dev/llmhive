@@ -113,6 +113,13 @@ export function AuthGate({ children }: { children: ReactNode }) {
     queryKey: ['auth-status'],
     queryFn: () => apiFetch('/api/auth/status'),
     retry: false,
+    // R6 (2026-07-28): the app sets `throwOnError: true` globally so the
+    // per-route boundary can catch failed queries. This one must opt OUT:
+    // the gate lives above the route boundary, and it already renders its
+    // own "server unreachable" message for `isError`. Throwing here would
+    // replace the login screen with a generic error card — or, with no
+    // boundary above it, blank the page entirely.
+    throwOnError: false,
   })
 
   useEffect(() => {

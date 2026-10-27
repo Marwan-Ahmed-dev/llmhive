@@ -47,6 +47,12 @@ export function LiveStats() {
     refetchInterval: false, // we drive it via the tick
     staleTime: 4500,
     retry: false,
+    // R6 (2026-07-28): the app sets `throwOnError: true` globally so the
+    // per-route boundary can catch failed queries. This one must opt OUT:
+    // the indicator lives in the top bar, ABOVE the route boundary, and
+    // its documented contract is to degrade to "no indicator" on error.
+    // Throwing here would blank the whole app on a transient 502.
+    throwOnError: false,
   })
 
   if (!token || !data) return null
