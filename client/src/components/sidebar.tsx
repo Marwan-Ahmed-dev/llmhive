@@ -88,7 +88,11 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
           'flex flex-col transition-transform duration-200 ease-out',
           mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
         )}
-        aria-label="Primary navigation"
+        // R7 (2026-07-28): `<aside>` maps to the `complementary` landmark.
+        // Labelling it "Primary navigation" was misleading — the
+        // navigation landmark is the <nav> inside. Now the aside is
+        // labelled "Sidebar" and the nav carries the navigation name.
+        aria-label="Sidebar"
       >
         {/* Brand row + mobile close button. On desktop the brand is
             in the top bar instead, so the sidebar just shows it as a
@@ -122,7 +126,10 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
 
         {/* Scrollable nav area. scrollbar-thin trims the scrollbar so
             it doesn't shout at the user. */}
-        <nav className="flex-1 overflow-y-auto scrollbar-thin px-3 py-4 space-y-6">
+        <nav
+          className="flex-1 overflow-y-auto scrollbar-thin px-3 py-4 space-y-6"
+          aria-label="Primary navigation"
+        >
           {(['main', 'config'] as const).map((group) => {
             const groupItems = items.filter((i) => i.group === group)
             if (groupItems.length === 0) return null

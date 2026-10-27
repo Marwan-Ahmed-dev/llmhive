@@ -57,8 +57,8 @@ this as historical reference.
 | §1 R3 | ✅ Done | `87fd1b2` — single `mountUnifiedKeyAuth` middleware |
 | §1 R4 | ✅ **Done** | `575e87f` — `createUser` reuses default org (id 1) for first user, then creates per-user orgs |
 | §1 R5 | ✅ Done | `4d104e3` — NotFoundPage wired in App.tsx |
-| §1 R6 | 🟡 **Partial** | PageHeader/EmptyState/LoadingState added in Phase 11 (`b0c056a`); per-route `loading.tsx`/`error.tsx` still pending |
-| §1 R7 | 🟡 **Partial** | Vitest + RTL set up (`86d5758`); 5 client test files for key components; AuthGate/Sidebar/CommandPalette/LiveStats/Toast still pending |
+| §1 R6 | ✅ **Done** | `f7335f5` — per-route `RouteBoundary` (ErrorBoundary + Suspense) on every route, global `queries.throwOnError`, `PageLoading` / `PageError` components, `errors.*` strings in 5 locales. 12 new client tests |
+| §1 R7 | ✅ **Done** | Vitest + RTL set up (`86d5758`); route-boundary suite in `f7335f5`; shell-component suite (AuthGate/Sidebar/CommandPalette/LiveStats/Toast, 24 tests) in the R7 commit. 7 client test files / 59 tests |
 | §1 R8 | 🟡 **Pending** (off-limits) | `lib/crypto.ts` still uses fixed salt `'llmhive-org-key'`; needs explicit user approval per CLAUDE.md |
 | §1 R9 | ✅ Done | `parallel-gate.ts` reads `process.env.PARALLEL_GATE_DEFAULT` |
 | §1 R10 | ✅ **Done** | `72901ae` — `__tests__/cors.test.ts` with 7 tests covering no-Origin, default origin, IPv4 loopback, blocked origin, env-var extension, env-var-doesn't-allow-unrelated, OPTIONS preflight |
@@ -76,8 +76,8 @@ this as historical reference.
 |---|------|-----|--------|-------|
 | M-SSE | MCP GET /mcp streamable-HTTP SSE | Last post-F7 item; deferred in `d9d8683` | 45 min | ✅ **`2ebc50b`** |
 | R4 | `createUser` reuses default org (id 1) for first user | Stops every signup from creating a fresh "personal" org | 15 min | ✅ **`575e87f`** |
-| R6 | Per-route `loading.tsx` / `error.tsx` in dashboard | Better UX during route transitions | 2-3 h | 🟡 Pending |
-| R7 | More client tests | Currently 5 test files for keys components only | 4-6 h | 🟡 Pending |
+| R6 | Per-route `loading.tsx` / `error.tsx` in dashboard | Better UX during route transitions | 2-3 h | ✅ **`f7335f5`** |
+| R7 | More client tests | Currently 5 test files for keys components only | 4-6 h | ✅ **Done** — shell-component suite (`shell-components.test.tsx`, 24 tests) covers AuthGate / Sidebar / CommandPalette / LiveStats / Toast. 7 files / 59 tests total |
 | R10 | CORS test | 15 min, defense-in-depth | 15 min | ✅ **`72901ae`** |
 | RAG UI | New `/dashboard/rag` page | L1 (cross-encoder re-ranker) has no UI yet | 1-2 h | 🟡 Pending |
 | C5 | Per-key weight override | `api_keys.weight` column + UI slider | 1-2 days | 🟡 Pending |
