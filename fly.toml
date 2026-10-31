@@ -1,0 +1,74 @@
+# Fly.io — llmhive
+#
+# The easiest genuinely-24/7 free deployment: Fly's free allowance
+# covers a 256 MB shared-cpu machine with a 1 GB persistent volume, and
+# this app idles at ~40 MB.
+#
+#   fly launch --copy-config --no-deploy
+#   fly secrets set ENCRYPTION_KEY=$(node -e "console.log(require('crypto').randomBytes(32).toString('hex'))")
+#   fly volumes create llmhive_data --size 1
+#   fly deploy
+#
+# Then open the dashboard at https://<your-app>.fly.dev/dashboard
+
+app = "llmhive"
+primary_region = "iad"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  PORT = "3001"
+  NODE_ENV = "production"
+  # The dashboard is served by this same container, so the default
+  # origins (localhost:5173 / 127.0.0.1:5173) are not what a browser
+  # on the public internet sends. Uncomment and set to your own domain
+  # if you serve the dashboard from somewhere else:
+  # DASHBOARD_ORIGINS = "https://your-dashboard.example.com"
+
+# ---------------------------------------------------------------------------
+# 24/7 — do not let Fly park the machine.
+#
+# Fly's default is auto_stop_machines = "stop", which shuts the machine
+# down after a few idle minutes and cold-starts on the next request.
+# For a proxy that other tools point at, that produces random 502s and
+# multi-second first-token latency. min_machines_running = 1 keeps one
+# machine warm.
+# ---------------------------------------------------------------------------
+[http_service]
+  internal_port = 3001
+  force_https = true
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 20
+    hard_limit = 40
+
+  # Health check — Fly restarts the machine if this stops passing.
+  [[http_service.checks]]
+    interval = "15s"
+    timeout = "2s"
+    grace_period = "20s"
+    method = "GET"
+    path = "/api/ping"
+
+# ---------------------------------------------------------------------------
+# Persistent storage for the SQLite database (server/data/freeapi.db).
+# Without this volume the database is wiped on every deploy/redeploy and
+# every encrypted provider key goes with it.
+# ---------------------------------------------------------------------------
+[[mounts]]
+  source = "llmhive_data"
+  destination = "/app/server/data"
+
+[volumes]
+  llmhive_data = { size = 1 }
+
+[[vm]]
+  size = "shared-cpu-1x"
+  cpu_kind = "shared"
+  cpus = 1
+  memory_mb = 256

@@ -11,8 +11,17 @@ permissions:
   contents: read
   packages: write
 
-env:
-  IMAGE: ghcr.io/${{ github.repository_owner }}/freellmapi
+# NOTE: the image name is resolved per-job (see "Resolve image name" below)
+# rather than declared here. Docker image references must be lowercase, but
+# `github.repository_owner` is the account name verbatim ("Marwan-Ahmed-dev"),
+# so `ghcr.io/${{ github.repository_owner }}/freellmapi` is an invalid
+# reference and buildx fails before it builds anything:
+#
+#   ERROR: failed to parse ref "ghcr.io/Marwan-Ahmed-dev/freellmapi":
+#   invalid reference format: repository name must be lowercase
+#
+# Upstream never hit this because its owner name is already lowercase. On
+# this fork it meant no image was ever published to GHCR.
 
 # Each platform builds NATIVELY (ubuntu-24.04-arm is free for public repos) —
 # no QEMU. Emulated arm64 builds took ~20 min cold (better-sqlite3 compiles
@@ -33,6 +42,11 @@ jobs:
             runner: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
+
+      - name: Resolve image name (lowercase)
+        run: |
+          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          echo "IMAGE=ghcr.io/${owner}/freellmapi" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
 
@@ -95,6 +109,11 @@ jobs:
           path: ${{ runner.temp }}/digests
           pattern: digests-*
           merge-multiple: true
+
+      - name: Resolve image name (lowercase)
+        run: |
+          owner="$(echo '${{ github.repository_owner }}' | tr '[:upper:]' '[:lower:]')"
+          echo "IMAGE=ghcr.io/${owner}/freellmapi" >> "$GITHUB_ENV"
 
       - uses: docker/setup-buildx-action@v3
 

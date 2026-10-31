@@ -1,0 +1,50 @@
+# Render blueprint — llmhive
+#
+#   1. Push this repo to GitHub and create a new Blueprint on Render
+#      (New > Blueprint > point at the repo). Render picks this file up
+#      automatically.
+#   2. Set ENCRYPTION_KEY as a secret (see deploy/README.md) — it CANNOT
+#      be auto-generated, the server requires exactly 64 hex characters.
+#   3. Add a persistent disk: Render creates one from the `disk:` block
+#      below, mounted at /app/server/data.
+#
+# ---------------------------------------------------------------------------
+# IMPORTANT — the free tier is NOT 24/7.
+#
+# Render's free web services spin down after ~15 minutes of inactivity
+# and cold-start on the next request (roughly 30-60s of latency, plus a
+# possible "service restarting" window). The blueprint below keeps the
+# disk and the configuration right, but if you need the proxy to answer
+# instantly at 3am, use Fly.io (see fly.toml) or a $4 VPS instead.
+#
+# For a guaranteed-always-on free instance see deploy/README.md ->
+# "Oracle Cloud Always Free".
+# ---------------------------------------------------------------------------
+
+services:
+  - type: web
+    name: llmhive
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/ping
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: 3001
+      # NOTE: no `generateValue: true` here. Render would produce an
+      # arbitrary string, and the server requires exactly 64 hex chars
+      # (AES-256). Set it yourself in the Render dashboard:
+      #   node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+      - key: ENCRYPTION_KEY
+        sync: false
+      # Set this if you serve the dashboard from a different origin than
+      # the API (comma-separated list of allowed origins).
+      # - key: DASHBOARD_ORIGINS
+      #   value: https://your-dashboard.example.com
+    disk:
+      name: llmhive-data
+      mountPath: /app/server/data
+      sizeGB: 1

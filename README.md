@@ -204,6 +204,21 @@ SQLite data is stored in the `freellmapi-data` volume at `/app/server/data`. Kee
 
 More Docker operations and examples live in [docker/README.md](./docker/README.md).
 
+### Run it 24/7 in the cloud
+
+One-click templates for **Fly.io**, **Railway** and **Render**, plus a
+step-by-step walkthrough for **Oracle Cloud Always Free** (the one
+option that is genuinely free forever and never sleeps), live in
+**[deploy/README.md](./deploy/README.md)**.
+
+All of them run the same image and need the same two things: a
+64-hex-character `ENCRYPTION_KEY` and a persistent volume mounted at
+`/app/server/data`.
+
+> Free-tier caveat worth knowing before you pick: Render's free tier
+> spins down after ~15 minutes of inactivity, so it is **not** 24/7.
+> Fly.io and Oracle Always Free are.
+
 ## Desktop app
 
 A native menu-bar app lives in [`desktop/`](./desktop): the entire router +
