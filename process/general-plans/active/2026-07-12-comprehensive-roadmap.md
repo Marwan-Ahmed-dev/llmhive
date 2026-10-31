@@ -84,7 +84,7 @@ this as historical reference.
 | C6 | TPM/RPM forecast | Linear regression on last hour | ½ day | 🟡 Pending |
 | C7 | `auto:race` strategy | Speculative parallel calls; reuses parallel-gate | 2-3 days | 🟡 Pending |
 | C8 | PII redaction middleware | One middleware + regex lib | 1-2 days | 🟡 Pending |
-| F2 | One-click deploys (Railway, Fly.io, Render, Northflank) | Per-platform templates | 1-2 days | 🟡 **Partial** — Docker image unblocked in `7925c6d` (2 silent bugs fixed); per-platform templates still pending |
+| F2 | One-click deploys (Railway, Fly.io, Render, Northflank) | Per-platform templates | 1-2 days | ✅ **Done** — `fly.toml` / `railway.json` / `render.yaml` + `deploy/README.md` (incl. Oracle Always Free walkthrough) in `2cf0da5`. Same commit fixed the GHCR publish workflow (lowercase image ref) — **no image had ever been published from this fork** |
 | F3 | Docker compose with Ollama sidecar | Local dev experience | ½ day | 🟡 Pending |
 | F6 | E2E tests with Playwright | Critical paths only | 1-2 days | 🟡 Pending |
 | F7 | Bundle analyzer in CI | >5% growth flag per PR | ½ day | 🟡 Pending |
@@ -97,12 +97,16 @@ typechecks cleanly** (was 25 errors → 0 in `e42395c`); keys-detect
 flake fixed (`30b54cd`); full `npm run build` (server tsc + client
 vite + www astro) runs green end-to-end.
 
-**Robustness + deploy pass (2026-10-28):** R6 per-route loading/error
-boundaries (`f7335f5`), R7 shell component suite (`ccb90a4`), and the
-Docker deploy path unblocked (`7925c6d`) — two silent bugs had been
-breaking `docker build` and the container entry point since
-2026-07-24. Client tests 35 → 59, server tests 975 → 987. The project
-is now production-buildable and container-deployable.
+**Robustness + deploy pass (2026-10-28 → 11-01):** R6 per-route loading/error
+boundaries (`f7335f5`), R7 shell component suite (`ccb90a4`), the Docker
+deploy path unblocked (`7925c6d`), and F2 one-click deploy templates
+(`2cf0da5`). **Three independent silent bugs had been breaking the
+container path since 2026-07-24** — the `astro` workspace skip, the
+`rootDirs` output-layout drift, and (the real blocker) the GHCR image
+reference not being lowercase, which meant **no image had ever been
+published from this fork**. Client tests 35 → 59, server tests 975 →
+1010. The project is now production-buildable, container-deployable, and
+has a documented free-24/7 path.
 
 **Gated (do not start):** §8 SaaS gate — Stripe + landing page deliberately
 deferred per the original plan. License-key activation (Phase 12) is the
