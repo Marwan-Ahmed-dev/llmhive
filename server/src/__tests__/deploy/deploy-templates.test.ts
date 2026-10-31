@@ -199,6 +199,18 @@ describe('docker publish workflow', () => {
     const guide = readRepoFile('deploy/README.md')
     expect(guide).toContain(`ghcr.io/marwan-ahmed-dev/${imageName}`)
   })
+
+  it('publishes the GHCR package as public', () => {
+    // A GHCR package created by a workflow starts PRIVATE. A private
+    // package cannot be pulled by the one-click deploy templates without
+    // a GHCR token, which defeats their purpose. The workflow flips the
+    // visibility on every publish so it never silently reverts.
+    const workflow = readRepoFile('.github/workflows/docker.yml')
+    expect(workflow).toMatch(/packages\/container\/freellmapi/)
+    expect(workflow).toMatch(/"visibility"\s*:\s*"public"/)
+    // It must run with the workflow token, not a personal PAT.
+    expect(workflow).toMatch(/Authorization:\s*Bearer\s+\$\{\{\s*secrets\.GITHUB_TOKEN\s*\}\}/)
+  })
 })
 
 describe('deploy guide', () => {
