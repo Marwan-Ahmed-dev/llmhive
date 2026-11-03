@@ -80,15 +80,31 @@ against the documented endpoint:
   run: |
     curl -sS -X PATCH \
       -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-      -H "Accept: application/vnd.github+json" \
-      -H "X-GitHub-Api-Version: 2022-11-28" \
-      "https://api.github.com/users/${{ github.repository_owner }}/packages/container/freellmapi" \
-      -d '{"visibility":"public"}'
+      ...
 ```
 
-Doing it in the workflow rather than by hand in the package settings
-means the package is public again after every publish, with no manual
-step and no extra token scope needed from whoever is deploying.
+**This did not work.** The run returned **HTTP 404**. GitHub's REST
+API docs are explicit: *"To use the REST API to manage GitHub Packages,
+you must authenticate using a personal access token (classic)."* The
+workflow's `GITHUB_TOKEN` is not one, so it cannot see or manage the
+user-owned package.
+
+**Final approach:**
+
+- The workflow now **checks** whether the package is publicly pullable
+  (anonymous token request against the registry) and emits a
+  `::warning::` annotation pointing at the settings page if it is not.
+  It warns; it does not fail the build.
+- `deploy/README.md` gained a **"One-time setup: make the image
+  publicly pullable"** section with the exact URL and the three clicks.
+
+Once a GHCR package is public it stays public across later pushes, so
+this is genuinely one action. The workflow check means a future
+regression is flagged in the run log instead of silently breaking every
+deploy template.
+
+**One item in this pass needs the account owner** (the GitHub web-UI
+click). Everything else is shipped and green.
 
 ---
 
