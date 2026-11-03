@@ -54,6 +54,44 @@ also have failed the build, but this one fired first.
 
 ---
 
+## Bug 4 — the published package was PRIVATE
+
+Even after the workflow finally succeeded, the image still could not be
+pulled by anyone else. A GHCR package created by a workflow starts out
+private. Verified against the registry directly:
+
+```
+GET https://ghcr.io/token?service=ghcr.io
+    &scope=repository:marwan-ahmed-dev/freellmapi:pull
+→ 401 {"errors":[{"code":"UNAUTHORIZED","message":"authentication required"}]}
+```
+
+For a public package the registry hands out an anonymous pull token
+without any credentials. It did not — so the image that all three
+deploy templates tell people to pull was unusable without a GitHub
+token. That defeats the entire point of the templates.
+
+**Fix:** the merge job now flips the visibility on every publish, using
+the workflow's own `GITHUB_TOKEN` (`permissions: packages: write`)
+against the documented endpoint:
+
+```yaml
+- name: Make the package public
+  run: |
+    curl -sS -X PATCH \
+      -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+      -H "Accept: application/vnd.github+json" \
+      -H "X-GitHub-Api-Version: 2022-11-28" \
+      "https://api.github.com/users/${{ github.repository_owner }}/packages/container/freellmapi" \
+      -d '{"visibility":"public"}'
+```
+
+Doing it in the workflow rather than by hand in the package settings
+means the package is public again after every publish, with no manual
+step and no extra token scope needed from whoever is deploying.
+
+---
+
 ## Bug 1 — `docker build` failed with `astro is not recognized`
 
 Introduced by `331c010` (2026-07-24, the www/ marketing site).

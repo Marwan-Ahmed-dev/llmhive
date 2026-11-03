@@ -146,24 +146,31 @@ jobs:
         run: docker buildx imagetools inspect "${IMAGE}:${{ steps.meta.outputs.version }}"
 
       # -------------------------------------------------------------------------
-      # Publish the package as PUBLIC.
+      # Package visibility
       #
-      # A GHCR package created by a workflow starts out PRIVATE, which means
+      # A GHCR package created by a workflow starts out PRIVATE, so
       # `docker pull ghcr.io/marwan-ahmed-dev/freellmapi:latest` fails for
-      # anyone without a GHCR token — that defeats the whole point of the
-      # one-click deploy templates in deploy/README.md.
+      # anyone without a GitHub token - which defeats the one-click deploy
+      # templates in deploy/README.md.
       #
-      # The upstream project publishes its image publicly; this fork should
-      # too. Doing it here (instead of by hand in the package settings) means
-      # the package is public again after every publish, with no manual step
-      # and no extra token scope for whoever is deploying.
-      # -------------------------------------------------------------------------
-      - name: Make the package public
+      # This CANNOT be automated from the workflow: per GitHub's REST API
+      # docs, "to use the REST API to manage GitHub Packages, you must
+      # authenticate using a personal access token (classic)". The
+      # workflow's own GITHUB_TOKEN gets a 404 on the package endpoint.
+      #
+      # So it is a one-time manual step instead - see the "One-time setup"
+      # section of deploy/README.md. Once the package is public it stays
+      # public across later pushes, so this only has to be done once.
+      #
+      # The check below warns (it does not fail the build) if the package
+      # has gone private again.
+      - name: Warn if the package is not publicly pullable
         run: |
-          curl -sS -X PATCH \
-            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/users/${{ github.repository_owner }}/packages/container/freellmapi" \
-            -d '{"visibility":"public"}' \
-            -w '\nHTTP %{http_code}\n'
+          status=$(curl -sS -o /dev/null -w '%{http_code}' \
+            "https://ghcr.io/token?service=ghcr.io&scope=repository:${IMAGE#ghcr.io/}:pull" \
+            || echo 000)
+          if [ "$status" != "200" ]; then
+            echo "::warning title=GHCR package is not public::The package '${IMAGE}' is private, so"
+            echo "::warning::'docker pull ${IMAGE}:latest' will fail for anyone without a GitHub token."
+            echo "::warning::Make it public once at https://github.com/users/${GITHUB_REPOSITORY_OWNER}/packages/container/freellmapi/settings"
+          fi

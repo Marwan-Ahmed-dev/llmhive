@@ -35,6 +35,30 @@ All three templates below mount a volume at exactly that path.
 
 ---
 
+## One-time setup: make the image publicly pullable
+
+The published image lives at `ghcr.io/marwan-ahmed-dev/freellmapi`.
+A GHCR package created by a workflow starts out **private**, so
+`docker pull` fails for anyone without a GitHub token — which defeats
+the whole point of the templates below.
+
+Make it public once:
+
+1. Open <https://github.com/users/Marwan-Ahmed-dev/packages/container/freellmapi/settings>
+2. Scroll to **Danger Zone** → **Change visibility** → **Make public**
+3. Confirm
+
+That's it — once a package is public it stays public across later
+pushes, so this only has to be done once. The Docker workflow checks
+after every publish and warns in the run log if the package has gone
+private again.
+
+> It can't be automated from the workflow: per GitHub's REST API docs,
+> managing package visibility requires a classic personal access token.
+> The workflow's own `GITHUB_TOKEN` gets a 404 on that endpoint.
+
+---
+
 ## Fly.io — recommended (free, actually 24/7)
 
 Fly's free allowance covers a 256 MB shared-cpu machine plus a 1 GB
