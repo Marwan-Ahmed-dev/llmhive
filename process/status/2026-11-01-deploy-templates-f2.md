@@ -253,12 +253,17 @@ Plus the earlier `dockerfile.test.ts` (12) from the same pass.
 
 | Check | Result |
 |---|---|
-| Server tests | **1010 passed / 0 failed** (128 files) |
+| Docker workflow, final commit `ddfb3d9` | ✅ **success** — amd64 + arm64 legs built, manifest merged and pushed |
+| CI workflow, final commit `ddfb3d9` | ✅ success (Node 20 + Node 22 matrix) |
+| Published image | `ghcr.io/marwan-ahmed-dev/freellmapi@sha256:3ec5ed58…` (multi-arch manifest) |
+| Public-pullability warning step | ✅ fires correctly — detected the still-private package and printed the settings URL |
+| Server tests | **1011 passed / 0 failed** (128 files) |
 | Client tests | **59 passed / 0 failed** (7 files) |
 | Server + client typecheck | 0 errors |
 | `npm run build` | green |
-| Docker workflow on the fix commit | see the run referenced in the commit |
 
-**Note:** the fix commit's own Docker run is the authoritative check
-that the image now builds and publishes — the workflow was red on every
-previous commit for the reasons above.
+**The Docker workflow had never passed on this fork before this pass.**
+Every prior run died at the image-reference step.
+
+**One manual step remains** (the GitHub web-UI click to make the package
+public). It is not automatable — see Bug 4 above.
