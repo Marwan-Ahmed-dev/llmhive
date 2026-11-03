@@ -30,3 +30,4 @@ monetization/
 /.srv-err.log
 /.ts.log
 /.build.log
+/.deploy.log
