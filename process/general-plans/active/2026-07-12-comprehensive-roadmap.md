@@ -86,7 +86,7 @@ this as historical reference.
 | C8 | PII redaction middleware | One middleware + regex lib | 1-2 days | 🟡 Pending |
 | F2 | One-click deploys (Railway, Fly.io, Render, Northflank) | Per-platform templates | 1-2 days | ✅ **Done** — `fly.toml` / `railway.json` / `render.yaml` + `deploy/README.md` (incl. Oracle Always Free walkthrough) in `2cf0da5`. Same commit fixed the GHCR publish workflow (lowercase image ref) — **no image had ever been published from this fork** |
 | F3 | Docker compose with Ollama sidecar | Local dev experience | ½ day | 🟡 Pending |
-| F6 | E2E tests with Playwright | Critical paths only | 1-2 days | 🟡 Pending |
+| F6 | E2E tests with Playwright | Critical paths only | 1-2 days | ✅ **Done** — 18 specs in `e2e/` driving the BUILT server + BUILT dashboard (the same artefacts the Docker image ships); new CI `e2e` job. Adds `DATABASE_PATH` so the suite runs against a throwaway DB |
 | F7 | Bundle analyzer in CI | >5% growth flag per PR | ½ day | 🟡 Pending |
 | F8 | Real docs site (Astro + MDX) | Lives at llmhive.dev | 1 week | 🟡 **Partial** — www/ is the SaaS marketing site, not the docs site yet |
 | F9 | Android/Termux install guide | Markdown doc | ½ day | 🟡 Pending |
@@ -97,16 +97,24 @@ typechecks cleanly** (was 25 errors → 0 in `e42395c`); keys-detect
 flake fixed (`30b54cd`); full `npm run build` (server tsc + client
 vite + www astro) runs green end-to-end.
 
-**Robustness + deploy pass (2026-10-28 → 11-01):** R6 per-route loading/error
+**Robustness + deploy pass (2026-10-28 → 11-05):** R6 per-route loading/error
 boundaries (`f7335f5`), R7 shell component suite (`ccb90a4`), the Docker
-deploy path unblocked (`7925c6d`), and F2 one-click deploy templates
-(`2cf0da5`). **Three independent silent bugs had been breaking the
+deploy path unblocked (`7925c6d`), F2 one-click deploy templates
+(`2cf0da5`), and F6 end-to-end tests against the built artefacts
+(`e61e3a9`). **Four independent silent bugs had been breaking the
 container path since 2026-07-24** — the `astro` workspace skip, the
-`rootDirs` output-layout drift, and (the real blocker) the GHCR image
-reference not being lowercase, which meant **no image had ever been
-published from this fork**. Client tests 35 → 59, server tests 975 →
-1010. The project is now production-buildable, container-deployable, and
-has a documented free-24/7 path.
+`rootDirs` output-layout drift, the GHCR image reference not being
+lowercase (**no image had ever been published from this fork**), and a
+stale `dist/index.js` masking the entry-point drift locally. Client
+tests 35 → 59, server tests 975 → 1019, plus 18 end-to-end specs.
+The project is now production-buildable, container-deployable, has a
+documented free-24/7 path, and is verified in a real browser against
+the artefact it actually ships.
+
+**Note on scope:** the remaining backlog items (RAG UI, C5-C8, F3, F8)
+are all *new features*. Per the standing instruction to finish the
+project **without adding anything**, they stay deferred — the pass
+above shipped only verification and deployment work.
 
 **Gated (do not start):** §8 SaaS gate — Stripe + landing page deliberately
 deferred per the original plan. License-key activation (Phase 12) is the
