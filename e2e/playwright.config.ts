@@ -30,8 +30,10 @@ const TEST_ENCRYPTION_KEY = 'e'.repeat(64)
 export default defineConfig({
   testDir: './specs',
   // Keep the artifacts (screenshots, traces) inside e2e/ instead of
-  // dropping a test-results/ directory at the repo root.
-  outputDir: 'e2e/test-results',
+  // dropping a test-results/ directory at the repo root. Playwright
+  // resolves outputDir relative to THIS config file, so './test-results'
+  // lands in e2e/test-results.
+  outputDir: './test-results',
   // The suite drives one server against one database; running files in
   // parallel would have them fighting over the same SQLite file.
   fullyParallel: false,
