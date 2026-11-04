@@ -29,3 +29,31 @@ jobs:
 
       - name: Build workspaces
         run: npm run build
+
+  e2e:
+    name: End-to-end (Playwright)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Install the Playwright browser
+        # --with-deps installs the system libraries Chromium needs on
+        # ubuntu-latest (libnss3, libatk, fonts, ...).
+        run: npx playwright install --with-deps chromium
+
+      # `npm run test:e2e` runs the `pretest:e2e` hook, which builds the
+      # server and the dashboard first. The suite then drives the real
+      # built artefacts - the same ones the Docker image ships - so a
+      # failure here is a failure a user would hit in a deployment.
+      - name: Run end-to-end tests
+        run: npm run test:e2e
+        env:
+          CI: 'true'

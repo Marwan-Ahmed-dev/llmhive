@@ -6,7 +6,16 @@ import { fileURLToPath } from 'url';
 import { migrateDbSchema } from './migrations.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DB_PATH = path.resolve(__dirname, '../../data/freeapi.db');
+// DATABASE_PATH lets an operator point the SQLite file somewhere other
+// than the default `server/data/freeapi.db`. Useful when the data
+// directory lives on a mounted volume at a different path, and it lets
+// the end-to-end test suite run against a throwaway database instead of
+// the developer's real one.
+//
+// Relative paths are resolved against the process CWD.
+export const DB_PATH = process.env.DATABASE_PATH
+  ? path.resolve(process.env.DATABASE_PATH)
+  : path.resolve(__dirname, '../../data/freeapi.db');
 
 let db: Database.Database;
 

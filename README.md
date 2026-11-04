@@ -530,6 +530,20 @@ npm test         # server vitest; also runs client tests if the workspace adds t
 npm run build    # compile server and dashboard
 ```
 
+**End-to-end tests** drive the *built* server and the *built* dashboard —
+the same artefacts the Docker image ships — in headless Chromium:
+
+```bash
+npm run test:e2e:install   # one-time: download the Chromium binary
+npm run test:e2e           # builds server + dashboard, then runs the suite
+```
+
+The suite boots the real server against a throwaway database (`.e2e/`),
+so it never touches your local one, and it is safe to run repeatedly.
+It covers the smoke path (health endpoint, dashboard shell, SPA fallback,
+proxy 401, MCP initialize + tools/list + SSE) and the first-run flow
+(create account → sign in → real dashboard). It runs in CI on every push.
+
 PRs should include a test, keep the existing test suite green, and match the `.editorconfig` / tsconfig defaults already in the repo. Issues and discussions are open.
 
 ### Contributors

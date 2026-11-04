@@ -11,6 +11,9 @@
     "dev": "concurrently --kill-others-on-fail --names server,client,www \"npm run dev -w server\" \"npm run dev -w client\" \"npm run dev -w www\"",
     "dev:lan": "concurrently --kill-others-on-fail --names server,client,www \"npm run dev -w server\" \"npm run dev -w client -- --host\" \"npm run dev -w www\"",
     "test": "npm run test -w server && npm run test -w client --if-present",
+    "pretest:e2e": "npm run build:app",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
+    "test:e2e:install": "playwright install chromium --with-deps",
     "build": "npm run build -w server && npm run build -w client && npm run build -w www",
     "build:app": "npm run build -w server && npm run build -w client",
     "build:server": "npm run build -w server",
@@ -29,6 +32,7 @@
     "node": ">=20"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "concurrently": "^9.1.2"
   },
   "allowScripts": {

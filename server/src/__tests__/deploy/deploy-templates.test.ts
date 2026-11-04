@@ -217,6 +217,50 @@ describe('docker publish workflow', () => {
   })
 })
 
+describe('end-to-end suite', () => {
+  it('exists and drives the built artefacts, not a dev server', () => {
+    const config = readRepoFile('e2e/playwright.config.ts')
+    // The point of the E2E suite is that it exercises what actually
+    // ships. A config that pointed at the Vite dev server would miss
+    // exactly the class of bug that breaks a deployment (missing static
+    // assets, wrong client-dist path, wrong entry point).
+    expect(config).toContain('server/dist/index.js')
+    expect(config).toContain('start-server.mjs')
+    expect(config).not.toMatch(/command:\s*'vite'/)
+  })
+
+  it('runs against a throwaway database, never the real one', () => {
+    const config = readRepoFile('e2e/playwright.config.ts')
+    expect(config).toMatch(/DATABASE_PATH:\s*'\.e2e\//)
+    // The launcher wipes it before booting so every run is a fresh
+    // install and the suite is idempotent.
+    const launcher = readRepoFile('e2e/start-server.mjs')
+    expect(launcher).toMatch(/rmSync/)
+  })
+
+  it('is wired into the root scripts and the CI workflow', () => {
+    const pkg = JSON.parse(readRepoFile('package.json')) as {
+      scripts: Record<string, string>
+      devDependencies: Record<string, string>
+    }
+    expect(pkg.scripts['test:e2e']).toContain('playwright test')
+    // The pre-hook builds the server + dashboard the suite drives.
+    expect(pkg.scripts['pretest:e2e']).toContain('build:app')
+    expect(pkg.devDependencies['@playwright/test']).toBeDefined()
+
+    const ci = readRepoFile('.github/workflows/ci.yml')
+    expect(ci).toContain('playwright install')
+    expect(ci).toContain('npm run test:e2e')
+  })
+
+  it('the server honours a custom DATABASE_PATH', () => {
+    // The E2E suite points the database at a throwaway file; that only
+    // works because the server reads DATABASE_PATH.
+    const db = readRepoFile('server/src/db/index.ts')
+    expect(db).toMatch(/process\.env\.DATABASE_PATH/)
+  })
+})
+
 describe('deploy guide', () => {
   it('is honest about which platforms are actually 24/7 on a free tier', () => {
     const guide = readRepoFile('deploy/README.md')
