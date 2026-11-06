@@ -14,6 +14,8 @@
     "pretest:e2e": "npm run build:app",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "test:e2e:install": "playwright install chromium --with-deps",
+    "check:bundle": "node scripts/check-bundle-size.mjs",
+    "check:bundle:update": "node scripts/check-bundle-size.mjs --update",
     "build": "npm run build -w server && npm run build -w client && npm run build -w www",
     "build:app": "npm run build -w server && npm run build -w client",
     "build:server": "npm run build -w server",

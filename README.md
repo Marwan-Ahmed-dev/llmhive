@@ -544,6 +544,18 @@ It covers the smoke path (health endpoint, dashboard shell, SPA fallback,
 proxy 401, MCP initialize + tools/list + SSE) and the first-run flow
 (create account → sign in → real dashboard). It runs in CI on every push.
 
+**Bundle size** is guarded in CI too — a PR that adds more than 5% to the
+gzipped dashboard bundle fails the build:
+
+```bash
+npm run check:bundle            # compare against the committed baseline
+npm run check:bundle:update     # accept the growth and rewrite the baseline
+```
+
+The baseline lives in `client/bundle-baseline.json`. Sizes are tracked per
+extension (JS, CSS, fonts) so a growing CSS file can't hide behind a
+shrinking JS chunk.
+
 PRs should include a test, keep the existing test suite green, and match the `.editorconfig` / tsconfig defaults already in the repo. Issues and discussions are open.
 
 ### Contributors

@@ -261,6 +261,51 @@ describe('end-to-end suite', () => {
   })
 })
 
+describe('bundle size guard', () => {
+  it('exists and is wired into the root scripts and CI', () => {
+    const pkg = JSON.parse(readRepoFile('package.json')) as {
+      scripts: Record<string, string>
+    }
+    expect(pkg.scripts['check:bundle']).toContain('check-bundle-size.mjs')
+    expect(pkg.scripts['check:bundle:update']).toContain('--update')
+
+    const ci = readRepoFile('.github/workflows/ci.yml')
+    expect(ci).toContain('npm run check:bundle')
+    expect(ci).toContain('npm run build:client')
+  })
+
+  it('has a committed baseline with the expected groups', () => {
+    const baseline = JSON.parse(readRepoFile('client/bundle-baseline.json')) as {
+      thresholdPct: number
+      groups: Record<string, { gzip: number; raw: number; files: number }>
+      total: { gzip: number }
+    }
+    expect(baseline.thresholdPct).toBeGreaterThan(0)
+    for (const key of ['js', 'css', 'font']) {
+      expect(baseline.groups[key], `baseline must track ${key}`).toBeDefined()
+      expect(baseline.groups[key].gzip).toBeGreaterThan(0)
+    }
+    expect(baseline.total.gzip).toBeGreaterThan(0)
+  })
+
+  it('aggregates by extension, never by content-hashed filename', () => {
+    // Asset names are content-hashed (index-BwD0qVPF.js), so comparing
+    // per-file sizes would flag every build. The guard must group by
+    // extension.
+    const script = readRepoFile('scripts/check-bundle-size.mjs')
+    expect(script).toMatch(/GROUPS/)
+    expect(script).toContain('gzipSync')
+    // It gates on the gzipped size (what a user downloads), not raw.
+    expect(script).toMatch(/THRESHOLD_PCT\s*=\s*5/)
+  })
+
+  it('fails loudly on a regression and emits a CI annotation', () => {
+    const script = readRepoFile('scripts/check-bundle-size.mjs')
+    expect(script).toMatch(/process\.exit\(1\)/)
+    expect(script).toContain('::error title=Bundle size regression')
+  })
+})
+
 describe('deploy guide', () => {
   it('is honest about which platforms are actually 24/7 on a free tier', () => {
     const guide = readRepoFile('deploy/README.md')

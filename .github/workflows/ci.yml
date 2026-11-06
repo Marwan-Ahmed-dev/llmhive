@@ -57,3 +57,27 @@ jobs:
         run: npm run test:e2e
         env:
           CI: 'true'
+
+  bundle-size:
+    name: Bundle size
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build the dashboard
+        run: npm run build:client
+
+      # Fails when the gzipped bundle grew by more than 5% against the
+      # committed baseline (client/bundle-baseline.json). If the growth is
+      # intentional, run `npm run check:bundle:update` and commit the new
+      # baseline.
+      - name: Check the bundle size
+        run: npm run check:bundle

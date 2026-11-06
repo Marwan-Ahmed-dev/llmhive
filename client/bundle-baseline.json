@@ -1,0 +1,26 @@
+{
+  "_comment": "Committed bundle-size baseline. Regenerate with: npm run check:bundle:update",
+  "thresholdPct": 5,
+  "groups": {
+    "js": {
+      "raw": 1382351,
+      "gzip": 405989,
+      "files": 1
+    },
+    "css": {
+      "raw": 95180,
+      "gzip": 15343,
+      "files": 1
+    },
+    "font": {
+      "raw": 153676,
+      "gzip": 153881,
+      "files": 11
+    }
+  },
+  "total": {
+    "raw": 1631207,
+    "gzip": 575213,
+    "files": 13
+  }
+}
