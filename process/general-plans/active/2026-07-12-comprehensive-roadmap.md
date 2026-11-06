@@ -87,7 +87,7 @@ this as historical reference.
 | F2 | One-click deploys (Railway, Fly.io, Render, Northflank) | Per-platform templates | 1-2 days | ✅ **Done** — `fly.toml` / `railway.json` / `render.yaml` + `deploy/README.md` (incl. Oracle Always Free walkthrough) in `2cf0da5`. Same commit fixed the GHCR publish workflow (lowercase image ref) — **no image had ever been published from this fork** |
 | F3 | Docker compose with Ollama sidecar | Local dev experience | ½ day | 🟡 Pending |
 | F6 | E2E tests with Playwright | Critical paths only | 1-2 days | ✅ **Done** — 18 specs in `e2e/` driving the BUILT server + BUILT dashboard (the same artefacts the Docker image ships); new CI `e2e` job. Adds `DATABASE_PATH` so the suite runs against a throwaway DB |
-| F7 | Bundle analyzer in CI | >5% growth flag per PR | ½ day | 🟡 Pending |
+| F7 | Bundle analyzer in CI | >5% growth flag per PR | ½ day | ✅ **Done** — `scripts/check-bundle-size.mjs` gates the gzipped bundle per extension (JS/CSS/fonts) against `client/bundle-baseline.json`; new CI `bundle-size` job. Zero new dependencies |
 | F8 | Real docs site (Astro + MDX) | Lives at llmhive.dev | 1 week | 🟡 **Partial** — www/ is the SaaS marketing site, not the docs site yet |
 | F9 | Android/Termux install guide | Markdown doc | ½ day | 🟡 Pending |
 | F10 | GitHub Action badge for test count | Cosmetic | 5 min | 🟡 Pending |
