@@ -219,6 +219,11 @@ All of them run the same image and need the same two things: a
 > spins down after ~15 minutes of inactivity, so it is **not** 24/7.
 > Fly.io and Oracle Always Free are.
 
+**On a phone or tablet?** [docs/termux.md](docs/termux.md) covers
+running it natively on Android via Termux (no Docker on Android, plus
+the `better-sqlite3` native-module caveat and the battery/phantom-
+process settings needed to keep it alive).
+
 ## Desktop app
 
 A native menu-bar app lives in [`desktop/`](./desktop): the entire router +
