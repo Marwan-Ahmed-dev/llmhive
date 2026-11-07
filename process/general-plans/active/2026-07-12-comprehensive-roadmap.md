@@ -113,8 +113,19 @@ the artefact it actually ships.
 
 **Note on scope:** the remaining backlog items (RAG UI, C5-C8, F3, F8)
 are all *new features*. Per the standing instruction to finish the
-project **without adding anything**, they stay deferred — the pass
-above shipped only verification and deployment work.
+project **without adding anything**, they stay deferred — the passes
+above shipped only verification, deployment and documentation work.
+
+**Every non-feature backlog item is now done:** M-SSE, R4, R6, R7, R10,
+F2 (deploy templates), F6 (E2E), F7 (bundle guard), F9 (Termux guide),
+plus the four silent container-path bugs and the 25 TypeScript errors
+that were blocking `npm run build`.
+
+**What is left is all feature work** — RAG UI, C5 (per-key weight
+override), C6 (TPM/RPM forecast), C7 (`auto:race`), C8 (PII
+redaction), F3 (Ollama sidecar), F8 (docs site). Each is a real
+product decision, not a completion task, so they need the user's call
+rather than another cron tick.
 
 **Gated (do not start):** §8 SaaS gate — Stripe + landing page deliberately
 deferred per the original plan. License-key activation (Phase 12) is the
