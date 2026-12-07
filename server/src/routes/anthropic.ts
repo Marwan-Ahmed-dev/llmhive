@@ -26,6 +26,7 @@ import { getDefaultEmbedder } from '../services/semantic-cache-embedder.js';
 import { recordRateLimitHit, recordSuccess } from '../services/router.js';
 import { resolveProvider } from '../providers/index.js';
 import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
+import { isPiiRedactionEnabled, redactPiiText, redactMessageContent } from '../lib/pii-redaction.js';
 
 export const anthropicRouter = Router();
 
@@ -107,6 +108,22 @@ function anthropicMessagesToOpenAI(body: z.infer<typeof AnthropicRequestSchema>)
   };
 }
 
+/** Phase 3.6 — redact system + message text when the org has opted in. */
+function maybeRedactAnthropicBody(
+  orgId: number,
+  body: z.infer<typeof AnthropicRequestSchema>,
+): z.infer<typeof AnthropicRequestSchema> {
+  if (!isPiiRedactionEnabled(orgId)) return body;
+  return {
+    ...body,
+    system: body.system != null ? redactPiiText(body.system) : body.system,
+    messages: body.messages.map((m) => ({
+      ...m,
+      content: redactMessageContent(m.content) as typeof m.content,
+    })),
+  };
+}
+
 anthropicRouter.post('/messages', handle(async (req, res, next) => {
   // Phase R3 (2026-07-12): unified-key auth + req.orgId are resolved by
   // the mountUnifiedKeyAuth middleware. The handler trusts that the
@@ -127,10 +144,10 @@ anthropicRouter.post('/messages', handle(async (req, res, next) => {
   // next) when the client asked for stream: true. We just hand control
   // off via next() so Express walks the chain.
   if (parsed.data.stream) return next();
-  const openaiReq = anthropicMessagesToOpenAI(parsed.data);
 
   // req.orgId is set by the mountUnifiedKeyAuth middleware.
   const orgId = req.orgId ?? 1;
+  const openaiReq = anthropicMessagesToOpenAI(maybeRedactAnthropicBody(orgId, parsed.data));
 
   // Find a model row that matches the requested id. We pick the FIRST
   // enabled, healthy model whose model_id equals what the caller asked
@@ -292,9 +309,9 @@ anthropicRouter.post('/messages', handle(async (req, res, next) => {
   }
   if (!head.data.stream) return next();
 
-  const body = head.data;
-  const openaiReq = anthropicMessagesToOpenAI(body);
   const orgId = req.orgId ?? 1;
+  const body = maybeRedactAnthropicBody(orgId, head.data);
+  const openaiReq = anthropicMessagesToOpenAI(body);
 
   const modelRow = getDb().prepare(`
     SELECT id, platform, model_id, display_name, rpm_limit, rpd_limit, tpm_limit, tpd_limit, intelligence_rank
