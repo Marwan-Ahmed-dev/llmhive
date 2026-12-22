@@ -34,6 +34,13 @@ import { leaderboardRouter } from './routes/leaderboard.js';
 import { compressionRouter } from './routes/compression.js';
 import { cacheRouter } from './routes/cache.js';
 import { freeTierRouter } from './routes/free-tier.js';
+import { statusRouter } from './routes/status.js';
+import { urlTokensRouter } from './routes/url-tokens.js';
+import { logsRouter } from './routes/logs.js';
+import { backupsRouter } from './routes/backups.js';
+import { moderationRouter } from './routes/moderation.js';
+import { geminiRouter } from './routes/gemini.js';
+import { resolveUrlToken } from './services/url-tokens.js';
 import { mcpHttpRouter } from './mcp/http.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
@@ -80,6 +87,9 @@ export function createApp() {
   const bodyLimitMb = Number(process.env.BODY_LIMIT_MB) || 10;
   app.use(express.json({ limit: `${bodyLimitMb}mb` }));
 
+  // Public liveness / readiness probes (Kubernetes / Docker / load balancers).
+  app.use(statusRouter);
+
   // Dashboard auth (#35): /api/auth/{status,setup,login} bootstrap without a
   // session; everything else under /api/* requires a logged-in dashboard user.
   // The /v1 proxy keeps its own unified-API-key auth and is NOT gated here.
@@ -107,10 +117,31 @@ export function createApp() {
   app.use('/api/compression', requireAuth, compressionRouter);
   app.use('/api/cache', requireAuth, cacheRouter);
   app.use('/api/free-tier', requireAuth, freeTierRouter);
+  app.use('/api/url-tokens', requireAuth, urlTokensRouter);
+  app.use('/api/logs', requireAuth, logsRouter);
+  app.use('/api/backups', requireAuth, backupsRouter);
   // OpenAI-compatible proxy. Per-IP rate limiting (#35 item #6) runs first so
   // it throttles unauthenticated brute-force / flood attempts before any
   // routing work. Tune via PROXY_RATE_LIMIT_RPM; 0 disables it.
   app.use('/v1', createProxyRateLimiter());
+
+  // Revocable URL-token auth for clients that cannot send Authorization headers
+  // (e.g. `/v1/t/<token>/chat/completions`). Runs before mountUnifiedKeyAuth.
+  app.use('/v1', (req, res, next) => {
+    const match = /^\/t\/([^/]+)(\/.*|$)/.exec(req.url);
+    if (!match) return next();
+    let rawToken = '';
+    try { rawToken = decodeURIComponent(match[1]!); } catch { rawToken = match[1]!; }
+    const resolved = resolveUrlToken(rawToken);
+    if (!resolved) {
+      res.status(401).json({ error: { message: 'Invalid or revoked URL token', type: 'authentication_error' } });
+      return;
+    }
+    req.orgId = resolved.orgId;
+    (req as unknown as { __urlTokenAuth?: boolean }).__urlTokenAuth = true;
+    req.url = match[2] || '/';
+    next();
+  });
 
   // Phase 6.1 — Anthropic /v1/messages compat (uses its own unified-key
   // auth, not requireAuth). The unified-key middleware runs after the rate
@@ -120,12 +151,18 @@ export function createApp() {
   app.use('/v1', mountUnifiedKeyAuth());
 
   app.use('/v1', proxyRouter);
+  app.use('/v1', moderationRouter);
   // OpenAI Responses API shim (Codex CLI requires wire_api="responses"; see #96)
   app.use('/v1', responsesRouter);
   // Anthropic compat — must be mounted AFTER the proxy/responses routers
   // so the unified-key middleware's path check (/v1/messages) is what
   // controls the 401 shape.
   app.use('/v1', anthropicRouter);
+
+  // Native Google Gemini wire protocol (`/v1beta/models`, `:generateContent`,
+  // `:streamGenerateContent`, `:countTokens`). Uses its own Bearer /
+  // x-goog-api-key / ?key= unified-key check.
+  app.use('/v1beta', createProxyRateLimiter(), geminiRouter);
 
   // Phase 6.5 (2026-07-12) -- Ollama HTTP API compat. Mounted under
   // /api (not /v1) so local Ollama clients can hit it without any
@@ -192,6 +229,20 @@ export function createApp() {
   // who want network isolation should firewall this path.
   app.use('/metrics', metricsRouter);
 
+  // JSON 404 handler for unmatched API proxy paths before SPA fallback.
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/v1/') || req.path.startsWith('/v1beta/')) {
+      res.status(404).json({
+        error: {
+          message: `Not found: ${req.method} ${req.path}`,
+          type: 'invalid_request_error',
+        },
+      });
+      return;
+    }
+    next();
+  });
+
   // Error handler (for API routes)
   app.use(errorHandler);
 
@@ -204,7 +255,7 @@ export function createApp() {
   app.use(express.static(clientDist));
   // SPA fallback — serve index.html for non-API routes
   app.use((req, res, next) => {
-    if (req.path.startsWith('/api/') || req.path.startsWith('/v1/')) {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/v1/') || req.path.startsWith('/v1beta/')) {
       next();
       return;
     }

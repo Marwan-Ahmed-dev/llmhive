@@ -1,8 +1,9 @@
 import { getDb, getSetting, setSetting } from '../db/index.js';
 import { getProvider, hasProvider, resolveProvider } from '../providers/index.js';
 import { decrypt } from '../lib/crypto.js';
-import { canMakeRequest, canUseTokens, isOnCooldown, canUseProvider, shouldRecoveryProbe, getMaxRateWindowUtilization } from './ratelimit.js';
+import { canMakeRequest, canUseTokens, isOnCooldown, canUseProvider, shouldRecoveryProbe, getMaxRateWindowUtilization, isKeyBenched402, isModel404Benched } from './ratelimit.js';
 import { isProviderHealthy } from './provider-health.js';
+import { isDegraded } from './degradation.js';
 import { getKeyQuotaHeadroom } from './provider-quota.js';
 import {
   BANDIT_PRESETS, DEFAULT_STRATEGY, type RoutingStrategy, type RoutingWeights,
@@ -507,8 +508,9 @@ export function __getChainCacheHitCountForTests(): number { return __chainCacheH
 export function __resetChainCacheForTests(): void { chainOrderCache.clear(); __chainCacheHits = 0; }
 
 export function orderChain(chain: ChainRow[], strategy: RoutingStrategy, sampled = true): ChainRow[] {
+  const effectiveSampled = isDegraded() ? false : sampled;
   // Thompson sampling MUST vary per call — never cache the sampled path.
-  if (!sampled) {
+  if (!effectiveSampled) {
     const cacheKey = `${strategy}:0`;
     const fp = chainFingerprint(chain);
     const cached = chainOrderCache.get(cacheKey);
@@ -536,14 +538,14 @@ export function orderChain(chain: ChainRow[], strategy: RoutingStrategy, sampled
     const headroomOpts = getHeadroomOptions();
 
     result = chain
-      .map(e => ({ e, s: scoreChainEntry(e, weights, intelMin, intelMax, sampled, headroomOpts).score }))
+      .map(e => ({ e, s: scoreChainEntry(e, weights, intelMin, intelMax, effectiveSampled, headroomOpts).score }))
       // Higher score first; manual priority breaks ties so the chain still matters.
       .sort((a, b) => b.s - a.s || a.e.priority - b.e.priority)
       .map(x => x.e);
   }
 
-  // Cache only the deterministic (sampled=false) path.
-  if (!sampled) {
+  // Cache only the deterministic (effectiveSampled=false) path.
+  if (!effectiveSampled) {
     chainOrderCache.set(`${strategy}:0`, {
       order: result.map(e => e.model_db_id),
       expiresAt: Date.now() + CHAIN_CACHE_TTL_MS,
@@ -585,6 +587,8 @@ const GLOBAL_SORT_ALIASES: Record<string, string> = {
   // the actual call is dispatched via services/token-arbitrage.ts when
   // the proxy sees this strategyKey.
   split: 'split', fanout: 'split', parallel: 'split',
+  // Speculative hedging/racing: fastest-ordered chain run concurrently.
+  race: 'race', speculative: 'race', first: 'race',
 };
 
 function getActiveChain(db: Database): ChainRow[] {
@@ -669,6 +673,7 @@ function getChainByGlobalSort(db: Database, globalAxis: string): ChainRow[] {
   const strategyMap: Record<string, RoutingStrategy> = {
     'smart': 'smartest',
     'fast': 'fastest',
+    'race': 'fastest',
     'reliable': 'reliable',
     'balanced': 'balanced'
   };
@@ -880,6 +885,7 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
       continue;
     }
     if (!canUseProvider(entry.platform, key.id)) continue;
+    if (isKeyBenched402(entry.platform, key.id)) continue;
     // key.org_id is non-null in the schema (api_keys.org_id NOT NULL after the
     // Phase 1.1 migration + backfill), but TypeScript's row type still
     // allows null. Fall back to the seeded "personal" org (1) if a row
@@ -1112,6 +1118,7 @@ export function routeRequest(estimatedTokens = 1000, skipKeys?: Set<string>, pre
     // model again on a different key would just burn another attempt on the
     // same dead route (PR #111, credits @barbotkonv).
     if (skipModels?.has(entry.model_db_id)) continue;
+    if (isModel404Benched(entry.platform, entry.model_id)) continue;
 
     // Vision requests skip text-only models — including a sticky/preferred one,
     // which is correct: don't pin an image turn to a model that can't see it.

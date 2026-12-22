@@ -227,13 +227,16 @@ ollamaRouter.post('/chat', handle(async (req, res, next) => {
 // as GET /v1/models. Many Ollama clients call this on startup; we
 // don't have to be exhaustive, just well-formed.
 ollamaRouter.get('/tags', handle(async (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.removeHeader('ETag');
   const rows = getDb().prepare(`
     SELECT platform, model_id, display_name
       FROM models
      WHERE enabled = 1 AND archived = 0
      ORDER BY platform, model_id
   `).all() as { platform: string; model_id: string; display_name: string }[];
-  res.json({
+  res.end(JSON.stringify({
     models: rows.map((r) => ({
       name: r.model_id,
       model: r.model_id,
@@ -248,5 +251,131 @@ ollamaRouter.get('/tags', handle(async (_req, res) => {
         quantization_level: 'unknown',
       },
     })),
-  });
+  }));
+}));
+
+ollamaRouter.get('/version', (_req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.removeHeader('ETag');
+  res.end(JSON.stringify({ version: '0.5.0-llmhive' }));
+});
+
+const OllamaGenerateSchema = z.object({
+  model: z.string().min(1),
+  prompt: z.string(),
+  system: z.string().optional(),
+  stream: z.boolean().optional(),
+  options: z.object({
+    temperature: z.number().optional(),
+    top_p: z.number().optional(),
+    num_predict: z.number().int().positive().optional(),
+  }).optional(),
+});
+
+ollamaRouter.post('/generate', handle(async (req, res) => {
+  const parsed = OllamaGenerateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.errors.map(e => `${e.path.join('.')}: ${e.message}`).join('; ') });
+    return;
+  }
+  const orgId = req.orgId ?? 1;
+  const modelRow = findModelRow(parsed.data.model);
+  if (!modelRow) {
+    res.status(404).json({ error: `model '${parsed.data.model}' not found` });
+    return;
+  }
+  const messages: Array<{ role: 'system' | 'user'; content: string }> = [];
+  if (parsed.data.system) messages.push({ role: 'system', content: parsed.data.system });
+  messages.push({ role: 'user', content: parsed.data.prompt });
+  const est = Math.ceil(messages.reduce((s, m) => s + m.content.length, 0) / 4);
+
+  let route: RouteResult;
+  try {
+    route = routeRequest(est, undefined, modelRow.id, false, false, undefined, undefined, false, orgId);
+  } catch (err: unknown) {
+    res.status(502).json({ error: sanitizeProviderErrorMessage(err instanceof Error ? err.message : String(err)) });
+    return;
+  }
+
+  if (parsed.data.stream) {
+    res.status(200);
+    res.setHeader('content-type', 'application/x-ndjson');
+    res.setHeader('cache-control', 'no-cache');
+    const startedAt = Date.now();
+    let inputTokens = est;
+    let outputTokens = 0;
+    try {
+      for await (const chunk of route.provider.streamChatCompletion(route.apiKey, messages, route.modelId, {
+        temperature: parsed.data.options?.temperature,
+        top_p: parsed.data.options?.top_p,
+        max_tokens: parsed.data.options?.num_predict,
+      })) {
+        const piece = (chunk.choices?.[0]?.delta as { content?: string } | undefined)?.content;
+        if (typeof piece === 'string' && piece.length > 0) {
+          outputTokens += Math.ceil(piece.length / 4);
+          res.write(JSON.stringify({
+            model: route.modelId,
+            created_at: new Date().toISOString(),
+            response: piece,
+            done: false,
+          }) + '\n');
+        }
+        if (chunk.usage) {
+          inputTokens = chunk.usage.prompt_tokens ?? inputTokens;
+          outputTokens = chunk.usage.completion_tokens ?? outputTokens;
+        }
+      }
+      const totalNs = Number(BigInt(Date.now() - startedAt) * 1_000_000n);
+      res.write(JSON.stringify({
+        model: route.modelId,
+        created_at: new Date().toISOString(),
+        response: '',
+        done: true,
+        done_reason: 'stop',
+        total_duration: totalNs,
+        prompt_eval_count: inputTokens,
+        eval_count: outputTokens,
+      }) + '\n');
+      res.end();
+      recordRequest(route.platform, route.modelId, route.keyId, orgId);
+      recordTokens(route.platform, route.modelId, route.keyId, orgId, inputTokens + outputTokens);
+      recordSuccess(route.modelDbId);
+    } catch (err: unknown) {
+      const safe = sanitizeProviderErrorMessage(err instanceof Error ? err.message : String(err));
+      try {
+        res.write(JSON.stringify({ error: safe, done: true }) + '\n');
+        res.end();
+      } catch {}
+    }
+    return;
+  }
+
+  try {
+    const result = await route.provider.chatCompletion(route.apiKey, messages, route.modelId, {
+      temperature: parsed.data.options?.temperature,
+      top_p: parsed.data.options?.top_p,
+      max_tokens: parsed.data.options?.num_predict,
+    });
+    const text = typeof result.choices?.[0]?.message?.content === 'string'
+      ? result.choices[0].message.content
+      : '';
+    const inputTokens = result.usage?.prompt_tokens ?? est;
+    const outputTokens = result.usage?.completion_tokens ?? Math.ceil(text.length / 4);
+    recordRequest(route.platform, route.modelId, route.keyId, orgId);
+    recordTokens(route.platform, route.modelId, route.keyId, orgId, inputTokens + outputTokens);
+    recordSuccess(route.modelDbId);
+    res.json({
+      model: route.modelId,
+      created_at: new Date().toISOString(),
+      response: text,
+      done: true,
+      done_reason: 'stop',
+      total_duration: 0,
+      prompt_eval_count: inputTokens,
+      eval_count: outputTokens,
+    });
+  } catch (err: unknown) {
+    res.status(502).json({ error: sanitizeProviderErrorMessage(err instanceof Error ? err.message : String(err)) });
+  }
 }));

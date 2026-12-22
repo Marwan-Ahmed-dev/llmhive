@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { migrateDbSchema } from './migrations.js';
+import { openNodeSqliteDatabase } from './node-sqlite.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // DATABASE_PATH lets an operator point the SQLite file somewhere other
@@ -37,7 +38,16 @@ export function initDb(dbPath?: string): Database.Database {
     }
   }
 
-  db = new Database(resolvedPath);
+  if (process.env.USE_NODE_SQLITE === '1') {
+    db = openNodeSqliteDatabase(resolvedPath) as unknown as Database.Database;
+  } else {
+    try {
+      db = new Database(resolvedPath);
+    } catch (err) {
+      console.warn(`[DB] better-sqlite3 failed to load (${err instanceof Error ? err.message : String(err)}); falling back to node:sqlite`);
+      db = openNodeSqliteDatabase(resolvedPath) as unknown as Database.Database;
+    }
+  }
   if (!isMemory) db.pragma('journal_mode = WAL');
   db.pragma('foreign_keys = ON');
 

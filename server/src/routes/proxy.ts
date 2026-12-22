@@ -4,7 +4,7 @@ import type { Request, Response } from 'express';
 import { z } from 'zod';
 import type { ChatMessage, ModelListRow } from '@freellmapi/shared/types.js';
 import { routeRequest, resolveRoutingChain, recordRateLimitHit, recordSuccess, hasEnabledVisionModel, hasEnabledToolsModel, type RouteResult, type ResolvedChain } from '../services/router.js';
-import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit, PAYMENT_REQUIRED_COOLDOWN_MS, MODEL_FORBIDDEN_COOLDOWN_MS } from '../services/ratelimit.js';
+import { recordRequest, recordTokens, setCooldown, getCooldownDurationForLimit, PAYMENT_REQUIRED_COOLDOWN_MS, MODEL_FORBIDDEN_COOLDOWN_MS, recordKey402Streak, resetKey402Streak, recordModel404Hit } from '../services/ratelimit.js';
 import { tryAcquire as acquireParallelSlot, release as releaseParallelSlot } from '../services/parallel-gate.js';
 import { getProviderLimitsForKey } from '../services/custom-provider-limits.js';
 
@@ -28,6 +28,9 @@ import { getResponseCacheConfig, computeResponseCacheKey, isCacheableTemperature
 import { rescueInlineToolCalls, startsWithDialectMarker, couldBecomeDialectMarker, containsDialectMarker } from '../lib/tool-call-rescue.js';
 import { getContextHandoffMode, recordIncomingMessages, maybeInjectContextHandoff, recordSuccessfulModel, hasPriorModel, HANDOFF_MAX_TOKENS } from '../services/context-handoff.js';
 import { isFusionModel, runFusion, fusionConfigSchema, FusionError, FUSION_MODEL_ID } from '../services/fusion.js';
+import { isRaceModel, runRace, RaceError, RACE_MODEL_ID } from '../services/race.js';
+import { matchKeywordRuleProfile } from '../services/keyword-rules.js';
+import { createRetryBudget, getFallbackMaxAttempts, getMaxConsecutiveUpstreamFails, shouldExposeFallbackDetail, shouldGracefulMidstreamClose, formatFallbackDetailHeader, type FallbackHopRecord } from '../lib/fallback-loop.js';
 import { rememberRoute as rememberStickyRoute, recallRoute as recallStickyRoute, forgetRoute as forgetStickyRoute } from '../services/sticky-router.js';
 import { isRetryableError, isPaymentRequiredError, isModelNotFoundError, isModelAccessForbiddenError, isAuthError } from '../lib/error-classify.js';
 import { logRequest } from '../lib/request-log.js';
@@ -225,6 +228,17 @@ proxyRouter.get('/models', (req: Request, res: Response) => {
         available: autoContextWindow != null,
         unavailable_reason: autoContextWindow != null ? null : 'no_models',
       },
+      ...((!onlyAvailable || autoContextWindow != null) ? [{
+        id: RACE_MODEL_ID,
+        object: 'model' as const,
+        created: 0,
+        owned_by: 'freellmapi',
+        name: 'Auto Race (speculative concurrent dispatch; first valid completion wins)',
+        context_window: autoContextWindow,
+        context_length: autoContextWindow,
+        available: autoContextWindow != null,
+        unavailable_reason: autoContextWindow != null ? null : 'no_key',
+      }] : []),
       ...listed.map(m => ({
         id: m.model_id,
         object: 'model',
@@ -781,6 +795,63 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
     return;
   }
 
+  // ── Speculative Racing (`auto:race`) ──────────────────────────────────────
+  if (isRaceModel(requestedModel)) {
+    const raceOpts = { temperature, max_tokens, top_p, tools, tool_choice, parallel_tool_calls, ...extraSamplingOpts };
+    try {
+      const raced = await runRace({
+        messages,
+        options: raceOpts,
+        estimatedTokens: estimatedTotal,
+        orgId,
+        requireVision: hasImage,
+        requireTools: wantsTools,
+        pinnedModelId: RACE_MODEL_ID,
+      });
+      res.setHeader('X-Routed-Via', `${raced.winner.platform}/${raced.winner.modelId}`);
+      res.setHeader('X-Race-Winner', `${raced.winner.platform}/${raced.winner.modelId}`);
+      res.setHeader('X-Race-Contestants', String(raced.contestants.length));
+      if (tokensSavedHeader) res.setHeader('X-Tokens-Saved', tokensSavedHeader);
+
+      if (stream) {
+        const choice = raced.response.choices?.[0];
+        const msg = choice?.message;
+        const text = contentToString(msg?.content ?? '');
+        const calls = msg?.tool_calls;
+        const finish = calls?.length ? 'tool_calls' : (choice?.finish_reason ?? 'stop');
+        const base = {
+          id: raced.response.id ?? `race-${Date.now()}`,
+          object: 'chat.completion.chunk',
+          created: raced.response.created ?? Math.floor(Date.now() / 1000),
+          model: raced.winner.modelId,
+        };
+        res.setHeader('Content-Type', 'text/event-stream');
+        res.setHeader('Cache-Control', 'no-cache');
+        res.setHeader('Connection', 'keep-alive');
+        const emit = (o: unknown) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+        emit({ ...base, choices: [{ index: 0, delta: { role: 'assistant' }, finish_reason: null }] });
+        if (text) emit({ ...base, choices: [{ index: 0, delta: { content: text }, finish_reason: null }] });
+        if (calls?.length) {
+          emit({ ...base, choices: [{ index: 0, delta: { tool_calls: calls.map((c, i) => ({ index: i, ...c })) }, finish_reason: null }] });
+        }
+        emit({ ...base, choices: [{ index: 0, delta: {}, finish_reason: finish }], usage: raced.response.usage });
+        res.write('data: [DONE]\n\n');
+        res.end();
+        return;
+      }
+
+      if (idemKeyHash && idemFingerprint) {
+        storeIdempotencyResult(orgId, idemKeyHash, idemFingerprint, 200, raced.response);
+      }
+      res.json(raced.response);
+    } catch (err: any) {
+      const status = err instanceof RaceError ? err.status : 502;
+      const msg = sanitizeProviderErrorMessage(err?.message);
+      res.status(status).json({ error: { message: msg, type: status === 429 ? 'rate_limit_error' : 'server_error' } });
+    }
+    return;
+  }
+
   // Optional client-managed session affinity (see getSessionKey). Express
   // lower-cases header names; a repeated header arrives as an array — take
   // the first value.
@@ -789,10 +860,26 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
 
   let resolvedChain: ResolvedChain | undefined;
   let strategyKey: string | undefined;
+  let matchedRuleProfile: string | null = null;
 
   if (isAutoModel(requestedModel)) {
-    resolvedChain = resolveRoutingChain(requestedModel);
-    strategyKey = resolvedChain.strategyKey;
+    const isPlainAuto = !requestedModel || requestedModel.toLowerCase() === AUTO_MODEL_ID;
+    if (isPlainAuto) {
+      const ruleProfile = matchKeywordRuleProfile(messages);
+      if (ruleProfile) {
+        try {
+          resolvedChain = resolveRoutingChain(`auto:${ruleProfile}`);
+          strategyKey = resolvedChain.strategyKey;
+          matchedRuleProfile = ruleProfile;
+        } catch {
+          // Profile missing or has no enabled models — fall back to normal auto.
+        }
+      }
+    }
+    if (!resolvedChain) {
+      resolvedChain = resolveRoutingChain(requestedModel);
+      strategyKey = resolvedChain.strategyKey;
+    }
   }
 
   // Context handoff only applies to auto-routed requests. Pinned-model requests
@@ -935,8 +1022,16 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
   const skipKeys = new Set<string>();
   const skipModels = new Set<number>();
   let lastError: any = null;
+  const maxAttempts = getFallbackMaxAttempts();
+  const maxConsecFails = getMaxConsecutiveUpstreamFails();
+  const retryBudget = createRetryBudget(start);
+  const hops: FallbackHopRecord[] = [];
+  let consecutiveFails = 0;
 
-  for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
+  try {
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    if (retryBudget.isExceeded()) break;
+    const attemptStartMs = Date.now();
     let route: RouteResult;
     try {
       // When a handoff could fire this turn, pad the token estimate so the router's
@@ -1065,6 +1160,11 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
           res.setHeader('X-Routed-Via', `${route.platform}/${route.modelId}`);
           if (attempt > 0) res.setHeader('X-Fallback-Attempts', String(attempt));
           if (tokensSavedHeader) res.setHeader('X-Tokens-Saved', tokensSavedHeader);
+          if (matchedRuleProfile) res.setHeader('X-Matched-Rule-Profile', matchedRuleProfile);
+          if (shouldExposeFallbackDetail() && hops.length > 0) {
+            res.setHeader('X-Fallback-Detail', formatFallbackDetailHeader(hops));
+          }
+          retryBudget.disarm();
           headerSent = true;
           for (const p of preamble) res.write(`data: ${JSON.stringify(p)}\n\n`);
           preamble.length = 0;
@@ -1089,6 +1189,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
               tool_choice,
               parallel_tool_calls,
               ...extraSamplingOpts,
+              signal: retryBudget.signal,
               quotaContext: { keyId: route.keyId, orgId },
             },
           );
@@ -1241,6 +1342,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
           recordRequest(route.platform, route.modelId, route.keyId, req.orgId!);
           recordTokens(route.platform, route.modelId, route.keyId, req.orgId!, estimatedInputTokens + injectedHandoffTokens + totalOutputTokens);
           recordSuccess(route.modelDbId);
+          resetKey402Streak(route.platform, route.keyId);
           if (requestedModel) rememberStickyRoute(requestedModel, req.orgId!, route.platform, route.keyId, route.modelDbId);
           setStickyModel(messages, route.modelDbId, sessionIdHeader, strategyKey);
           if (handoffMode !== 'off' && sessionKey) recordSuccessfulModel({ sessionKey, modelKey });
@@ -1249,10 +1351,14 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         } catch (streamErr: any) {
           if (headerSent) {
             // Mid-stream error after real payload reached the client — finish
-            // the SSE response honestly instead of leaving the client hanging.
+            // the SSE response honestly (or close gracefully when opted in).
             console.error(`[Proxy] Mid-stream error from ${route.displayName}:`, streamErr.message);
-            const payload = { error: { message: `Provider error (${route.displayName}): stream interrupted`, type: 'stream_error' } };
-            try { res.write(`data: ${JSON.stringify(payload)}\n\n`); } catch { /* socket gone */ }
+            if (shouldGracefulMidstreamClose()) {
+              try { writeChunk(mkChunk({}, 'stop')); } catch { /* socket gone */ }
+            } else {
+              const payload = { error: { message: `Provider error (${route.displayName}): stream interrupted`, type: 'stream_error' } };
+              try { res.write(`data: ${JSON.stringify(payload)}\n\n`); } catch { /* socket gone */ }
+            }
             try { res.write('data: [DONE]\n\n'); res.end(); } catch { /* socket gone */ }
             logRequest(route.platform, route.modelId, route.keyId, 'error', estimatedInputTokens, totalOutputTokens, Date.now() - start, sanitizeProviderErrorMessage(streamErr.message), ttfbMs, pinnedModelId, null, req.orgId);
             return;
@@ -1274,6 +1380,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
             tool_choice,
             parallel_tool_calls,
             ...extraSamplingOpts,
+            signal: retryBudget.signal,
             quotaContext: { keyId: route.keyId, orgId },
           },
         );
@@ -1288,6 +1395,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
           skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
           setCooldown(route.platform, route.modelId, route.keyId, getCooldownDurationForLimit(route.platform, route.modelId, route.keyId, req.orgId!, { rpd: route.rpdLimit, tpd: route.tpdLimit }));
           recordRateLimitHit(route.modelDbId);
+          hops.push({ platform: route.platform, model: route.modelId, keyId: route.keyId, outcome: 'empty', startOffsetMs: attemptStartMs - start, durationMs: Date.now() - attemptStartMs });
           lastError = new Error(`empty completion from ${route.displayName}`);
           continue;
         }
@@ -1320,6 +1428,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         recordRequest(route.platform, route.modelId, route.keyId, req.orgId!);
         recordTokens(route.platform, route.modelId, route.keyId, req.orgId!, totalTokens);
         recordSuccess(route.modelDbId);
+        resetKey402Streak(route.platform, route.keyId);
         if (requestedModel) rememberStickyRoute(requestedModel, req.orgId!, route.platform, route.keyId, route.modelDbId);
         setStickyModel(messages, route.modelDbId, sessionIdHeader, strategyKey);
         if (handoffMode !== 'off' && sessionKey) recordSuccessfulModel({ sessionKey, modelKey });
@@ -1327,6 +1436,10 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         res.setHeader('X-Routed-Via', `${route.platform}/${route.modelId}`);
         if (attempt > 0) res.setHeader('X-Fallback-Attempts', String(attempt));
         if (tokensSavedHeader) res.setHeader('X-Tokens-Saved', tokensSavedHeader);
+        if (matchedRuleProfile) res.setHeader('X-Matched-Rule-Profile', matchedRuleProfile);
+        if (shouldExposeFallbackDetail() && hops.length > 0) {
+          res.setHeader('X-Fallback-Detail', formatFallbackDetailHeader(hops));
+        }
         // Repair double-encoded tool arguments against the request's tool
         // schemas (e.g. GLM emitting an array parameter as a JSON string),
         // so strict clients don't reject the call. Schema-gated — a true
@@ -1403,7 +1516,15 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         // 404 (removed upstream) and 403 (model off-limits to this key's tier)
         // both rule the model out: a sibling key on the same platform would
         // fail it identically, so skip it for the rest of this request.
-        if (isModelNotFoundError(err) || isModelAccessForbiddenError(err)) skipModels.add(route.modelDbId);
+        if (isModelNotFoundError(err)) {
+          skipModels.add(route.modelDbId);
+          recordModel404Hit(route.platform, route.modelId);
+        } else if (isModelAccessForbiddenError(err)) {
+          skipModels.add(route.modelDbId);
+        }
+
+        const is402 = isPaymentRequiredError(err);
+        if (is402) recordKey402Streak(route.platform, route.keyId);
 
         // Put this model+key on cooldown and try the next one
         const skipId = `${route.platform}:${route.modelId}:${route.keyId}`;
@@ -1412,7 +1533,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
           route.platform,
           route.modelId,
           route.keyId,
-          isPaymentRequiredError(err)
+          is402
             ? PAYMENT_REQUIRED_COOLDOWN_MS
             // A 403 won't clear on the next window (it's a tier/subscription gate,
             // not a transient limit), so bench this model+key for a day like a 402
@@ -1425,8 +1546,19 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
               }, err.retryAfterMs),
         );
         recordRateLimitHit(route.modelDbId);
+        consecutiveFails++;
+        hops.push({
+          platform: route.platform,
+          model: route.modelId,
+          keyId: route.keyId,
+          outcome: is402 ? '402' : isModelNotFoundError(err) ? '404' : 'retryable',
+          startOffsetMs: attemptStartMs - start,
+          durationMs: Date.now() - attemptStartMs,
+          message: safeError,
+        });
         lastError = err;
-        console.log(`[Proxy:fallback] ${JSON.stringify({ model: route.displayName, attempt: attempt + 1, maxAttempts: MAX_RETRIES, error: safeError.slice(0, 120) })}`);
+        console.log(`[Proxy:fallback] ${JSON.stringify({ model: route.displayName, attempt: attempt + 1, maxAttempts, error: safeError.slice(0, 120) })}`);
+        if (maxConsecFails > 0 && consecutiveFails >= maxConsecFails) break;
         continue;
       }
 
@@ -1440,8 +1572,17 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         skipModels.add(route.modelDbId);
         skipKeys.add(`${route.platform}:${route.modelId}:${route.keyId}`);
         setCooldown(route.platform, route.modelId, route.keyId, MODEL_FORBIDDEN_COOLDOWN_MS);
+        hops.push({
+          platform: route.platform,
+          model: route.modelId,
+          keyId: route.keyId,
+          outcome: '401',
+          startOffsetMs: attemptStartMs - start,
+          durationMs: Date.now() - attemptStartMs,
+          message: 'auth_failure_401',
+        });
         lastError = err;
-        console.log(`[Proxy:fallback] ${JSON.stringify({ model: route.displayName, attempt: attempt + 1, maxAttempts: MAX_RETRIES, error: 'auth_failure_401', action: 'next_model' })}`);
+        console.log(`[Proxy:fallback] ${JSON.stringify({ model: route.displayName, attempt: attempt + 1, maxAttempts, error: 'auth_failure_401', action: 'next_model' })}`);
         continue;
       }
 
@@ -1459,11 +1600,17 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
       releaseParallelSlot({ orgId: req.orgId!, provider: route.platform, keyId: route.keyId });
     }
   }
+  } finally {
+    retryBudget.dispose();
+  }
 
   // Exhausted all retries
+  if (shouldExposeFallbackDetail() && hops.length > 0) {
+    res.setHeader('X-Fallback-Detail', formatFallbackDetailHeader(hops));
+  }
   res.status(429).json({
     error: {
-      message: `All models rate-limited after ${MAX_RETRIES} attempts. Last: ${sanitizeProviderErrorMessage(lastError?.message)}`,
+      message: `All models rate-limited after ${maxAttempts} attempts. Last: ${sanitizeProviderErrorMessage(lastError?.message)}`,
       type: 'rate_limit_error',
     },
   });

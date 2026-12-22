@@ -22,6 +22,11 @@ import { extractApiToken, timingSafeStringEqual } from './unifiedKeyShared.js';
  */
 export function mountUnifiedKeyAuth(): RequestHandler {
   return (req: Request, res: Response, next: NextFunction) => {
+    if ((req as unknown as { __urlTokenAuth?: boolean }).__urlTokenAuth === true) {
+      setUnifiedRequestOrg(req);
+      next();
+      return;
+    }
     const token = extractApiToken(req);
     const unifiedKey = getUnifiedApiKey();
     if (!token || !timingSafeStringEqual(token, unifiedKey)) {

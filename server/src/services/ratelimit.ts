@@ -790,3 +790,74 @@ export function getMaxRateWindowUtilization(
   }
   return peak;
 }
+
+// ── Upstream #2497: 402-streak 24h key benching ─────────────────────────────
+const KEY_402_STREAK_THRESHOLD = 2;
+const KEY_402_BENCH_MS = DAY;
+const key402Streaks = new Map<string, number>();
+const key402BenchUntil = new Map<string, number>();
+
+export function recordKey402Streak(platform: string, keyId: number, now = Date.now()): boolean {
+  const k = `${platform}:${keyId}`;
+  const next = (key402Streaks.get(k) ?? 0) + 1;
+  key402Streaks.set(k, next);
+  if (next >= KEY_402_STREAK_THRESHOLD) {
+    key402BenchUntil.set(k, now + KEY_402_BENCH_MS);
+    return true;
+  }
+  return false;
+}
+
+export function resetKey402Streak(platform: string, keyId: number): void {
+  const k = `${platform}:${keyId}`;
+  key402Streaks.delete(k);
+  key402BenchUntil.delete(k);
+}
+
+export function isKeyBenched402(platform: string, keyId: number, now = Date.now()): boolean {
+  const k = `${platform}:${keyId}`;
+  const until = key402BenchUntil.get(k);
+  if (!until) return false;
+  if (now >= until) {
+    key402BenchUntil.delete(k);
+    key402Streaks.delete(k);
+    return false;
+  }
+  return true;
+}
+
+// ── Upstream #2435: repeated 404 24h route benching ─────────────────────────
+const MODEL_404_THRESHOLD = 2;
+const MODEL_404_BENCH_MS = DAY;
+const model404Hits = new Map<string, number>();
+const model404BenchUntil = new Map<string, number>();
+
+export function recordModel404Hit(platform: string, modelId: string, now = Date.now()): boolean {
+  const k = `${platform}:${modelId}`;
+  const next = (model404Hits.get(k) ?? 0) + 1;
+  model404Hits.set(k, next);
+  if (next >= MODEL_404_THRESHOLD) {
+    model404BenchUntil.set(k, now + MODEL_404_BENCH_MS);
+    return true;
+  }
+  return false;
+}
+
+export function isModel404Benched(platform: string, modelId: string, now = Date.now()): boolean {
+  const k = `${platform}:${modelId}`;
+  const until = model404BenchUntil.get(k);
+  if (!until) return false;
+  if (now >= until) {
+    model404BenchUntil.delete(k);
+    model404Hits.delete(k);
+    return false;
+  }
+  return true;
+}
+
+export function __resetBenchStateForTests(): void {
+  key402Streaks.clear();
+  key402BenchUntil.clear();
+  model404Hits.clear();
+  model404BenchUntil.clear();
+}
