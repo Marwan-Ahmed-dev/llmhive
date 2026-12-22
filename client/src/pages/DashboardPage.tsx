@@ -42,13 +42,20 @@ interface Summary {
 interface KeyRollup {
   platforms: Array<{
     platform: string
-    total_keys: number
-    healthy_keys: number
-    rate_limited_keys: number
-    invalid_keys: number
-    error_keys: number
-    unknown_keys: number
-    enabled_keys: number
+    totalKeys?: number
+    healthyKeys?: number
+    rateLimitedKeys?: number
+    invalidKeys?: number
+    errorKeys?: number
+    unknownKeys?: number
+    enabledKeys?: number
+    total_keys?: number
+    healthy_keys?: number
+    rate_limited_keys?: number
+    invalid_keys?: number
+    error_keys?: number
+    unknown_keys?: number
+    enabled_keys?: number
   }>
 }
 
@@ -120,8 +127,8 @@ export default function DashboardPage() {
     refetchInterval: 60_000,
   })
 
-  const totalKeys = health.data?.platforms.reduce((acc, p) => acc + p.enabled_keys, 0) ?? 0
-  const healthyKeys = health.data?.platforms.reduce((acc, p) => acc + p.healthy_keys, 0) ?? 0
+  const totalKeys = health.data?.platforms.reduce((acc, p) => acc + (p.enabledKeys ?? p.enabled_keys ?? p.totalKeys ?? p.total_keys ?? 0), 0) ?? 0
+  const healthyKeys = health.data?.platforms.reduce((acc, p) => acc + (p.healthyKeys ?? p.healthy_keys ?? 0), 0) ?? 0
   const unhealthyKeys = totalKeys - healthyKeys
   const hasKeys = totalKeys > 0
 
@@ -140,9 +147,9 @@ export default function DashboardPage() {
             </div>
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">llmhive</h1>
             <p className="mt-2 text-sm text-muted-foreground max-w-lg">
-              One OpenAI-compatible endpoint, every free model on the internet. Add a key, point your client at
-              <span className="mx-1 px-1.5 py-0.5 rounded bg-muted font-mono text-[12px]">/v1/chat/completions</span>
-              and forget about rate limits.
+              {t('dashboard.heroBefore')}
+              <span dir="ltr" className="mx-1 px-1.5 py-0.5 rounded bg-muted font-mono text-[12px]">/v1/chat/completions</span>
+              {t('dashboard.heroAfter')}
             </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
@@ -254,10 +261,14 @@ export default function DashboardPage() {
           {!health.isLoading && health.data && health.data.platforms.length > 0 && (
             <ul className="space-y-2">
               {health.data.platforms.map((p) => {
+                const healthy = p.healthyKeys ?? p.healthy_keys ?? 0
+                const total = p.totalKeys ?? p.total_keys ?? 0
+                const rateLimited = p.rateLimitedKeys ?? p.rate_limited_keys ?? 0
+                const invalid = p.invalidKeys ?? p.invalid_keys ?? 0
                 const tone =
-                  p.healthy_keys === p.total_keys
+                  healthy === total
                     ? 'good'
-                    : p.rate_limited_keys > 0 || p.invalid_keys > 0
+                    : rateLimited > 0 || invalid > 0
                       ? 'warn'
                       : 'unknown'
                 return (
@@ -275,8 +286,8 @@ export default function DashboardPage() {
                       }
                     />
                     <span className="text-sm font-medium capitalize">{p.platform}</span>
-                    <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                      {p.healthy_keys}/{p.total_keys} healthy
+                    <span className="ms-auto text-xs text-muted-foreground tabular-nums">
+                      {healthy}/{total} {t('common.healthy')}
                     </span>
                   </li>
                 )

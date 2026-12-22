@@ -158,7 +158,7 @@ function TopBar({ onMenuClick }: { onMenuClick: () => void }) {
     >
       <button
         onClick={onMenuClick}
-        className={`md:hidden -ml-1 grid place-items-center size-9 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors ${isDesktopApp ? 'hidden' : ''}`}
+        className={`md:hidden -ms-1 grid place-items-center size-9 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors ${isDesktopApp ? 'hidden' : ''}`}
         aria-label={t('nav.openMenu')}
       >
         <Menu className="size-5" />
@@ -166,7 +166,7 @@ function TopBar({ onMenuClick }: { onMenuClick: () => void }) {
       <div className="md:hidden">
         <Brand />
       </div>
-      <div className="ml-auto flex items-center gap-2" style={isDesktopApp ? ({ WebkitAppRegion: 'no-drag' } as React.CSSProperties) : undefined}>
+      <div className="ms-auto flex items-center gap-2" style={isDesktopApp ? ({ WebkitAppRegion: 'no-drag' } as React.CSSProperties) : undefined}>
         <LiveStats />
         <DropdownMenu>
           <DropdownMenuTrigger

@@ -90,9 +90,9 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
       />
       <aside
         className={cn(
-          'fixed md:sticky top-0 md:top-0 left-0 z-50 md:z-20 h-screen w-64 shrink-0 border-r bg-sidebar text-sidebar-foreground',
+          'fixed md:sticky top-0 md:top-0 start-0 z-50 md:z-20 h-screen w-64 shrink-0 border-e bg-sidebar text-sidebar-foreground',
           'flex flex-col transition-transform duration-200 ease-out',
-          mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0',
+          mobileOpen ? 'translate-x-0' : 'max-md:ltr:-translate-x-full max-md:rtl:translate-x-full md:translate-x-0',
         )}
         // R7 (2026-07-28): `<aside>` maps to the `complementary` landmark.
         // Labelling it "Primary navigation" was misleading — the
@@ -197,7 +197,7 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
           >
             <Command className="size-3.5" />
             <span>{t('sidebar.searchHint')}</span>
-            <kbd className="ml-auto font-mono text-[10px] px-1.5 py-0.5 rounded border border-sidebar-border bg-sidebar text-sidebar-foreground/70">
+            <kbd className="ms-auto font-mono text-[10px] px-1.5 py-0.5 rounded border border-sidebar-border bg-sidebar text-sidebar-foreground/70">
               ⌘K
             </kbd>
           </button>
