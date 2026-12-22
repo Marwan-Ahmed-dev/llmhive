@@ -3,10 +3,14 @@ import type { Request, Response } from 'express';
 import type { ParamsDictionary as _ParamsDictionary } from 'express-serve-static-core';
 
 import { z } from 'zod';
+import type { Platform } from '@freellmapi/shared/types.js';
 import { getDb } from '../db/index.js';
 import { resolveProvider } from '../providers/index.js';
 import { encrypt, decrypt, maskKey } from '../lib/crypto.js';
 import { detectProvider, probeAmbiguousOpenAICompat } from '../services/key-detector.js';
+import { getSupportedPlatforms, getSupportedPlatformIds, parseEnvKeys } from '../data/platform-catalog.js';
+import { ensureKeylessDefaults, DEFAULT_KEYLESS_CHAT_PLATFORMS } from '../services/keyless-defaults.js';
+import { discoverModelsForKey } from '../services/model-discovery.js';
 
 export const keysRouter = Router();
 
@@ -25,63 +29,22 @@ function safeJsonParse(json: string): Record<string, string> | null {
       return out;
     }
   } catch {
-    // Bad JSON in the DB is operator error; don't break the GET. The
-    // dashboard surfaces the malformed row on its next list refresh.
+    // Bad JSON in the DB is operator error; don't break the GET.
   }
   return null;
 }
 
-// Active providers — must match providers/index.ts registrations + shared/types.ts Platform.
-// Moonshot and MiniMax direct integrations were dropped in V4. HuggingFace
-// was dropped in V4 and re-added in V13 via the router.huggingface.co route.
-// SambaNova was dropped in V23 (free tier permanently retired) and re-added
-// in V28 after the freellm.net audit confirmed the recurring free tier is
-// live again. SiliconFlow re-added for the same reason in V28.
-const PLATFORMS = [
-  'google', 'groq', 'cerebras', 'nvidia', 'mistral',
-  'openrouter', 'github', 'cohere', 'cloudflare', 'zhipu', 'ollama',
-  'kilo', 'pollinations', 'llm7', 'huggingface', 'opencode', 'ovh', 'agnes', 'reka',
-  'together', 'fireworks', 'deepinfra',  // P-Track Tier 1 (June 2026)
-  'vercel', 'perplexity',                // P-Track Tier 1.5 (June 2026)
-  'dashscope', 'deepseek', 'moonshot-cn', 'aihubmix', 'friendli',  // P-Track Tier 2
-  // P-Track Tier 3 (2026-07-19) — additional free / credit-grant aggregators.
-  'novita', 'hyperbolic', 'awanllm', 'glama', 'targon',
-  'featherless', 'cometapi', 'burn', 'deepbricks', 'aimlapi',
-  // P-Track Tier 1.5 — embeddings-only (re-listed so the operator can
-  // add a key from the Keys page picker).
-  'voyage', 'jina', 'nomic',
-  // P-Track Tier 4 (2026-07-20) — providers added after the freellm.net
-  // audit. See server/src/providers/index.ts for the per-provider free-tier
-  // notes. The Keys page picker is the entry point; the operator is
-  // responsible for ToS compliance with their account on each provider.
-  'modelscope', 'chutes', 'nebius', 'aion-labs', 'nscale', 'glhf', 'xai', 'ai21',
-  'sambanova', 'siliconflow',
-  'custom',
-] as const;
+// Dynamically derived from providers/index.ts + embeddings-only platforms so
+// the keys allowlist can never drift out of sync with registered providers.
+const PLATFORMS = getSupportedPlatformIds() as [Platform, ...Platform[]];
 
-// `key` is optional so keyless providers (Kilo's anonymous gateway) can be added
-// without one; the handler enforces a non-empty key for everyone else.
-//
-// F1.5 (2026-07-21) — universal custom-key UX. `baseUrl` + `apiStyle` (+
-// optional `path` + `headers`) are accepted only when `platform === 'custom'`:
-// they tell the proxy where to route (an arbitrary OpenAI- or Anthropic-
-// compatible endpoint, or a fully-passthrough endpoint the operator can add
-// from any place — e.g. a MiniMax subscription key against their private
-// base URL, a Claude Code key against Anthropic, or any other OpenAI-compat
-// endpoint with a custom auth header).
 const addKeySchema = z.object({
   platform: z.enum(PLATFORMS),
   key: z.string().optional(),
   label: z.string().optional(),
   baseUrl: z.string().url('baseUrl must be a valid URL').optional(),
   apiStyle: z.enum(['openai', 'anthropic', 'passthrough']).optional(),
-  /** F1.5 — request path appended to `baseUrl`. Default per apiStyle:
-   *  `/chat/completions` for openai/passthrough, `/v1/messages` for
-   *  anthropic. */
   path: z.string().optional(),
-  /** F1.5 — extra headers merged into every outgoing request. Stored as
-   *  JSON in the DB; supports any value that's a string (custom auth
-   *  schemes, vendor identifiers, etc.). */
   headers: z.record(z.string()).optional(),
 }).refine(
   (data) => data.platform !== 'custom' || (data.baseUrl && data.baseUrl.trim().length > 0),
@@ -98,14 +61,158 @@ const updateKeySchema = z.object({
   message: 'At least one of enabled or label must be provided',
 });
 
+// GET /api/keys/platforms — dynamic catalog of all supported providers
+keysRouter.get('/platforms', (_req: Request, res: Response) => {
+  res.json({ platforms: getSupportedPlatforms() });
+});
+
+// POST /api/keys/enable-keyless — idempotently enable free anonymous providers for this org
+keysRouter.post('/enable-keyless', (req: Request, res: Response) => {
+  const orgId = req.orgId!;
+  const body = req.body as { platforms?: string[] } | undefined;
+  const targets = Array.isArray(body?.platforms) && body.platforms.length > 0
+    ? body.platforms
+    : DEFAULT_KEYLESS_CHAT_PLATFORMS;
+  const enabled = ensureKeylessDefaults(getDb(), orgId, targets);
+  res.json({ enabled, count: enabled.length });
+});
+
+// POST /api/keys/import-env — bulk import keys from pasted .env text (supports dryRun preview)
+const importEnvSchema = z.object({
+  envText: z.string().min(1),
+  dryRun: z.boolean().optional(),
+  only: z.array(z.string()).optional(),
+});
+
+keysRouter.post('/import-env', (req: Request, res: Response) => {
+  const parsed = importEnvSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: { message: parsed.error.errors.map(e => e.message).join(', ') } });
+    return;
+  }
+  const orgId = req.orgId!;
+  const entries = parseEnvKeys(parsed.data.envText);
+  const onlySet = parsed.data.only && parsed.data.only.length > 0
+    ? new Set(parsed.data.only.map(s => s.toUpperCase()))
+    : null;
+
+  const preview = entries.map(e => ({
+    envVar: e.envVar,
+    platform: e.platform,
+    maskedKey: maskKey(e.value),
+    selected: e.platform !== null && (!onlySet || onlySet.has(e.envVar.toUpperCase())),
+  }));
+
+  if (parsed.data.dryRun) {
+    res.json({
+      dryRun: true,
+      detected: preview.length,
+      importable: preview.filter(p => p.selected).length,
+      entries: preview,
+    });
+    return;
+  }
+
+  const db = getDb();
+  const insert = db.prepare(`
+    INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
+    VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1)
+  `);
+  const imported: Array<{ id: number; platform: Platform; envVar: string; maskedKey: string }> = [];
+  const skipped: Array<{ envVar: string; reason: string }> = [];
+
+  const tx = db.transaction(() => {
+    for (const e of entries) {
+      if (!e.platform) {
+        skipped.push({ envVar: e.envVar, reason: 'unrecognized env variable' });
+        continue;
+      }
+      if (onlySet && !onlySet.has(e.envVar.toUpperCase())) {
+        skipped.push({ envVar: e.envVar, reason: 'not selected' });
+        continue;
+      }
+      const { encrypted, iv, authTag } = encrypt(e.value, orgId);
+      const info = insert.run(orgId, e.platform, e.envVar, encrypted, iv, authTag);
+      imported.push({
+        id: Number(info.lastInsertRowid),
+        platform: e.platform,
+        envVar: e.envVar,
+        maskedKey: maskKey(e.value),
+      });
+    }
+  });
+  tx();
+
+  res.status(201).json({ dryRun: false, importedCount: imported.length, imported, skipped });
+});
+
+// GET /api/keys/export?format=json|env|csv&reveal=0|1 — org-scoped export (masked by default)
+keysRouter.get('/export', (req: Request, res: Response) => {
+  const format = String(req.query.format ?? 'json').toLowerCase();
+  const reveal = req.query.reveal === '1' || req.query.reveal === 'true';
+  const orgId = req.orgId!;
+  const db = getDb();
+
+  if (reveal && req.user?.userId) {
+    const member = db.prepare('SELECT role FROM org_members WHERE org_id = ? AND user_id = ?')
+      .get(orgId, req.user.userId) as { role: string } | undefined;
+    if (member && member.role !== 'owner' && member.role !== 'admin') {
+      res.status(403).json({ error: { message: 'Only org owners or admins can export unmasked keys' } });
+      return;
+    }
+  }
+
+  const rows = db.prepare(
+    'SELECT id, platform, label, encrypted_key, iv, auth_tag, base_url, enabled, status FROM api_keys WHERE org_id = ? AND archived = 0 ORDER BY platform ASC, id ASC',
+  ).all(orgId) as Array<{
+    id: number; platform: string; label: string; encrypted_key: string; iv: string; auth_tag: string;
+    base_url: string | null; enabled: number; status: string;
+  }>;
+
+  const items = rows.map(r => {
+    let keyVal = '****';
+    try {
+      const dec = decrypt(r.encrypted_key, r.iv, r.auth_tag, orgId);
+      keyVal = reveal ? dec : maskKey(dec);
+    } catch {
+      keyVal = '[decrypt failed]';
+    }
+    return {
+      id: r.id,
+      platform: r.platform,
+      label: r.label,
+      key: keyVal,
+      baseUrl: r.base_url,
+      enabled: r.enabled === 1,
+      status: r.status,
+    };
+  });
+
+  if (format === 'env') {
+    const lines = items.map(it => {
+      const varName = `${it.platform.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_API_KEY`;
+      return `${varName}=${it.key}`;
+    });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.send(lines.join('\n') + (lines.length ? '\n' : ''));
+    return;
+  }
+
+  if (format === 'csv') {
+    const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const lines = [
+      'id,platform,label,key,base_url,enabled,status',
+      ...items.map(it => [it.id, it.platform, it.label, it.key, it.baseUrl ?? '', it.enabled, it.status].map(esc).join(',')),
+    ];
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.send(lines.join('\n') + '\n');
+    return;
+  }
+
+  res.json({ format: 'json', revealed: reveal, keys: items });
+});
+
 // ── Smart Key Detection (Phase A.1, 2026-07-12) ────────────────────────
-// GET /api/keys/detect?key=<token> — returns the provider that issued the
-// given API key, with a confidence level and a "Get API key" link. Used
-// by the Keys page to pre-fill the platform dropdown when the user pastes
-// a token (paste-then-confirm, see client/src/components/key-paste-input.tsx).
-//
-// Query: ?key=<string>&probe=1   (probe=1 enables the OpenAI-compat network
-// probe; default is prefix-only, which is what most calls use)
 keysRouter.get('/detect', async (req: Request, res: Response) => {
   const key = typeof req.query.key === 'string' ? req.query.key : '';
   const wantProbe = req.query.probe === '1' || req.query.probe === 'true';
@@ -126,8 +233,6 @@ keysRouter.get('/detect', async (req: Request, res: Response) => {
     });
     res.json({ matches: [top, ...prefixMatches.slice(1)], probed: true });
   } catch (err) {
-    // Probe failed for any reason — never break the call. Return the
-    // prefix-only result so the UI still has something to show.
     res.json({ matches: prefixMatches, probed: false, probeError: err instanceof Error ? err.message : String(err) });
   }
 });
@@ -513,6 +618,27 @@ keysRouter.post('/custom/:id/sync-models', async (req: Request, res: Response) =
     } else {
       res.status(502).json({ error: { message: `Discovery failed: ${err.message}` } });
     }
+  }
+});
+
+// Discover models from any OpenAI-compatible provider's /models endpoint.
+keysRouter.post('/:id/discover-models', async (req: Request, res: Response) => {
+  const id = parseInt(String(req.params.id), 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: { message: 'Invalid key ID' } });
+    return;
+  }
+  const body = (req.body ?? {}) as { freeOnly?: boolean; enableNew?: boolean };
+  try {
+    const result = await discoverModelsForKey(id, req.orgId!, {
+      freeOnly: typeof body.freeOnly === 'boolean' ? body.freeOnly : undefined,
+      enableNew: typeof body.enableNew === 'boolean' ? body.enableNew : undefined,
+    });
+    res.json(result);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 502;
+    res.status(status).json({ error: { message: e.message ?? 'Model discovery failed' } });
   }
 });
 

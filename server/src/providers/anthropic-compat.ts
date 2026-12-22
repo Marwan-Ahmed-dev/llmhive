@@ -5,7 +5,7 @@ import type {
   ChatToolCall,
   Platform,
 } from '@freellmapi/shared/types.js';
-import { BaseProvider, providerHttpError, type CompletionOptions } from './base.js';
+import { BaseProvider, providerHttpError, notifyResponseHeaders, type CompletionOptions } from './base.js';
 
 /**
  * Generic provider for platforms that use an Anthropic-compatible API.
@@ -206,12 +206,19 @@ export class AnthropicCompatProvider extends BaseProvider {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
-    }, options?.timeoutMs ?? this.timeoutMs);
+    }, options?.timeoutMs ?? this.timeoutMs, options?.signal);
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
+    });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw providerHttpError(
         res,
         `${this.name} API error ${res.status}: ${(err as { error?: { message?: string } }).error?.message ?? res.statusText}`,
+        err,
       );
     }
     const data = (await res.json()) as AnthropicMessagesResponse;
@@ -229,19 +236,6 @@ export class AnthropicCompatProvider extends BaseProvider {
     modelId: string,
     options?: CompletionOptions,
   ): AsyncGenerator<ChatCompletionChunk> {
-    // F1 follow-up (2026-07-24) — Anthropic SSE → OpenAI chunk stream.
-    //
-    // Anthropic's /v1/messages streams an event-based protocol:
-    //   message_start → (content_block_start → content_block_delta+ → content_block_stop)+
-    //                → message_delta → message_stop
-    // The proxy's downstream code (telemetry, sticky-router, client SSE)
-    // expects OpenAI's {choices: [{delta: {...}, finish_reason}]} shape.
-    // We translate event-by-event as the stream arrives.
-    //
-    // Tool calls: Anthropic streams `input_json_delta` chunks that we
-    // concatenate into a single tool_calls[0].function.arguments string,
-    // matching what `chatCompletion` already emits for non-streaming
-    // tool use.
     const body = this.buildRequest(messages, modelId, options);
     const res = await this.fetchWithTimeout(`${this.baseUrl}/v1/messages`, {
       method: 'POST',
@@ -252,10 +246,16 @@ export class AnthropicCompatProvider extends BaseProvider {
         'Accept': 'text/event-stream',
       },
       body: JSON.stringify({ ...body, stream: true }),
-    }, options?.timeoutMs ?? this.timeoutMs);
+    }, options?.timeoutMs ?? this.timeoutMs, options?.signal);
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
+    });
     if (!res.ok) {
       const err = await res.text().catch(() => res.statusText);
-      throw providerHttpError(res, `${this.name} stream error ${res.status}: ${err.slice(0, 500)}`);
+      throw providerHttpError(res, `${this.name} stream error ${res.status}: ${err.slice(0, 500)}`, err);
     }
     if (!res.body) {
       throw new Error(`${this.name}: no response body for streaming`);

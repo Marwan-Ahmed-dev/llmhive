@@ -7,7 +7,7 @@ import type {
   ChatToolDefinition,
   TokenUsage,
 } from '@freellmapi/shared/types.js';
-import { BaseProvider, providerHttpError, type CompletionOptions } from './base.js';
+import { BaseProvider, providerHttpError, notifyResponseHeaders, type CompletionOptions } from './base.js';
 import { contentToString } from '../lib/content.js';
 import { proxyFetch } from '../lib/proxy.js';
 
@@ -382,9 +382,28 @@ function extractText(parts: GeminiPart[] | undefined): string | null {
   return text.length > 0 ? text : null;
 }
 
+function assertAsciiKey(apiKey: string): void {
+  // Upstream #2377: non-ASCII bytes in a Google API key crash header/URL serialization
+  // with a cryptic TypeError instead of a clean 401 auth failure.
+  for (let i = 0; i < apiKey.length; i++) {
+    const code = apiKey.charCodeAt(i);
+    if (code < 0x20 || code > 0x7e) {
+      const err = new Error('Google API key must contain only printable ASCII characters') as Error & { status?: number };
+      err.status = 401;
+      throw err;
+    }
+  }
+}
+
 export class GoogleProvider extends BaseProvider {
   readonly platform = 'google' as const;
   readonly name = 'Google AI Studio';
+  private readonly timeoutMs: number;
+
+  constructor(opts: { timeoutMs?: number } = {}) {
+    super();
+    this.timeoutMs = opts.timeoutMs ?? 60_000;
+  }
 
   async chatCompletion(
     apiKey: string,
@@ -392,6 +411,7 @@ export class GoogleProvider extends BaseProvider {
     modelId: string,
     options?: CompletionOptions,
   ): Promise<ChatCompletionResponse> {
+    assertAsciiKey(apiKey);
     const { contents, systemInstruction } = await toGeminiContents(messages);
 
     const tools = toGeminiTools(options?.tools);
@@ -414,11 +434,18 @@ export class GoogleProvider extends BaseProvider {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+    }, options?.timeoutMs ?? this.timeoutMs, options?.signal);
+
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw providerHttpError(res, `Google API error ${res.status}: ${(err as any).error?.message ?? res.statusText}`);
+      throw providerHttpError(res, `Google API error ${res.status}: ${(err as any).error?.message ?? res.statusText}`, err);
     }
 
     const data = await res.json() as GeminiResponse;
@@ -458,6 +485,7 @@ export class GoogleProvider extends BaseProvider {
     modelId: string,
     options?: CompletionOptions,
   ): AsyncGenerator<ChatCompletionChunk> {
+    assertAsciiKey(apiKey);
     const { contents, systemInstruction } = await toGeminiContents(messages);
 
     const tools = toGeminiTools(options?.tools);
@@ -478,11 +506,18 @@ export class GoogleProvider extends BaseProvider {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
+    }, options?.timeoutMs ?? this.timeoutMs, options?.signal);
+
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw providerHttpError(res, `Google API error ${res.status}: ${(err as any).error?.message ?? res.statusText}`);
+      throw providerHttpError(res, `Google API error ${res.status}: ${(err as any).error?.message ?? res.statusText}`, err);
     }
 
     const reader = res.body?.getReader();

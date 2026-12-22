@@ -4,7 +4,7 @@ import type {
   ChatCompletionChunk,
   Platform,
 } from '@freellmapi/shared/types.js';
-import { BaseProvider, providerHttpError, type CompletionOptions } from './base.js';
+import { BaseProvider, providerHttpError, notifyResponseHeaders, type CompletionOptions } from './base.js';
 
 /**
  * Passthrough provider — forwards an OpenAI-shaped request body to a
@@ -113,12 +113,20 @@ export class PassthroughProvider extends BaseProvider {
         body: JSON.stringify(body),
       },
       options?.timeoutMs ?? this.timeoutMs,
+      options?.signal,
     );
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
+    });
     if (!res.ok) {
       const text = await res.text().catch(() => res.statusText);
       throw providerHttpError(
         res,
         `${this.name} API error ${res.status}: ${text.slice(0, 500)}`,
+        text,
       );
     }
     const data = (await res.json()) as ChatCompletionResponse;
@@ -144,12 +152,20 @@ export class PassthroughProvider extends BaseProvider {
         body: JSON.stringify(body),
       },
       options?.timeoutMs ?? this.timeoutMs,
+      options?.signal,
     );
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
+    });
     if (!res.ok) {
       const text = await res.text().catch(() => res.statusText);
       throw providerHttpError(
         res,
         `${this.name} stream error ${res.status}: ${text.slice(0, 500)}`,
+        text,
       );
     }
     if (!res.body) {

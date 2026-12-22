@@ -3,8 +3,19 @@ import type {
   ChatCompletionResponse,
   ChatCompletionChunk,
 } from '@freellmapi/shared/types.js';
-import { BaseProvider, providerHttpError, type CompletionOptions } from './base.js';
+import { BaseProvider, providerHttpError, notifyResponseHeaders, type CompletionOptions } from './base.js';
 import { contentToString } from '../lib/content.js';
+
+/** Preserve digit-only / numeric assistant content returned by some Workers AI
+ *  models instead of coercing/dropping it (upstream #2480). */
+function preserveNumericContent(data: ChatCompletionResponse): void {
+  for (const choice of data.choices ?? []) {
+    const raw = (choice.message as { content?: unknown })?.content;
+    if (typeof raw === 'number' && Number.isFinite(raw)) {
+      choice.message.content = String(raw);
+    }
+  }
+}
 
 /**
  * Cloudflare Workers AI provider.
@@ -21,10 +32,6 @@ export class CloudflareProvider extends BaseProvider {
     return { accountId: apiKey.slice(0, sep), token: apiKey.slice(sep + 1) };
   }
 
-  // Cloudflare's OpenAI-compat endpoint:
-  //   - rejects `content: null` on assistant messages that carry tool_calls,
-  //     even though the OpenAI spec allows it (collapse to '');
-  //   - doesn't accept the array content envelope, so flatten to string.
   private normalizeMessages(messages: ChatMessage[]): ChatMessage[] {
     return messages.map(m => ({ ...m, content: contentToString(m.content) }));
   }
@@ -54,14 +61,22 @@ export class CloudflareProvider extends BaseProvider {
         tool_choice: options?.tool_choice,
         parallel_tool_calls: options?.parallel_tool_calls,
       }),
+    }, options?.timeoutMs ?? 15000, options?.signal);
+
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw providerHttpError(res, `Cloudflare API error ${res.status}: ${(err as any).error?.message ?? (err as any).errors?.[0]?.message ?? res.statusText}`);
+      throw providerHttpError(res, `Cloudflare API error ${res.status}: ${(err as any).error?.message ?? (err as any).errors?.[0]?.message ?? res.statusText}`, err);
     }
 
     const data = await res.json() as ChatCompletionResponse;
+    preserveNumericContent(data);
     data._routed_via = { platform: 'cloudflare', model: modelId };
     return data;
   }
@@ -92,14 +107,29 @@ export class CloudflareProvider extends BaseProvider {
         parallel_tool_calls: options?.parallel_tool_calls,
         stream: true,
       }),
+    }, options?.timeoutMs ?? 15000, options?.signal);
+
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw providerHttpError(res, `Cloudflare API error ${res.status}: ${(err as any).error?.message ?? (err as any).errors?.[0]?.message ?? res.statusText}`);
+      throw providerHttpError(res, `Cloudflare API error ${res.status}: ${(err as any).error?.message ?? (err as any).errors?.[0]?.message ?? res.statusText}`, err);
     }
 
-    yield* this.readSseStream(res);
+    for await (const chunk of this.readSseStream(res)) {
+      for (const c of chunk.choices ?? []) {
+        const raw = (c.delta as { content?: unknown })?.content;
+        if (typeof raw === 'number' && Number.isFinite(raw)) {
+          c.delta.content = String(raw);
+        }
+      }
+      yield chunk;
+    }
   }
 
   async validateKey(apiKey: string): Promise<boolean> {

@@ -56,6 +56,7 @@ export function migrateDbSchema(db: Database.Database) {
   migrateApiStylesV1(db);
   migrateCustomKeyEndpointsV1(db);
   migrateBenchmarkV1(db);
+  migrateV30UpstreamProviders(db);
 }
 
 function createTables(db: Database.Database) {
@@ -3307,3 +3308,95 @@ export function migrateBenchmarkV1(db: Database.Database) {
     addCol(c);
   }
 }
+
+/**
+ * V30 (2026-12-22) — Upstream v0.16.80 free-tier provider seed.
+ *
+ * Seeds verified recurring-free & keyless community models for newly integrated
+ * upstream providers so fresh installs and offline upgrades immediately gain
+ * extra free-token capacity before the next signed catalog-sync pull.
+ * Idempotent (INSERT OR IGNORE) and never modifies existing model rows.
+ */
+function migrateV30UpstreamProviders(db: Database.Database) {
+  const seed = db.prepare(`
+    INSERT OR IGNORE INTO models (
+      platform, model_id, display_name, intelligence_rank, speed_rank, size_label,
+      rpm_limit, rpd_limit, tpm_limit, tpd_limit, monthly_token_budget, context_window,
+      enabled, supports_vision, supports_tools
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+
+  const rows: Array<[
+    string, string, string, number, number, string,
+    number | null, number | null, number | null, number | null,
+    string, number | null, number, number, number,
+  ]> = [
+    // AI Horde — keyless community volunteer cluster
+    ['aihorde', 'aphrodite/meta-llama/Llama-3.3-70B-Instruct', 'Llama 3.3 70B (AI Horde)', 15, 25, 'Medium', 10, null, null, null, 'community free', 32768, 1, 0, 0],
+    ['aihorde', 'aphrodite/Qwen/Qwen2.5-72B-Instruct', 'Qwen 2.5 72B (AI Horde)', 18, 25, 'Large', 10, null, null, null, 'community free', 32768, 1, 0, 0],
+    ['aihorde', 'aphrodite/mistralai/Mistral-Small-24B-Instruct-2501', 'Mistral Small 24B (AI Horde)', 22, 22, 'Medium', 10, null, null, null, 'community free', 32768, 1, 0, 0],
+    // Meldport — promo-funded free routes (strict header guard in MeldportProvider)
+    ['meldport', 'gpt-5.6-luna:free', 'GPT-5.6 Luna Free (Meldport)', 4, 8, 'Frontier', 20, 200, null, null, 'promo free', 128000, 1, 0, 1],
+    ['meldport', 'gpt-6-luna:free', 'GPT-6 Luna Free (Meldport)', 3, 8, 'Frontier', 20, 200, null, null, 'promo free', 128000, 1, 0, 1],
+    ['meldport', 'mistral-medium-3.5:free', 'Mistral Medium 3.5 Free (Meldport)', 8, 9, 'Large', 20, 200, null, null, 'promo free', 128000, 1, 0, 1],
+    ['meldport', 'deepseek-v4.1-flash-1017:free', 'DeepSeek V4.1 Flash Free (Meldport)', 5, 7, 'Large', 20, 200, null, null, 'promo free', 128000, 1, 0, 1],
+    // Puter — user-token free chat routes
+    ['puter', 'deepseek-v4.1-flash-1214', 'DeepSeek V4.1 Flash (Puter)', 5, 7, 'Large', 20, null, null, null, 'free tier', 128000, 1, 0, 1],
+    ['puter', 'gemma-4-31b-it', 'Gemma 4 31B IT (Puter)', 10, 9, 'Large', 20, null, null, null, 'free tier', 128000, 1, 1, 0],
+    ['puter', 'qwen4-35b-a3b', 'Qwen 4 35B A3B (Puter)', 9, 8, 'Large', 20, null, null, null, 'free tier', 128000, 1, 0, 1],
+    // BazaarLink — zero-cost auto router
+    ['bazaarlink', 'auto:free', 'Auto Free Router (BazaarLink)', 12, 12, 'Medium', 15, 200, null, null, 'free auto', 128000, 1, 0, 1],
+    // xKiro — 5M tokens/day free tier
+    ['xkiro', 'mistral-small-latest', 'Mistral Small (xKiro)', 14, 10, 'Medium', 20, null, null, 5000000, '5M/day', 128000, 1, 0, 1],
+    ['xkiro', 'deepseek-chat', 'DeepSeek Chat (xKiro)', 8, 10, 'Large', 20, null, null, 5000000, '5M/day', 128000, 1, 0, 1],
+    // AnyAPI — 100K tokens/day free tier
+    ['anyapi', 'meta-llama/llama-3.3-70b-instruct:free', 'Llama 3.3 70B Free (AnyAPI)', 12, 11, 'Medium', 15, null, null, 100000, '100K/day', 128000, 1, 0, 1],
+    // PowerTokens — $0 glm-4.7-flash
+    ['powertokens', 'glm-4.7-flash', 'GLM-4.7 Flash (PowerTokens)', 11, 9, 'Medium', 20, null, null, null, 'free $0', 128000, 1, 0, 1],
+    // LLM.kiwi — 20 RPM free plan (namespaced to avoid colliding with virtual 'auto')
+    ['llmkiwi', 'llmkiwi/auto', 'LLM.kiwi Auto Free', 16, 12, 'Medium', 20, null, null, null, '20 rpm free', 65536, 1, 0, 1],
+    ['llmkiwi', 'hrllm', 'LLM.kiwi HRLLM Free', 20, 12, 'Medium', 20, null, null, null, '20 rpm free', 65536, 1, 0, 0],
+    // Routeway — free :free pool
+    ['routeway', 'llama-3.3-70b-instruct:free', 'Llama 3.3 70B Free (Routeway)', 13, 12, 'Medium', 5, 200, null, null, '~5 rpm / 200 rpd', 128000, 1, 0, 1],
+    // Requesty — 200 RPD free pool
+    ['requesty', 'openai/gpt-oss-120b:free', 'GPT-OSS 120B Free (Requesty)', 10, 11, 'Large', 10, 200, null, null, '200 rpd shared', 128000, 1, 0, 1],
+    // NavyAI — 150K tokens/day, 20 RPM
+    ['navy', 'gpt-4o-mini', 'GPT-4o Mini (NavyAI)', 15, 10, 'Medium', 20, null, null, 150000, '150K/day', 128000, 1, 0, 1],
+    // SEA-LION — 10 RPM recurring free tier
+    ['sealion', 'aisingapore/Llama-SEA-LION-v3-70B-IT', 'SEA-LION v3 70B (AI Singapore)', 14, 12, 'Large', 10, null, null, null, '10 rpm free', 128000, 1, 0, 0],
+    // OrcaRouter — $0 free alias
+    ['orcarouter', 'orcarouter/free', 'OrcaRouter Free Auto', 14, 12, 'Medium', 10, null, null, null, 'free auto', 128000, 1, 0, 1],
+    // Chinese free-tier providers
+    ['qianfan', 'ernie-speed-128k', 'ERNIE Speed 128K (Qianfan)', 22, 10, 'Medium', 30, null, null, null, 'free indefinitely', 131072, 1, 0, 0],
+    ['qianfan', 'ernie-lite-8k', 'ERNIE Lite 8K (Qianfan)', 28, 8, 'Small', 30, null, null, null, 'free indefinitely', 8192, 1, 0, 0],
+    ['qianfan', 'ernie-tiny-8k', 'ERNIE Tiny 8K (Qianfan)', 35, 6, 'Small', 30, null, null, null, 'free indefinitely', 8192, 1, 0, 0],
+    ['volcengine', 'doubao-1-5-pro-32k-250115', 'Doubao 1.5 Pro 32K (Volcengine)', 14, 10, 'Large', 20, null, null, 2000000, '2M/day/model', 32768, 1, 0, 1],
+    ['volcengine', 'deepseek-r1-250120', 'DeepSeek R1 (Volcengine)', 7, 14, 'Frontier', 20, null, null, 2000000, '2M/day/model', 65536, 1, 0, 0],
+    ['longcat', 'LongCat-Flash-Chat', 'LongCat Flash Chat', 12, 8, 'Medium', 20, null, null, null, 'daily free quota', 128000, 1, 0, 1],
+    ['xfyun', 'lite', 'iFlytek Spark Lite', 30, 8, 'Small', 10, null, null, null, 'free tier', 8192, 1, 0, 0],
+    // cheapllm.shop — permanent hourly free quota
+    ['cheapllm', 'deepseek-v4.1-flash-1017', 'DeepSeek V4.1 Flash (cheapllm)', 6, 15, 'Large', 10, null, null, 144000, '6K/hr free', 128000, 1, 0, 0],
+    // AMD Radeon Cloud — public free experimental endpoint
+    ['radeon', 'deepseek-r1', 'DeepSeek R1 (AMD Radeon Cloud)', 8, 14, 'Large', 10, null, null, null, 'public free beta', 65536, 1, 0, 0],
+  ];
+
+  const apply = db.transaction(() => {
+    for (const r of rows) seed.run(...r);
+  });
+  apply();
+
+  db.prepare(`
+    INSERT OR IGNORE INTO fallback_config (model_db_id, priority, enabled)
+    SELECT m.id,
+           COALESCE((SELECT MAX(priority) + 1 FROM fallback_config), 1),
+           1
+      FROM models m
+     WHERE m.platform IN (
+       'aihorde','meldport','puter','bazaarlink','xkiro','anyapi','powertokens',
+       'llmkiwi','routeway','requesty','navy','sealion','orcarouter','qianfan',
+       'volcengine','longcat','xfyun','cheapllm','radeon'
+     )
+       AND NOT EXISTS (SELECT 1 FROM fallback_config f WHERE f.model_db_id = m.id)
+  `).run();
+}
+

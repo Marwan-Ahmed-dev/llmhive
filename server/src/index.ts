@@ -1,6 +1,7 @@
 import './env.js';
 import { createApp } from './app.js';
-import { initDb, getSetting } from './db/index.js';
+import { initDb, getDb, getSetting } from './db/index.js';
+import { ensureKeylessDefaults } from './services/keyless-defaults.js';
 import { startHealthChecker } from './services/health.js';
 import { startHealthLoop } from './services/provider-health.js';
 import { startBenchmarkScheduler } from './services/benchmark-scheduler.js';
@@ -16,6 +17,12 @@ const HOST = process.env.HOST ?? '::';
 
 async function main() {
   initDb();
+  if (process.env.DISABLE_KEYLESS_DEFAULTS !== '1') {
+    const enabled = ensureKeylessDefaults(getDb(), 1);
+    if (enabled.length > 0) {
+      console.log(`[keyless-defaults] auto-enabled keyless free providers: ${enabled.join(', ')}`);
+    }
+  }
 
   // Load the persisted proxy settings from the DB (env var wins if set).
   // Must happen after initDb so the settings table is ready.
