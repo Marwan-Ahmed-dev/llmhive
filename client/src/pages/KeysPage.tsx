@@ -11,6 +11,7 @@ import { PageHeader } from '@/components/page-header'
 import { KeyPasteInput, type ProviderMatch } from '@/components/key-paste-input'
 import { ProviderGroup } from '@/components/provider-group'
 import { EmptyState } from '@/components/empty-state'
+import { KeysExtrasPanel } from '@/components/keys-extras-panel'
 import type { ApiKey, Platform, KeyStatus } from '../../../shared/types'
 import { ExternalLink, Globe } from 'lucide-react'
 import { useI18n } from '@/i18n'
@@ -404,6 +405,25 @@ export default function KeysPage() {
     refetchInterval: 30000,
   })
 
+  const { data: catalogData } = useQuery<{ platforms: { value: Platform; label: string; url: string; keyless?: boolean }[] }>({
+    queryKey: ['platforms-catalog'],
+    queryFn: () => apiFetch('/api/keys/platforms'),
+  })
+
+  const allPlatforms = (() => {
+    const seen = new Set<string>()
+    const merged: { value: Platform; label: string; url: string; keyless?: boolean }[] = []
+    for (const p of PLATFORMS) {
+      if (!seen.has(p.value)) { seen.add(p.value); merged.push(p) }
+    }
+    for (const p of catalogData?.platforms ?? []) {
+      if (p.value === 'custom' || seen.has(p.value)) continue
+      seen.add(p.value)
+      merged.push({ value: p.value, label: p.label, url: p.url, keyless: p.keyless })
+    }
+    return merged
+  })()
+
   const addKey = useMutation({
     mutationFn: (body: {
       platform: string;
@@ -479,7 +499,7 @@ export default function KeysPage() {
   })
 
   const needsAccountId = platform === 'cloudflare'
-  const isKeyless = PLATFORMS.find(p => p.value === platform)?.keyless ?? false
+  const isKeyless = allPlatforms.find(p => p.value === platform)?.keyless ?? false
   const isCustom = platform === 'custom'
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -510,7 +530,7 @@ export default function KeysPage() {
   const healthKeyMap = new Map<number, { status: KeyStatus; lastCheckedAt: string | null; lastError?: string | null }>()
   for (const k of healthData?.keys ?? []) healthKeyMap.set(k.id, k as { status: KeyStatus; lastCheckedAt: string | null; lastError?: string | null })
 
-  const grouped = [...PLATFORMS, CUSTOM_GROUP].map(p => ({
+  const grouped = [...allPlatforms, CUSTOM_GROUP].map(p => ({
     ...p,
     keys: keys.filter(k => k.platform === p.value),
   })).filter(p => p.keys.length > 0)
@@ -533,6 +553,11 @@ export default function KeysPage() {
         <UnifiedKeySection />
 
         <ProxySettingsSection />
+
+        <KeysExtrasPanel
+          keys={keys}
+          onPickPlatform={(p) => setPlatform(p)}
+        />
 
         <section>
           <h2 className="text-sm font-medium mb-3">{t('keys.addProvider')}</h2>
@@ -567,13 +592,13 @@ export default function KeysPage() {
                   <SelectValue placeholder={t('keys.selectPlatform')} />
                 </SelectTrigger>
                 <SelectContent>
-                  {PLATFORMS.map(p => (
+                  {allPlatforms.map(p => (
                     <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
               {(() => {
-                const sel = PLATFORMS.find(p => p.value === platform)
+                const sel = allPlatforms.find(p => p.value === platform)
                 return sel?.url ? <div className="pt-0.5"><GetKeyLink url={sel.url} /></div> : null
               })()}
             </div>

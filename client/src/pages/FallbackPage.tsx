@@ -26,6 +26,7 @@ import { Switch } from '@/components/ui/switch'
 import { PageHeader } from '@/components/page-header'
 import { FloatingBar } from '@/components/floating-bar'
 import { ModelsTabs } from '@/components/models-tabs'
+import { RoutingExtrasPanel } from '@/components/routing-extras-panel'
 import { Tooltip } from '@/components/tooltip'
 
 interface FallbackEntry {
@@ -66,6 +67,7 @@ interface RoutingScore {
 
 interface RoutingData {
   strategy: RoutingStrategy
+  keySelectionStrategy?: 'auto' | 'weighted' | 'least-remaining' | 'round-robin'
   weights: RoutingWeights | null
   customWeights: RoutingWeights
   scores: (RoutingScore & { platform: string; modelId: string; displayName: string; enabled: boolean })[]
@@ -603,6 +605,8 @@ export default function FallbackPage() {
             {isManual ? t('strategies.modeManualHint') : t('strategies.modeScoreHint')}
           </p>
         </section>
+
+        <RoutingExtrasPanel keySelectionStrategy={routing?.keySelectionStrategy ?? 'auto'} />
 
         {/* Unified routing / fallback table */}
         {isLoading ? (

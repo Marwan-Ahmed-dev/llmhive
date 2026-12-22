@@ -11,7 +11,14 @@
     "switchDark": "Cambiar al tema oscuro",
     "language": "Cambiar idioma",
     "switchToChinese": "Cambiar a chino",
-    "switchToEnglish": "Cambiar a inglÃ©s"
+    "switchToEnglish": "Cambiar a inglÃ©s",
+    "dashboard": "Panel",
+    "paidKeys": "Claves de pago",
+    "orgs": "Organización",
+    "customProviders": "Proveedores personalizados",
+    "rag": "RAG y búsqueda",
+    "compression": "Compresión",
+    "logs": "Registros y copias"
   },
   "auth": {
     "createYourAccount": "Crea tu cuenta",
@@ -36,7 +43,20 @@
     "success": "success",
     "healthy": "healthy",
     "hits": "hits",
-    "never": "never"
+    "never": "never",
+    "active": "Activo",
+    "applied": "Aplicado",
+    "apply": "Aplicar",
+    "applying": "Aplicando…",
+    "discard": "Descartar",
+    "failures": "Fallos",
+    "loading": "Cargando…",
+    "model": "Modelo",
+    "noData": "Sin datos",
+    "provider": "Proveedor",
+    "saveChanges": "Guardar cambios",
+    "saving": "Guardando…",
+    "unsavedChanges": "Cambios sin guardar"
   },
   "models": {
     "title": "Modelos",
@@ -95,7 +115,13 @@
     "guardrailsTooltip": "Salvaguardas siempre activas: margen de cuota gratuita Ã— penalizaciÃ³n de lÃ­mite de tasa en vivo. Por debajo de 1,0 el modelo estÃ¡ siendo frenado.",
     "scoreTooltip": "PuntuaciÃ³n de enrutamiento final = media ponderada de los tres ejes, multiplicada por las salvaguardas. La mÃ¡s alta se enruta primero.",
     "modeManualHint": "Modo manual: las solicitudes siguen el orden de abajo, de arriba abajo. Arrastra para reordenar.",
-    "modeScoreHint": "Las puntuaciones se actualizan con el trÃ¡fico real. El orden de abajo es cÃ³mo se enrutan las solicitudes ahora mismo."
+    "modeScoreHint": "Las puntuaciones se actualizan con el trÃ¡fico real. El orden de abajo es cÃ³mo se enrutan las solicitudes ahora mismo.",
+    "keyStrategyTitle": "Estrategia de selección de claves",
+    "raceHint": "Carrera paralela para la primera respuesta exitosa mediante",
+    "headroomRamp": "Inicio de rampa de margen",
+    "headroomFloor": "Mínimo de margen",
+    "keywordRulesTitle": "Reglas por palabras clave",
+    "addRule": "Añadir regla"
   },
   "keys": {
     "pageTitle": "Claves",
@@ -172,7 +198,25 @@
     "keyCountOther": "{count} claves",
     "proxyEnvHintBefore": "TambiÃ©n configurable mediante la variable de entorno ",
     "proxyEnvHintAfter": " (tiene prioridad). DÃ©jalo en blanco para desactivar. Ejemplos:",
-    "confirmRemove": "Â¿Confirmar?"
+    "confirmRemove": "Â¿Confirmar?",
+    "emptyTitle": "Aún no hay claves de proveedor",
+    "emptyBody": "Añade al menos una clave para enrutar por el grupo gratuito, o prueba el playground con los niveles anónimos sin clave.",
+    "emptyCmdK": "Abrir búsqueda rápida",
+    "emptyTryPlayground": "Probar el playground",
+    "emptyHint": "Consejo: pega un token arriba para detectar el proveedor automáticamente.",
+    "filterKeys": "Filtrar por etiqueta o clave enmascarada…",
+    "noMatchForFilter": "Ninguna clave coincide con el filtro actual.",
+    "catalogTitle": "Catálogo extendido de proveedores",
+    "platformsAvailable": "proveedores disponibles",
+    "enableKeyless": "Habilitar proveedores sin clave",
+    "bulkImport": "Importar en lote (.env)",
+    "pasteEnvLabel": "Pega variables de entorno (KEY=VALUE)",
+    "previewImport": "Previsualizar",
+    "confirmImport": "Confirmar importación",
+    "searchPlatforms": "Buscar proveedores…",
+    "weightsAndDiscovery": "Pesos de claves y descubrimiento",
+    "weightLabel": "Peso",
+    "discoverModels": "Descubrir modelos"
   },
   "status": {
     "title": "Estado",
@@ -244,7 +288,12 @@
     "perModelBreakdown": "Desglose por modelo",
     "errorsByProvider": "Errores por proveedor",
     "recentErrors": "Errores recientes",
-    "noErrors": "Sin errores"
+    "noErrors": "Sin errores",
+    "quotaForecastTitle": "Previsión de cuota y saldo",
+    "freePoolSummary": "{platforms} plataformas activas · {keys} claves útiles · {tokens} tok/mes",
+    "noForecasts": "Aún no hay observaciones de cuota.",
+    "remaining": "Restante",
+    "burnRate": "Tasa de consumo"
   },
   "playground": {
     "title": "Entorno de pruebas",
@@ -337,14 +386,18 @@
     "liveStatusTitle": "Live status",
     "inflight": "In flight",
     "cacheHitRate": "Cache hit rate",
-    "activeKeys": "Active keys"
+    "activeKeys": "Active keys",
+    "freePoolMonthly": "Capacidad gratuita mensual",
+    "freePoolDaily": "Capacidad gratuita diaria",
+    "lowBalanceAlerts": "Alertas de saldo bajo"
   },
   "languages": {
     "en": "English",
     "zh-CN": "ä¸­æ–‡ (ç®€ä½“)",
     "fr": "FranÃ§ais",
     "es": "EspaÃ±ol",
-    "pt-BR": "PortuguÃªs (Brasil)"
+    "pt-BR": "PortuguÃªs (Brasil)",
+    "ar": "العربية"
   },
   "sidebar": {
     "workflow": "Flujo",
@@ -497,5 +550,80 @@
     "retry": "Reintentar",
     "reload": "Recargar la página",
     "loading": "Cargando…"
+  },
+  "paidKeys": {
+    "pageTitle": "Claves de pago (BYOK)",
+    "pageDescription": "Usa tu propia clave API. El proveedor factura directamente a tu cuenta.",
+    "warningTitle": "Estas claves cuestan dinero real.",
+    "warningBody": "El seguimiento local de gasto es solo un límite de seguridad, no una factura oficial.",
+    "addTitle": "Añadir una clave de pago",
+    "platform": "Proveedor",
+    "selectPlatform": "Selecciona un proveedor…",
+    "apiKey": "Clave API",
+    "label": "Etiqueta",
+    "labelPlaceholder": "mi cuenta",
+    "capUsd": "Límite mensual (USD)",
+    "includeInAuto": "Enrutamiento automático",
+    "includeInAutoHint": "incluir en estrategias auto:*",
+    "add": "Añadir",
+    "adding": "Añadiendo…",
+    "configuredTitle": "Claves de pago configuradas",
+    "empty": "Aún no hay claves de pago. Añade una arriba para comenzar."
+  },
+  "rag": {
+    "title": "RAG y búsqueda",
+    "description": "Respuestas citadas desde la web, indexación de documentos y búsqueda semántica.",
+    "webAnswerTitle": "Respuesta con búsqueda web",
+    "webQuestionPlaceholder": "Haz una pregunta para buscar en la web con citas…",
+    "searching": "Buscando…",
+    "askWeb": "Preguntar a la web",
+    "indexTitle": "Indexar documento",
+    "docTitle": "Nombre del documento",
+    "docBody": "Contenido del documento",
+    "docBodyPlaceholder": "Pega texto o notas para indexar…",
+    "indexDoc": "Indexar",
+    "indexedCount": "Documentos indexados ({count})",
+    "emptyDocs": "Aún no hay documentos indexados.",
+    "deleteDoc": "Eliminar documento",
+    "searchTitle": "Búsqueda semántica",
+    "searchPlaceholder": "Buscar en documentos…",
+    "searchBtn": "Buscar",
+    "askDocsTitle": "Pregunta a tus documentos",
+    "askDocsPlaceholder": "Haz una pregunta sobre tus documentos…",
+    "askDocsBtn": "Preguntar"
+  },
+  "compression": {
+    "title": "Compresión y caché",
+    "description": "Ahorra tokens con compresión controlada y caché exacto de respuestas.",
+    "tokensSaved": "Tokens ahorrados (compresión)",
+    "compressedReqs": "Solicitudes comprimidas",
+    "cacheEntries": "Entradas de caché",
+    "cacheTokensSaved": "Tokens ahorrados (caché)",
+    "settingsTitle": "Ajustes de compresión",
+    "minFidelity": "Fidelidad mínima",
+    "minSavingsChars": "Ahorro mín. (caract.)",
+    "previewTitle": "Vista previa de compresión",
+    "runPreview": "Ejecutar vista previa",
+    "cacheTitle": "Caché exacto de respuestas",
+    "cacheEnabled": "Activado",
+    "clearCache": "Vaciar caché"
+  },
+  "logs": {
+    "title": "Registros y copias",
+    "description": "Consulta registros redactados, copias cifradas y tokens de URL revocables.",
+    "serverLogsTitle": "Registros del servidor",
+    "searchPlaceholder": "Buscar en registros…",
+    "emptyLogs": "No hay registros que coincidan.",
+    "backupsTitle": "Copias cifradas",
+    "createBackup": "Crear copia",
+    "backupCreated": "Copia cifrada creada.",
+    "emptyBackups": "Aún no hay copias.",
+    "downloadBackup": "Descargar copia",
+    "restoreBackup": "Restaurar",
+    "urlTokensTitle": "Tokens de URL (/v1/t/:token)",
+    "tokenLabelPlaceholder": "Etiqueta del cliente",
+    "mintToken": "Emitir token",
+    "revoked": "revocado",
+    "revokeToken": "Revocar token"
   }
 }

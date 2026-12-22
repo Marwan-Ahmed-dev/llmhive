@@ -25,20 +25,19 @@ import {
 } from 'react'
 
 import en from './locales/en.json'
+import ar from './locales/ar.json'
 import zhCN from './locales/zh-CN.json'
 import fr from './locales/fr.json'
 import es from './locales/es.json'
 import ptBR from './locales/pt-BR.json'
 
-export const SUPPORTED_LOCALES = ['en', 'zh-CN', 'fr', 'es', 'pt-BR'] as const
+export const SUPPORTED_LOCALES = ['en', 'ar', 'zh-CN', 'fr', 'es', 'pt-BR'] as const
 export type Locale = (typeof SUPPORTED_LOCALES)[number]
 
 export const DEFAULT_LOCALE: Locale = 'en'
 
 // `navigator.language` returns values like `zh`, `zh-CN`, `fr-CA`, `pt-BR`,
-// `es-419`, `en-US`. We snap to the closest supported locale (match on the
-// primary subtag) so first-visit detection is forgiving — e.g. a `zh-Hans`
-// browser still gets our `zh-CN` strings and a `pt-PT` browser gets `pt-BR`.
+// `es-419`, `en-US`, `ar-EG`. We snap to the closest supported locale.
 function detectLocale(): Locale {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return DEFAULT_LOCALE
@@ -49,6 +48,7 @@ function detectLocale(): Locale {
   }
   const nav = navigator.language || (navigator as { userLanguage?: string }).userLanguage || ''
   const lower = nav.toLowerCase()
+  if (lower.startsWith('ar')) return 'ar'
   if (lower.startsWith('zh')) return 'zh-CN'
   if (lower.startsWith('pt')) return 'pt-BR'
   if (lower.startsWith('fr')) return 'fr'
@@ -61,6 +61,7 @@ type Dictionary = Record<string, unknown>
 
 const dictionaries: Record<Locale, Dictionary> = {
   en: en as Dictionary,
+  ar: ar as Dictionary,
   'zh-CN': zhCN as Dictionary,
   fr: fr as Dictionary,
   es: es as Dictionary,
@@ -109,12 +110,12 @@ export interface I18nProviderProps {
 export function I18nProvider({ children, initialLocale }: I18nProviderProps) {
   const [locale, setLocaleState] = useState<Locale>(() => initialLocale ?? detectLocale())
 
-  // Persist + keep <html lang> in sync so screen readers and CSS `:lang()` rules
-  // see the right language attribute.
+  // Persist + keep <html lang> and <html dir> (RTL for Arabic) in sync.
   useEffect(() => {
     if (typeof window === 'undefined') return
     window.localStorage.setItem('freellmapi.locale', locale)
     document.documentElement.lang = locale
+    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr'
   }, [locale])
 
   const setLocale = useCallback((next: Locale) => {

@@ -11,7 +11,14 @@
     "switchDark": "Mudar para o tema escuro",
     "language": "Alterar idioma",
     "switchToChinese": "Mudar para chinÃªs",
-    "switchToEnglish": "Mudar para inglÃªs"
+    "switchToEnglish": "Mudar para inglÃªs",
+    "dashboard": "Painel",
+    "paidKeys": "Chaves pagas",
+    "orgs": "Organização",
+    "customProviders": "Provedores personalizados",
+    "rag": "RAG e busca",
+    "compression": "Compressão",
+    "logs": "Logs e backups"
   },
   "auth": {
     "createYourAccount": "Crie sua conta",
@@ -36,7 +43,20 @@
     "success": "success",
     "healthy": "healthy",
     "hits": "hits",
-    "never": "never"
+    "never": "never",
+    "active": "Ativo",
+    "applied": "Aplicado",
+    "apply": "Aplicar",
+    "applying": "Aplicando…",
+    "discard": "Descartar",
+    "failures": "Falhas",
+    "loading": "Carregando…",
+    "model": "Modelo",
+    "noData": "Sem dados",
+    "provider": "Provedor",
+    "saveChanges": "Salvar alterações",
+    "saving": "Salvando…",
+    "unsavedChanges": "Alterações não salvas"
   },
   "models": {
     "title": "Modelos",
@@ -95,7 +115,13 @@
     "guardrailsTooltip": "ProteÃ§Ãµes sempre ativas: margem de cota gratuita Ã— penalidade de limite de taxa ao vivo. Abaixo de 1,0 o modelo estÃ¡ sendo contido.",
     "scoreTooltip": "PontuaÃ§Ã£o final de roteamento = mÃ©dia ponderada dos trÃªs eixos, multiplicada pelas proteÃ§Ãµes. A maior Ã© roteada primeiro.",
     "modeManualHint": "Modo manual: as solicitaÃ§Ãµes seguem a ordem abaixo, de cima para baixo. Arraste para reordenar.",
-    "modeScoreHint": "As pontuaÃ§Ãµes sÃ£o atualizadas com o trÃ¡fego real. A ordem abaixo Ã© como as solicitaÃ§Ãµes sÃ£o roteadas agora."
+    "modeScoreHint": "As pontuaÃ§Ãµes sÃ£o atualizadas com o trÃ¡fego real. A ordem abaixo Ã© como as solicitaÃ§Ãµes sÃ£o roteadas agora.",
+    "keyStrategyTitle": "Estratégia de seleção de chaves",
+    "raceHint": "Corrida paralela pela primeira resposta bem-sucedida via",
+    "headroomRamp": "Início da rampa de margem",
+    "headroomFloor": "Piso de margem",
+    "keywordRulesTitle": "Regras por palavras-chave",
+    "addRule": "Adicionar regra"
   },
   "keys": {
     "pageTitle": "Chaves",
@@ -172,7 +198,25 @@
     "keyCountOther": "{count} chaves",
     "proxyEnvHintBefore": "TambÃ©m configurÃ¡vel pela variÃ¡vel de ambiente ",
     "proxyEnvHintAfter": " (tem precedÃªncia). Deixe em branco para desativar. Exemplos:",
-    "confirmRemove": "Confirmar?"
+    "confirmRemove": "Confirmar?",
+    "emptyTitle": "Nenhuma chave de provedor ainda",
+    "emptyBody": "Adicione ao menos uma chave para rotear pelo pool gratuito, ou teste o playground com os níveis anônimos sem chave.",
+    "emptyCmdK": "Abrir busca rápida",
+    "emptyTryPlayground": "Testar o playground",
+    "emptyHint": "Dica: cole um token acima para detectar o provedor automaticamente.",
+    "filterKeys": "Filtrar por rótulo ou chave mascarada…",
+    "noMatchForFilter": "Nenhuma chave corresponde ao filtro atual.",
+    "catalogTitle": "Catálogo estendido de provedores",
+    "platformsAvailable": "provedores disponíveis",
+    "enableKeyless": "Ativar provedores sem chave",
+    "bulkImport": "Importação em lote (.env)",
+    "pasteEnvLabel": "Cole variáveis de ambiente (KEY=VALUE)",
+    "previewImport": "Pré-visualizar",
+    "confirmImport": "Confirmar importação",
+    "searchPlatforms": "Buscar provedores…",
+    "weightsAndDiscovery": "Pesos de chaves e descoberta",
+    "weightLabel": "Peso",
+    "discoverModels": "Descobrir modelos"
   },
   "status": {
     "title": "Status",
@@ -244,7 +288,12 @@
     "perModelBreakdown": "Detalhamento por modelo",
     "errorsByProvider": "Erros por provedor",
     "recentErrors": "Erros recentes",
-    "noErrors": "Sem erros"
+    "noErrors": "Sem erros",
+    "quotaForecastTitle": "Previsão de cota e saldo",
+    "freePoolSummary": "{platforms} plataformas ativas · {keys} chaves úteis · {tokens} tok/mês",
+    "noForecasts": "Nenhuma observação de cota registrada.",
+    "remaining": "Restante",
+    "burnRate": "Taxa de consumo"
   },
   "playground": {
     "title": "Playground",
@@ -337,14 +386,18 @@
     "liveStatusTitle": "Live status",
     "inflight": "In flight",
     "cacheHitRate": "Cache hit rate",
-    "activeKeys": "Active keys"
+    "activeKeys": "Active keys",
+    "freePoolMonthly": "Capacidade gratuita mensal",
+    "freePoolDaily": "Capacidade gratuita diária",
+    "lowBalanceAlerts": "Alertas de saldo baixo"
   },
   "languages": {
     "en": "English",
     "zh-CN": "ä¸­æ–‡ (ç®€ä½“)",
     "fr": "FranÃ§ais",
     "es": "EspaÃ±ol",
-    "pt-BR": "PortuguÃªs (Brasil)"
+    "pt-BR": "PortuguÃªs (Brasil)",
+    "ar": "العربية"
   },
   "sidebar": {
     "workflow": "Fluxo",
@@ -497,5 +550,80 @@
     "retry": "Tentar novamente",
     "reload": "Recarregar a página",
     "loading": "Carregando…"
+  },
+  "paidKeys": {
+    "pageTitle": "Chaves pagas (BYOK)",
+    "pageDescription": "Traga sua própria chave de API. O provedor cobra diretamente na sua conta.",
+    "warningTitle": "Estas chaves custam dinheiro real.",
+    "warningBody": "O controle local de gastos é apenas um limite de segurança, não uma fatura oficial.",
+    "addTitle": "Adicionar chave paga",
+    "platform": "Provedor",
+    "selectPlatform": "Selecione um provedor…",
+    "apiKey": "Chave de API",
+    "label": "Rótulo",
+    "labelPlaceholder": "minha conta",
+    "capUsd": "Limite mensal (USD)",
+    "includeInAuto": "Roteamento automático",
+    "includeInAutoHint": "incluir em estratégias auto:*",
+    "add": "Adicionar",
+    "adding": "Adicionando…",
+    "configuredTitle": "Chaves pagas configuradas",
+    "empty": "Nenhuma chave paga ainda. Adicione uma acima para começar."
+  },
+  "rag": {
+    "title": "RAG e busca",
+    "description": "Respostas com fontes da web, indexação de documentos e busca semântica.",
+    "webAnswerTitle": "Resposta baseada na web",
+    "webQuestionPlaceholder": "Faça uma pergunta para buscar na web com fontes…",
+    "searching": "Buscando…",
+    "askWeb": "Perguntar na web",
+    "indexTitle": "Indexar documento",
+    "docTitle": "Nome do documento",
+    "docBody": "Conteúdo do documento",
+    "docBodyPlaceholder": "Cole texto ou notas para indexar…",
+    "indexDoc": "Indexar",
+    "indexedCount": "Documentos indexados ({count})",
+    "emptyDocs": "Nenhum documento indexado ainda.",
+    "deleteDoc": "Excluir documento",
+    "searchTitle": "Busca semântica",
+    "searchPlaceholder": "Buscar nos documentos…",
+    "searchBtn": "Buscar",
+    "askDocsTitle": "Pergunte aos seus documentos",
+    "askDocsPlaceholder": "Faça uma pergunta sobre seus documentos…",
+    "askDocsBtn": "Perguntar"
+  },
+  "compression": {
+    "title": "Compressão e cache",
+    "description": "Economize tokens com compressão controlada e cache exato de respostas.",
+    "tokensSaved": "Tokens economizados (compressão)",
+    "compressedReqs": "Requisições comprimidas",
+    "cacheEntries": "Entradas no cache",
+    "cacheTokensSaved": "Tokens economizados (cache)",
+    "settingsTitle": "Configurações de compressão",
+    "minFidelity": "Fidelidade mínima",
+    "minSavingsChars": "Economia mín. (caract.)",
+    "previewTitle": "Prévia da compressão",
+    "runPreview": "Executar prévia",
+    "cacheTitle": "Cache exato de respostas",
+    "cacheEnabled": "Ativado",
+    "clearCache": "Limpar cache"
+  },
+  "logs": {
+    "title": "Logs e backups",
+    "description": "Inspecione logs redigidos, backups criptografados e tokens de URL revogáveis.",
+    "serverLogsTitle": "Logs do servidor",
+    "searchPlaceholder": "Buscar logs…",
+    "emptyLogs": "Nenhum log corresponde ao filtro.",
+    "backupsTitle": "Backups criptografados",
+    "createBackup": "Criar backup",
+    "backupCreated": "Backup criptografado criado.",
+    "emptyBackups": "Nenhum backup criado ainda.",
+    "downloadBackup": "Baixar backup",
+    "restoreBackup": "Restaurar",
+    "urlTokensTitle": "Tokens de URL (/v1/t/:token)",
+    "tokenLabelPlaceholder": "Rótulo do cliente",
+    "mintToken": "Gerar token",
+    "revoked": "revogado",
+    "revokeToken": "Revogar token"
   }
 }

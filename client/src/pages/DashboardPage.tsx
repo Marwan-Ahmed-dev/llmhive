@@ -108,6 +108,18 @@ export default function DashboardPage() {
     refetchInterval: 5_000,
   })
 
+  const freeTier = useQuery<{ activePlatforms: number; totalUsableKeys: number; totalDailyTokens: number; totalMonthlyTokens: number }>({
+    queryKey: ['free-tier'],
+    queryFn: () => apiFetch('/api/free-tier'),
+    refetchInterval: 60_000,
+  })
+
+  const forecast = useQuery<{ lowBalanceCount: number; entries: Array<{ platform: string; keyId: number; remaining_pct: number | null; low_balance: boolean; tokens_per_min: number | null }> }>({
+    queryKey: ['quota-forecast'],
+    queryFn: () => apiFetch('/api/analytics/quota-forecast'),
+    refetchInterval: 60_000,
+  })
+
   const totalKeys = health.data?.platforms.reduce((acc, p) => acc + p.enabled_keys, 0) ?? 0
   const healthyKeys = health.data?.platforms.reduce((acc, p) => acc + p.healthy_keys, 0) ?? 0
   const unhealthyKeys = totalKeys - healthyKeys
@@ -347,6 +359,29 @@ export default function DashboardPage() {
           title={t('dashboard.manageOrg')}
           description="Invite teammates, assign roles, audit activity."
         />
+      </section>
+
+      {(freeTier.data || (forecast.data?.entries?.length ?? 0) > 0) && (
+        <section className="rounded-3xl border bg-card p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <p className="text-xs text-muted-foreground">{t('dashboard.freePoolMonthly')}</p>
+            <p className="text-xl font-semibold tabular-nums mt-1">{formatNumber(freeTier.data?.totalMonthlyTokens ?? 0)} tok</p>
+            <p className="text-[11px] text-muted-foreground">{freeTier.data?.activePlatforms ?? 0} platforms · {freeTier.data?.totalUsableKeys ?? 0} keys</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">{t('dashboard.freePoolDaily')}</p>
+            <p className="text-xl font-semibold tabular-nums mt-1">{formatNumber(freeTier.data?.totalDailyTokens ?? 0)} tok</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">{t('dashboard.lowBalanceAlerts')}</p>
+            <p className={`text-xl font-semibold tabular-nums mt-1 ${(forecast.data?.lowBalanceCount ?? 0) > 0 ? 'text-amber-500' : ''}`}>
+              {forecast.data?.lowBalanceCount ?? 0}
+            </p>
+          </div>
+        </section>
+      )}
+
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <QuickLink
           to="/custom-providers"
           icon={<ServerCog className="size-4" />}

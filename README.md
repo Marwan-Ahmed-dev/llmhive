@@ -99,17 +99,19 @@ Plus a **custom** provider — point at any OpenAI-compatible endpoint (llama.cp
 - **Analytics** — Per-request logging with latency, token counts, success rate, and per-provider breakdowns.
 - **Context handoff on model switch** — Optional. When a session falls over to a different model, injects one compact system message so the new model knows it is continuing an existing task. Disabled by default; enable with `FREELLMAPI_CONTEXT_HANDOFF=on_model_switch`. See [Context Handoff](#context-handoff).
 - **Runs anywhere Node 20+ runs** — Windows, macOS, Linux servers, or a small ARM SBC (Raspberry Pi included). ~40 MB RSS at idle behind PM2 / systemd / whatever supervisor you prefer.
+- **Synced with `freellmapi v0.16.80` + llmhive extensions**:
+  - **130+ provider adapters** with keyless defaults, dynamic model discovery (`POST /api/keys/:id/discover-models`), and bulk `.env` import/export.
+  - **Token-saving pipeline** — fidelity-gated prompt compression (`/compression`, `/api/compression/*`), exact response caching (`/api/cache/*`), `Idempotency-Key` replay, and quota-header learning (`/api/free-tier`, `/api/analytics/quota-forecast`).
+  - **Resilience & routing** — `auto:race` speculative racing, per-key weights (`auto | weighted | least-remaining | round-robin`), keyword routing rules, headroom guardrails, degradation mode, and fallback retry budgets.
+  - **Multi-protocol & ops** — Gemini `/v1beta`, `/v1/moderations`, Ollama `/api/generate` & `/api/version`, revocable URL tokens (`/v1/t/:token/*`), redacted server logs (`/api/logs`), encrypted backups (`/api/backups`), `/livez` & `/readyz`, `node:sqlite` fallback, and expanded read-only MCP tools.
+  - **Dashboard & Arabic RTL** — `/rag`, `/compression`, and `/logs` pages with full Arabic (`ar`, `dir="rtl"`) support and 6-locale parity (`en`, `ar`, `zh-CN`, `fr`, `es`, `pt-BR`).
 
 ## Not yet supported
 
 The scope is deliberately narrow. If a feature isn't on this list and isn't below, assume it isn't there yet.
 
-- **Image generation** (`/v1/images/*`)
-- **Audio / speech** (`/v1/audio/*`)
-- **Legacy completions** (`/v1/completions`) — only the chat endpoint is implemented
-- **Moderation** (`/v1/moderations`)
+- **Legacy completions** (`/v1/completions`) — only the chat, responses, Anthropic messages, Gemini `v1beta`, and Ollama endpoints are implemented
 - **`n > 1`** (multiple completions per request)
-- **Per-user billing / multi-tenant auth** — single-user by design
 
 PRs that add any of these are very welcome. See [Contributing](#contributing).
 

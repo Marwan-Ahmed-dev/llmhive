@@ -15,7 +15,10 @@
     "switchDark": "Switch to dark theme",
     "language": "Change language",
     "switchToChinese": "Switch to Chinese",
-    "switchToEnglish": "Switch to English"
+    "switchToEnglish": "Switch to English",
+    "rag": "RAG & Search",
+    "compression": "Compression",
+    "logs": "Logs & Backups"
   },
   "auth": {
     "createYourAccount": "Create your account",
@@ -40,7 +43,20 @@
     "success": "success",
     "healthy": "healthy",
     "hits": "hits",
-    "never": "never"
+    "never": "never",
+    "active": "Active",
+    "applied": "Applied",
+    "apply": "Apply",
+    "applying": "Applying…",
+    "discard": "Discard",
+    "failures": "Failures",
+    "loading": "Loading…",
+    "model": "Model",
+    "noData": "No data",
+    "provider": "Provider",
+    "saveChanges": "Save changes",
+    "saving": "Saving…",
+    "unsavedChanges": "Unsaved changes"
   },
   "models": {
     "title": "Models",
@@ -99,7 +115,13 @@
     "weightSpeed": "Speed",
     "weightIntelligence": "Intelligence",
     "weightRequired": "At least one weight must be above zero.",
-    "scoreColumn": "Score"
+    "scoreColumn": "Score",
+    "keyStrategyTitle": "Key selection strategy",
+    "raceHint": "Parallel race for the first successful reply via",
+    "headroomRamp": "Headroom ramp start",
+    "headroomFloor": "Headroom floor",
+    "keywordRulesTitle": "Keyword routing rules",
+    "addRule": "Add rule"
   },
   "keys": {
     "pageTitle": "Keys",
@@ -183,7 +205,18 @@
     "keyCountOther": "{count} keys",
     "proxyEnvHintBefore": "Also configurable via the ",
     "proxyEnvHintAfter": " environment variable (takes precedence). Leave blank to disable. Examples:",
-    "confirmRemove": "Confirm?"
+    "confirmRemove": "Confirm?",
+    "catalogTitle": "Extended provider catalog",
+    "platformsAvailable": "providers available",
+    "enableKeyless": "Enable keyless providers",
+    "bulkImport": "Bulk import (.env)",
+    "pasteEnvLabel": "Paste environment entries (KEY=VALUE)",
+    "previewImport": "Preview import",
+    "confirmImport": "Confirm import",
+    "searchPlatforms": "Search providers…",
+    "weightsAndDiscovery": "Key weights & model discovery",
+    "weightLabel": "Weight",
+    "discoverModels": "Discover models"
   },
   "status": {
     "title": "Status",
@@ -255,7 +288,12 @@
     "perModelBreakdown": "Per-model breakdown",
     "errorsByProvider": "Errors by provider",
     "recentErrors": "Recent errors",
-    "noErrors": "No errors"
+    "noErrors": "No errors",
+    "quotaForecastTitle": "Quota & balance forecast",
+    "freePoolSummary": "{platforms} active platforms · {keys} usable keys · {tokens} tok/mo",
+    "noForecasts": "No quota observations recorded yet.",
+    "remaining": "Remaining",
+    "burnRate": "Burn rate"
   },
   "playground": {
     "title": "Playground",
@@ -348,14 +386,18 @@
     "liveStatusTitle": "Live status",
     "inflight": "In flight",
     "cacheHitRate": "Cache hit rate",
-    "activeKeys": "Active keys"
+    "activeKeys": "Active keys",
+    "freePoolMonthly": "Monthly free capacity",
+    "freePoolDaily": "Daily free capacity",
+    "lowBalanceAlerts": "Low-balance alerts"
   },
   "languages": {
     "en": "English",
     "zh-CN": "ä¸­æ–‡ (ç®€ä½“)",
     "fr": "FranÃ§ais",
     "es": "EspaÃ±ol",
-    "pt-BR": "PortuguÃªs (Brasil)"
+    "pt-BR": "PortuguÃªs (Brasil)",
+    "ar": "العربية"
   },
   "sidebar": {
     "workflow": "Workflow",
@@ -527,5 +569,61 @@
     "retry": "Try again",
     "reload": "Reload page",
     "loading": "Loading…"
+  },
+  "rag": {
+    "title": "RAG & Search",
+    "description": "Web-grounded cited answers, document indexing, semantic search, and Q&A over your corpus.",
+    "webAnswerTitle": "Web-grounded answer",
+    "webQuestionPlaceholder": "Ask a question to search the web with citations…",
+    "searching": "Searching…",
+    "askWeb": "Ask web",
+    "indexTitle": "Index document",
+    "docTitle": "Document name",
+    "docBody": "Document content",
+    "docBodyPlaceholder": "Paste text or notes to chunk and embed…",
+    "indexDoc": "Index",
+    "indexedCount": "Indexed documents ({count})",
+    "emptyDocs": "No documents indexed yet.",
+    "deleteDoc": "Delete document",
+    "searchTitle": "Semantic search",
+    "searchPlaceholder": "Search indexed documents…",
+    "searchBtn": "Search",
+    "askDocsTitle": "Ask your documents",
+    "askDocsPlaceholder": "Ask a question over your indexed corpus…",
+    "askDocsBtn": "Ask"
+  },
+  "compression": {
+    "title": "Compression & Cache",
+    "description": "Save tokens with fidelity-gated prompt compression and exact response caching.",
+    "tokensSaved": "Tokens saved (compression)",
+    "compressedReqs": "Compressed requests",
+    "cacheEntries": "Cache entries",
+    "cacheTokensSaved": "Tokens saved (cache)",
+    "settingsTitle": "Compression settings",
+    "minFidelity": "Min fidelity",
+    "minSavingsChars": "Min savings (chars)",
+    "previewTitle": "Compression preview",
+    "runPreview": "Run preview",
+    "cacheTitle": "Exact response cache",
+    "cacheEnabled": "Enabled",
+    "clearCache": "Clear cache"
+  },
+  "logs": {
+    "title": "Logs & Backups",
+    "description": "Inspect redacted server logs, create encrypted backups, and manage revocable URL tokens.",
+    "serverLogsTitle": "Server logs",
+    "searchPlaceholder": "Search logs…",
+    "emptyLogs": "No logs match the current filter.",
+    "backupsTitle": "Encrypted backups",
+    "createBackup": "Create backup",
+    "backupCreated": "Encrypted backup created.",
+    "emptyBackups": "No backups created yet.",
+    "downloadBackup": "Download backup",
+    "restoreBackup": "Restore",
+    "urlTokensTitle": "URL tokens (/v1/t/:token)",
+    "tokenLabelPlaceholder": "Client label",
+    "mintToken": "Mint token",
+    "revoked": "revoked",
+    "revokeToken": "Revoke token"
   }
 }

@@ -11,7 +11,14 @@
     "switchDark": "åˆ‡æ¢åˆ°æ·±è‰²ä¸»é¢˜",
     "language": "åˆ‡æ¢è¯­è¨€",
     "switchToChinese": "åˆ‡æ¢åˆ°ä¸­æ–‡",
-    "switchToEnglish": "Switch to English"
+    "switchToEnglish": "Switch to English",
+    "dashboard": "仪表盘",
+    "paidKeys": "付费密钥",
+    "orgs": "组织",
+    "customProviders": "自定义提供商",
+    "rag": "RAG 与搜索",
+    "compression": "压缩与缓存",
+    "logs": "日志与备份"
   },
   "auth": {
     "createYourAccount": "åˆ›å»ºè´¦å·",
@@ -36,7 +43,20 @@
     "success": "success",
     "healthy": "healthy",
     "hits": "hits",
-    "never": "never"
+    "never": "never",
+    "active": "已启用",
+    "applied": "已应用",
+    "apply": "应用",
+    "applying": "应用中…",
+    "discard": "放弃",
+    "failures": "失败",
+    "loading": "加载中…",
+    "model": "模型",
+    "noData": "暂无数据",
+    "provider": "提供商",
+    "saveChanges": "保存更改",
+    "saving": "保存中…",
+    "unsavedChanges": "未保存的更改"
   },
   "models": {
     "title": "æ¨¡åž‹",
@@ -95,7 +115,13 @@
     "guardrailsTooltip": "å§‹ç»ˆç”Ÿæ•ˆçš„æŠ¤æ ï¼šå…è´¹é¢åº¦ä½™é‡ Ã— å®žæ—¶é™æµæƒ©ç½šã€‚ä½ŽäºŽ 1.0 è¡¨ç¤ºè¯¥æ¨¡åž‹æ­£åœ¨è¢«æŠ‘åˆ¶ã€‚",
     "scoreTooltip": "æœ€ç»ˆè·¯ç”±å¾—åˆ† = ä¸‰ä¸ªç»´åº¦çš„åŠ æƒå¹³å‡å€¼ï¼Œå†ä¹˜ä»¥æŠ¤æ ç³»æ•°ã€‚å¾—åˆ†è¶Šé«˜è¶Šä¼˜å…ˆè·¯ç”±ã€‚",
     "modeManualHint": "æ‰‹åŠ¨æ¨¡å¼ï¼šè¯·æ±‚æŒ‰ä¸‹æ–¹é¡ºåºä»Žä¸Šåˆ°ä¸‹ä¾æ¬¡å°è¯•ã€‚æ‹–åŠ¨å¯é‡æ–°æŽ’åºã€‚",
-    "modeScoreHint": "è¯„åˆ†ä¼šæ ¹æ®å®žæ—¶æµé‡æ›´æ–°ã€‚ä¸‹æ–¹çš„é¡ºåºå³ä¸ºå½“å‰å®žé™…çš„è·¯ç”±é¡ºåºã€‚"
+    "modeScoreHint": "è¯„åˆ†ä¼šæ ¹æ®å®žæ—¶æµé‡æ›´æ–°ã€‚ä¸‹æ–¹çš„é¡ºåºå³ä¸ºå½“å‰å®žé™…çš„è·¯ç”±é¡ºåºã€‚",
+    "keyStrategyTitle": "密钥选择策略",
+    "raceHint": "并行竞速获取最快成功回复：",
+    "headroomRamp": "余量斜坡起点",
+    "headroomFloor": "余量下限",
+    "keywordRulesTitle": "关键词路由规则",
+    "addRule": "添加规则"
   },
   "keys": {
     "pageTitle": "å¯†é’¥",
@@ -172,7 +198,25 @@
     "keyCountOther": "{count} ä¸ªå¯†é’¥",
     "proxyEnvHintBefore": "ä¹Ÿå¯é€šè¿‡ ",
     "proxyEnvHintAfter": " çŽ¯å¢ƒå˜é‡é…ç½®ï¼ˆä¼˜å…ˆç”Ÿæ•ˆï¼‰ã€‚ç•™ç©ºåˆ™ç¦ç”¨ã€‚ç¤ºä¾‹ï¼š",
-    "confirmRemove": "ç¡®è®¤ï¼Ÿ"
+    "confirmRemove": "ç¡®è®¤ï¼Ÿ",
+    "emptyTitle": "尚无提供商密钥",
+    "emptyBody": "添加至少一个密钥以通过免费池路由，或直接使用匿名免费层在演练场测试。",
+    "emptyCmdK": "打开快速搜索",
+    "emptyTryPlayground": "尝试演练场",
+    "emptyHint": "提示：在上方粘贴令牌，系统会自动识别对应提供商。",
+    "filterKeys": "按标签或掩码密钥筛选…",
+    "noMatchForFilter": "没有密钥匹配当前筛选条件。",
+    "catalogTitle": "扩展提供商目录",
+    "platformsAvailable": "个可用提供商",
+    "enableKeyless": "启用免密钥提供商",
+    "bulkImport": "批量导入 (.env)",
+    "pasteEnvLabel": "粘贴环境变量 (KEY=VALUE)",
+    "previewImport": "预览导入",
+    "confirmImport": "确认导入",
+    "searchPlatforms": "搜索提供商…",
+    "weightsAndDiscovery": "密钥权重与模型发现",
+    "weightLabel": "权重",
+    "discoverModels": "发现模型"
   },
   "status": {
     "title": "状态",
@@ -244,7 +288,12 @@
     "perModelBreakdown": "æŒ‰æ¨¡åž‹ç»†åˆ†",
     "errorsByProvider": "æŒ‰æä¾›æ–¹ç»Ÿè®¡é”™è¯¯",
     "recentErrors": "æœ€è¿‘çš„é”™è¯¯",
-    "noErrors": "æ— é”™è¯¯"
+    "noErrors": "æ— é”™è¯¯",
+    "quotaForecastTitle": "配额与余额预测",
+    "freePoolSummary": "{platforms} 个活跃平台 · {keys} 个可用密钥 · {tokens} token/月",
+    "noForecasts": "暂无配额观测数据。",
+    "remaining": "剩余",
+    "burnRate": "消耗速率"
   },
   "playground": {
     "title": "è¯•çŽ©å°",
@@ -337,14 +386,18 @@
     "liveStatusTitle": "Live status",
     "inflight": "In flight",
     "cacheHitRate": "Cache hit rate",
-    "activeKeys": "Active keys"
+    "activeKeys": "Active keys",
+    "freePoolMonthly": "每月免费容量",
+    "freePoolDaily": "每日免费容量",
+    "lowBalanceAlerts": "低余额告警"
   },
   "languages": {
     "en": "English",
     "zh-CN": "ä¸­æ–‡ (ç®€ä½“)",
     "fr": "FranÃ§ais",
     "es": "EspaÃ±ol",
-    "pt-BR": "PortuguÃªs (Brasil)"
+    "pt-BR": "PortuguÃªs (Brasil)",
+    "ar": "العربية"
   },
   "sidebar": {
     "workflow": "å·¥ä½œæµ",
@@ -497,5 +550,80 @@
     "retry": "重试",
     "reload": "重新加载页面",
     "loading": "加载中…"
+  },
+  "paidKeys": {
+    "pageTitle": "付费密钥 (BYOK)",
+    "pageDescription": "自带 API 密钥，费用由上游提供商直接向您的账户收取。",
+    "warningTitle": "这些密钥会产生实际费用。",
+    "warningBody": "本地消费追踪仅作为安全护栏（限额与自动停用），并非正式账单。",
+    "addTitle": "添加付费密钥",
+    "platform": "提供商",
+    "selectPlatform": "选择提供商…",
+    "apiKey": "API 密钥",
+    "label": "标签",
+    "labelPlaceholder": "我的账户",
+    "capUsd": "每月限额 (USD)",
+    "includeInAuto": "自动路由",
+    "includeInAutoHint": "包含在 auto:* 策略中",
+    "add": "添加",
+    "adding": "添加中…",
+    "configuredTitle": "已配置的付费密钥",
+    "empty": "尚无付费密钥。请在上方添加。"
+  },
+  "rag": {
+    "title": "RAG 与搜索",
+    "description": "联网引用问答、文档索引、语义检索与知识库问答。",
+    "webAnswerTitle": "联网引用回答",
+    "webQuestionPlaceholder": "输入问题以联网检索并生成引用回答…",
+    "searching": "检索中…",
+    "askWeb": "联网提问",
+    "indexTitle": "索引文档",
+    "docTitle": "文档名称",
+    "docBody": "文档内容",
+    "docBodyPlaceholder": "粘贴文本或笔记进行分块与向量化…",
+    "indexDoc": "索引",
+    "indexedCount": "已索引文档 ({count})",
+    "emptyDocs": "暂无已索引文档。",
+    "deleteDoc": "删除文档",
+    "searchTitle": "语义检索",
+    "searchPlaceholder": "搜索已索引文档…",
+    "searchBtn": "搜索",
+    "askDocsTitle": "向文档提问",
+    "askDocsPlaceholder": "基于已索引文档提问…",
+    "askDocsBtn": "提问"
+  },
+  "compression": {
+    "title": "压缩与缓存",
+    "description": "通过保真度门控的提示词压缩和精确响应缓存节省 token。",
+    "tokensSaved": "已节省 token（压缩）",
+    "compressedReqs": "已压缩请求",
+    "cacheEntries": "缓存条目",
+    "cacheTokensSaved": "已节省 token（缓存）",
+    "settingsTitle": "压缩设置",
+    "minFidelity": "最低保真度",
+    "minSavingsChars": "最小节省字符数",
+    "previewTitle": "压缩预览",
+    "runPreview": "运行预览",
+    "cacheTitle": "精确响应缓存",
+    "cacheEnabled": "启用",
+    "clearCache": "清空缓存"
+  },
+  "logs": {
+    "title": "日志与备份",
+    "description": "查看脱敏服务器日志、创建加密备份并管理可撤销 URL 令牌。",
+    "serverLogsTitle": "服务器日志",
+    "searchPlaceholder": "搜索日志…",
+    "emptyLogs": "没有匹配的日志。",
+    "backupsTitle": "加密备份",
+    "createBackup": "创建备份",
+    "backupCreated": "加密备份已创建。",
+    "emptyBackups": "暂无备份。",
+    "downloadBackup": "下载备份",
+    "restoreBackup": "恢复",
+    "urlTokensTitle": "URL 令牌 (/v1/t/:token)",
+    "tokenLabelPlaceholder": "客户端标签",
+    "mintToken": "签发令牌",
+    "revoked": "已撤销",
+    "revokeToken": "撤销令牌"
   }
 }
