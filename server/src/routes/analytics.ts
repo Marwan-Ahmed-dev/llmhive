@@ -3,8 +3,21 @@ import type { Request, Response } from 'express';
 import { getDb } from '../db/index.js';
 import { FALLBACK_INPUT_PER_M, FALLBACK_OUTPUT_PER_M } from '../db/model-pricing.js';
 import { computeFreeTokenCapacity } from '../services/free-tokens.js';
+import { getQuotaForecast } from '../services/quota-forecast.js';
 
 export const analyticsRouter = Router();
+
+// RPM/TPM/RPD quota exhaustion forecast (org-scoped).
+analyticsRouter.get('/quota-forecast', (req: Request, res: Response) => {
+  const orgId = req.orgId ?? 1;
+  const entries = getQuotaForecast(orgId);
+  res.json({
+    orgId,
+    lowBalanceCount: entries.filter(e => e.low_balance).length,
+    entries,
+    takenAt: new Date().toISOString(),
+  });
+});
 
 // Format UTC timestamps the same way SQLite stores created_at text values.
 const toSqliteDateTime = (timestamp: number) =>

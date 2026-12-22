@@ -21,6 +21,10 @@ import { contentToString, messageHasImage, normalizeOutboundContent } from '../l
 import { repairToolArguments, toolSchemaMap } from '../lib/tool-args.js';
 import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
 import { maybeRedactChatMessages } from '../lib/pii-redaction.js';
+import { compressMessages } from '../services/compression/pipeline.js';
+import type { CompressionMode } from '../services/compression/types.js';
+import { hashIdempotencyKey, computeIdempotencyFingerprint, claimIdempotency, storeIdempotencyResult } from '../services/idempotency.js';
+import { getResponseCacheConfig, computeResponseCacheKey, isCacheableTemperature, getCachedResponse, setCachedResponse } from '../services/response-cache.js';
 import { rescueInlineToolCalls, startsWithDialectMarker, couldBecomeDialectMarker, containsDialectMarker } from '../lib/tool-call-rescue.js';
 import { getContextHandoffMode, recordIncomingMessages, maybeInjectContextHandoff, recordSuccessfulModel, hasPriorModel, HANDOFF_MAX_TOKENS } from '../services/context-handoff.js';
 import { isFusionModel, runFusion, fusionConfigSchema, FusionError, FUSION_MODEL_ID } from '../services/fusion.js';
@@ -379,6 +383,15 @@ const chatCompletionSchema = z.object({
   // Fusion config — only meaningful when `model` is the virtual "fusion" id.
   // Ignored for every other model. See services/fusion.ts.
   fusion: fusionConfigSchema.optional(),
+  response_format: z.object({
+    type: z.enum(['text', 'json_object', 'json_schema']),
+    json_schema: z.record(z.string(), z.unknown()).optional(),
+  }).optional(),
+  seed: z.number().int().optional(),
+  stop: z.union([z.string(), z.array(z.string())]).optional(),
+  presence_penalty: z.number().min(-2).max(2).optional(),
+  frequency_penalty: z.number().min(-2).max(2).optional(),
+  reasoning_effort: z.enum(['low', 'medium', 'high']).optional(),
 });
 
 // Upstream-error classifiers live in lib/error-classify.ts so the fusion
@@ -458,7 +471,26 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
     return;
   }
 
-  const { model: requestedModel, temperature, top_p, stream } = parsed.data;
+  const {
+    model: requestedModel,
+    temperature,
+    top_p,
+    stream,
+    response_format,
+    seed,
+    stop,
+    presence_penalty,
+    frequency_penalty,
+    reasoning_effort,
+  } = parsed.data;
+  const extraSamplingOpts = {
+    ...(response_format !== undefined ? { response_format } : {}),
+    ...(seed !== undefined ? { seed } : {}),
+    ...(stop !== undefined ? { stop } : {}),
+    ...(presence_penalty !== undefined ? { presence_penalty } : {}),
+    ...(frequency_penalty !== undefined ? { frequency_penalty } : {}),
+    ...(reasoning_effort !== undefined ? { reasoning_effort } : {}),
+  };
   // Agent-tolerant knob normalization (#200): max_tokens <= 0 means "no
   // limit" in several clients → unset; tool_choice 'any' is OpenAI's
   // 'required'; tool definitions get their 'function' type re-defaulted.
@@ -558,7 +590,57 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
   // Phase 3.6 — opt-in PII redaction. When the org has enabled it, rewrite
   // prompt text (emails / phones / national IDs / cards) before sticky
   // sessions, handoff, cache, or the upstream provider see the original.
-  const messages = maybeRedactChatMessages(req.orgId ?? 1, rawMessages);
+  const orgId = req.orgId ?? 1;
+  const redactedMessages = maybeRedactChatMessages(orgId, rawMessages);
+
+  // Non-streaming idempotency replay / conflict protection.
+  const rawIdemHeader = req.headers['idempotency-key'];
+  const idemKeyRaw = Array.isArray(rawIdemHeader) ? rawIdemHeader[0] : rawIdemHeader;
+  const idemKeyTrimmed = typeof idemKeyRaw === 'string' ? idemKeyRaw.trim() : '';
+  let idemKeyHash: string | null = null;
+  let idemFingerprint: string | null = null;
+  if (!stream && idemKeyTrimmed.length > 0 && idemKeyTrimmed.length <= 256) {
+    idemKeyHash = hashIdempotencyKey(idemKeyTrimmed);
+    idemFingerprint = computeIdempotencyFingerprint({
+      model: requestedModel,
+      messages: redactedMessages,
+      temperature,
+      top_p,
+      max_tokens,
+      tools,
+      tool_choice,
+    });
+    const claim = claimIdempotency(orgId, idemKeyHash, idemFingerprint);
+    if (claim.kind === 'conflict') {
+      res.status(409).json({
+        error: {
+          message: 'Idempotency-Key already used with a different request payload',
+          type: 'invalid_request_error',
+          code: 'idempotency_key_conflict',
+        },
+      });
+      return;
+    }
+    if (claim.kind === 'replay') {
+      res.setHeader('Idempotency-Replayed', 'true');
+      res.status(claim.status).json(claim.body);
+      return;
+    }
+  }
+
+  // Prompt compression pipeline (runs after PII redaction so redacted text is
+  // what gets compressed and cached). Respects X-Compression-Mode override.
+  const rawCompHdr = req.headers['x-compression-mode'];
+  const compHdrVal = String(Array.isArray(rawCompHdr) ? rawCompHdr[0] : (rawCompHdr ?? '')).toLowerCase().trim();
+  const overrideMode: CompressionMode | undefined =
+    compHdrVal === 'off' || compHdrVal === 'safe' || compHdrVal === 'aggressive'
+      ? compHdrVal
+      : undefined;
+  const compression = compressMessages(redactedMessages, orgId, { overrideMode });
+  const messages = compression.messages;
+  const tokensSavedHeader = compression.applied && compression.estimatedTokensSaved > 0
+    ? String(compression.estimatedTokensSaved)
+    : null;
 
   // Token estimation is intentionally a heuristic (~4 chars per token). Used
   // for routing decisions (skip a model whose budget is too small) and for
@@ -777,13 +859,44 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
   // traffic and failover overrides are visible.
   const pinnedModelId = requestedModel && !isAutoModel(requestedModel) ? requestedModel : null;
 
+  // Exact response cache (zero upstream tokens on identical non-streaming,
+  // non-tool, low-temperature prompts). Runs before semantic cache so exact
+  // hits never pay embedder overhead. Respects Cache-Control: no-cache /
+  // X-No-Cache: 1.
+  const cacheControlHdr = String(req.headers['cache-control'] ?? '');
+  const noCacheHdr = String(req.headers['x-no-cache'] ?? '').toLowerCase();
+  const bypassCache = /no-cache|no-store/i.test(cacheControlHdr) || noCacheHdr === '1' || noCacheHdr === 'true';
+  let exactCacheKey: string | null = null;
+  if (!stream && !wantsTools && !bypassCache && getResponseCacheConfig(orgId).enabled && isCacheableTemperature(temperature)) {
+    exactCacheKey = computeResponseCacheKey({
+      orgId,
+      model: requestedModel,
+      messages,
+      temperature,
+      top_p,
+      tools,
+      tool_choice,
+      response_format,
+    });
+    const exactHit = getCachedResponse(orgId, exactCacheKey);
+    if (exactHit) {
+      res.setHeader('X-Cache', 'HIT');
+      if (tokensSavedHeader) res.setHeader('X-Tokens-Saved', tokensSavedHeader);
+      if (idemKeyHash && idemFingerprint) {
+        storeIdempotencyResult(orgId, idemKeyHash, idemFingerprint, 200, exactHit.body);
+      }
+      res.json(exactHit.body);
+      return;
+    }
+  }
+
   // Phase 6.2 — semantic cache. For non-streaming, non-tool-bearing
   // requests on a PINNED model (so the cache key is unambiguous), try
   // the cache before going to the upstream. The auto-routed case has
   // too many possible resolved models to key cleanly, so it bypasses
   // the cache (every request could land on a different model).
   // Tool-bearing + streaming requests also bypass.
-  if (!stream && !wantsTools && pinnedModelId) {
+  if (!stream && !wantsTools && pinnedModelId && !bypassCache) {
     // Build a simple text representation of the messages for the cache
     // key. Concatenating content keeps the cache stable across minor
     // JSON reordering and lets the cosine path match semantically
@@ -951,6 +1064,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
           res.setHeader('Connection', 'keep-alive');
           res.setHeader('X-Routed-Via', `${route.platform}/${route.modelId}`);
           if (attempt > 0) res.setHeader('X-Fallback-Attempts', String(attempt));
+          if (tokensSavedHeader) res.setHeader('X-Tokens-Saved', tokensSavedHeader);
           headerSent = true;
           for (const p of preamble) res.write(`data: ${JSON.stringify(p)}\n\n`);
           preamble.length = 0;
@@ -967,7 +1081,16 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         try {
           const gen = route.provider.streamChatCompletion(
             route.apiKey, outboundMessages, route.modelId,
-            { temperature, max_tokens, top_p, tools, tool_choice, parallel_tool_calls },
+            {
+              temperature,
+              max_tokens,
+              top_p,
+              tools,
+              tool_choice,
+              parallel_tool_calls,
+              ...extraSamplingOpts,
+              quotaContext: { keyId: route.keyId, orgId },
+            },
           );
 
           for await (const chunk of gen) {
@@ -1143,7 +1266,16 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
       } else {
         const result = await route.provider.chatCompletion(
           route.apiKey, outboundMessages, route.modelId,
-          { temperature, max_tokens, top_p, tools, tool_choice, parallel_tool_calls },
+          {
+            temperature,
+            max_tokens,
+            top_p,
+            tools,
+            tool_choice,
+            parallel_tool_calls,
+            ...extraSamplingOpts,
+            quotaContext: { keyId: route.keyId, orgId },
+          },
         );
 
         // Empty completion (no text, no tool calls) → fail over rather than
@@ -1194,6 +1326,7 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
 
         res.setHeader('X-Routed-Via', `${route.platform}/${route.modelId}`);
         if (attempt > 0) res.setHeader('X-Fallback-Attempts', String(attempt));
+        if (tokensSavedHeader) res.setHeader('X-Tokens-Saved', tokensSavedHeader);
         // Repair double-encoded tool arguments against the request's tool
         // schemas (e.g. GLM emitting an array parameter as a JSON string),
         // so strict clients don't reject the call. Schema-gated — a true
@@ -1208,6 +1341,21 @@ proxyRouter.post('/chat/completions', async (req: Request, res: Response) => {
         }
         // Normalize array-shaped message.content to a string on the way out (#166).
         const outboundResult = normalizeOutboundContent(result);
+        // Store exact response cache entry when eligible.
+        if (exactCacheKey) {
+          setCachedResponse(
+            orgId,
+            exactCacheKey,
+            route.modelId,
+            outboundResult,
+            result.usage?.prompt_tokens ?? 0,
+            result.usage?.completion_tokens ?? 0,
+          );
+        }
+        // Store idempotency response for replay.
+        if (idemKeyHash && idemFingerprint) {
+          storeIdempotencyResult(orgId, idemKeyHash, idemFingerprint, 200, outboundResult);
+        }
         // Phase 6.2 — semantic cache write. If the request hit the
         // cache-check path above (pinned model, non-stream, non-tool),
         // store the outbound response so the next similar prompt can

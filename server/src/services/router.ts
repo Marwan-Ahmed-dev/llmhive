@@ -1,12 +1,14 @@
 import { getDb, getSetting, setSetting } from '../db/index.js';
 import { getProvider, hasProvider, resolveProvider } from '../providers/index.js';
 import { decrypt } from '../lib/crypto.js';
-import { canMakeRequest, canUseTokens, isOnCooldown, canUseProvider, shouldRecoveryProbe } from './ratelimit.js';
+import { canMakeRequest, canUseTokens, isOnCooldown, canUseProvider, shouldRecoveryProbe, getMaxRateWindowUtilization } from './ratelimit.js';
 import { isProviderHealthy } from './provider-health.js';
+import { getKeyQuotaHeadroom } from './provider-quota.js';
 import {
   BANDIT_PRESETS, DEFAULT_STRATEGY, type RoutingStrategy, type RoutingWeights,
+  type HeadroomOptions, HEADROOM_FLOOR, HEADROOM_RAMP_START,
   reliabilityPosterior, expectedReliability, sampleBeta,
-  speedScore, intelligenceScore, headroomFactor, rateLimitFactor, combineScore,
+  speedScore, intelligenceScore, headroomFactor, rateWindowHeadroomFactor, rateLimitFactor, combineScore,
 } from './scoring.js';
 import { parseBudget } from '../lib/budget.js';
 import type { BaseProvider } from '../providers/base.js';
@@ -67,6 +69,9 @@ interface KeyRow {
   // without an extra lookup. SELECT * returns this implicitly; the explicit
   // field closes the TS2339 gap that hid the cross-org key-borrow bug.
   org_id: number | null;
+  weight?: number;
+  monthly_token_budget?: number | null;
+  group_label?: string | null;
 }
 
 // Chain row joined with the model fields the bandit needs to score it.
@@ -385,12 +390,47 @@ interface ScoredEntry {
   score: number;
 }
 
+export type KeySelectionStrategy = 'auto' | 'weighted' | 'least-remaining' | 'round-robin';
+
+const VALID_KEY_STRATEGIES = new Set<KeySelectionStrategy>(['auto', 'weighted', 'least-remaining', 'round-robin']);
+
+export function getKeySelectionStrategy(): KeySelectionStrategy {
+  try {
+    const raw = getSetting('key_selection_strategy') as KeySelectionStrategy | undefined;
+    if (raw && VALID_KEY_STRATEGIES.has(raw)) return raw;
+  } catch {
+    // Fallback to default on early boot.
+  }
+  return 'auto';
+}
+
+export function setKeySelectionStrategy(strategy: KeySelectionStrategy): void {
+  if (!VALID_KEY_STRATEGIES.has(strategy)) {
+    throw new Error(`Invalid key selection strategy: ${strategy}`);
+  }
+  setSetting('key_selection_strategy', strategy);
+}
+
+function getHeadroomOptions(): HeadroomOptions {
+  try {
+    const rs = Number(getSetting('routing_headroom_ramp_start'));
+    const fl = Number(getSetting('routing_headroom_floor'));
+    return {
+      rampStart: Number.isFinite(rs) && rs > 0 && rs <= 1 ? rs : HEADROOM_RAMP_START,
+      floor: Number.isFinite(fl) && fl >= 0 && fl <= 1 ? fl : HEADROOM_FLOOR,
+    };
+  } catch {
+    return { rampStart: HEADROOM_RAMP_START, floor: HEADROOM_FLOOR };
+  }
+}
+
 function scoreChainEntry(
   entry: ChainRow,
   weights: RoutingWeights,
   intelMin: number,
   intelMax: number,
   sampled: boolean,
+  headroomOpts?: HeadroomOptions,
 ): ScoredEntry {
   const stats = statsCache?.get(`${entry.platform}:${entry.model_id}`);
   const successes = stats?.successes ?? 0;
@@ -410,7 +450,14 @@ function scoreChainEntry(
   );
 
   const budget = parseBudget(entry.monthly_token_budget);
-  const headroom = headroomFactor(stats?.monthlyUsedTokens ?? 0, budget);
+  const monthlyHeadroom = headroomFactor(stats?.monthlyUsedTokens ?? 0, budget, headroomOpts);
+  const windowUtil = getMaxRateWindowUtilization(entry.platform, entry.model_id, {
+    rpm: entry.rpm_limit,
+    rpd: entry.rpd_limit,
+    tpm: entry.tpm_limit,
+    tpd: entry.tpd_limit,
+  });
+  const headroom = monthlyHeadroom * rateWindowHeadroomFactor(windowUtil, headroomOpts);
   const rl = rateLimitFactor(getPenalty(entry.model_db_id));
 
   const score = combineScore({ reliability, speed, intelligence, headroom, rateLimit: rl }, weights);
@@ -486,9 +533,10 @@ export function orderChain(chain: ChainRow[], strategy: RoutingStrategy, sampled
     const composites = chain.map(e => intelligenceComposite(e.size_label, e.intelligence_rank));
     const intelMin = composites.length ? Math.min(...composites) : 0;
     const intelMax = composites.length ? Math.max(...composites) : 0;
+    const headroomOpts = getHeadroomOptions();
 
     result = chain
-      .map(e => ({ e, s: scoreChainEntry(e, weights, intelMin, intelMax, sampled).score }))
+      .map(e => ({ e, s: scoreChainEntry(e, weights, intelMin, intelMax, sampled, headroomOpts).score }))
       // Higher score first; manual priority breaks ties so the chain still matters.
       .sort((a, b) => b.s - a.s || a.e.priority - b.e.priority)
       .map(x => x.e);
@@ -710,6 +758,71 @@ export function resolveRoutingChain(modelString: string | undefined): ResolvedCh
  * context window) stay in the caller; this only does key selection + accounting
  * pre-checks.
  */
+function orderKeysByStrategy(
+  keys: KeyRow[],
+  platform: string,
+  orgId: number,
+  cursor: number,
+  strategy: KeySelectionStrategy,
+): KeyRow[] {
+  if (keys.length <= 1 || strategy === 'round-robin') {
+    const start = cursor % keys.length;
+    return [...keys.slice(start), ...keys.slice(0, start)];
+  }
+
+  const buildUniqueFromSlots = (weights: number[]): KeyRow[] => {
+    const slots: number[] = [];
+    for (let i = 0; i < keys.length; i++) {
+      const count = Math.max(1, Math.min(100, weights[i]!));
+      for (let c = 0; c < count; c++) slots.push(i);
+    }
+    const start = cursor % slots.length;
+    const seen = new Set<number>();
+    const ordered: KeyRow[] = [];
+    for (let off = 0; off < slots.length && ordered.length < keys.length; off++) {
+      const idx = slots[(start + off) % slots.length]!;
+      if (seen.has(idx)) continue;
+      seen.add(idx);
+      ordered.push(keys[idx]!);
+    }
+    return ordered;
+  };
+
+  if (strategy === 'weighted') {
+    const weights = keys.map(k => Math.max(1, Math.min(100, Math.round(k.weight ?? 1))));
+    if (weights.every(w => w === weights[0])) {
+      const start = cursor % keys.length;
+      return [...keys.slice(start), ...keys.slice(0, start)];
+    }
+    return buildUniqueFromSlots(weights);
+  }
+
+  const headroomMap = getKeyQuotaHeadroom(platform, orgId);
+
+  if (strategy === 'least-remaining') {
+    const start = cursor % keys.length;
+    const decorated = keys.map((k, i) => ({
+      key: k,
+      rem: headroomMap.get(k.id) ?? 1.0,
+      tie: (i - start + keys.length) % keys.length,
+    }));
+    decorated.sort((a, b) => b.rem - a.rem || a.tie - b.tie);
+    return decorated.map(d => d.key);
+  }
+
+  // 'auto': combine operator weight with observed quota headroom.
+  const effWeights = keys.map(k => {
+    const w = Math.max(1, Math.min(100, Math.round(k.weight ?? 1)));
+    const h = Math.max(0.05, headroomMap.get(k.id) ?? 1.0);
+    return Math.max(1, Math.round(w * h * 10));
+  });
+  if (effWeights.every(w => w === effWeights[0])) {
+    const start = cursor % keys.length;
+    return [...keys.slice(start), ...keys.slice(0, start)];
+  }
+  return buildUniqueFromSlots(effWeights);
+}
+
 function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: Set<string>, orgId?: number): RouteResult | null {
   const db = getDb();
 
@@ -738,12 +851,11 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
   };
 
   const rrKey = `${entry.platform}:${entry.model_id}`;
-  let idx = roundRobinIndex.get(rrKey) ?? 0;
+  const cursor = roundRobinIndex.get(rrKey) ?? 0;
+  const strategy = getKeySelectionStrategy();
+  const orderedKeys = orderKeysByStrategy(keys, entry.platform, orgId ?? 1, cursor, strategy);
 
-  for (let attempt = 0; attempt < keys.length; attempt++) {
-    const key = keys[idx % keys.length];
-    idx++;
-
+  for (const key of orderedKeys) {
     // A custom model belongs to exactly one endpoint (#212); legacy rows
     // (key_id NULL) keep the old any-key match.
     if (entry.platform === 'custom' && entry.key_id != null && key.id !== entry.key_id) continue;
@@ -776,10 +888,10 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
     if (!canMakeRequest(entry.platform, entry.model_id, key.id, keyOrgId, limits)) continue;
     if (!canUseTokens(entry.platform, entry.model_id, key.id, keyOrgId, estimatedTokens, limits)) continue;
 
-  let decryptedKey: string;
-  try {
-    decryptedKey = decrypt(key.encrypted_key, key.iv, key.auth_tag, key.org_id);
-  } catch {
+    let decryptedKey: string;
+    try {
+      decryptedKey = decrypt(key.encrypted_key, key.iv, key.auth_tag, key.org_id);
+    } catch {
       db.prepare("UPDATE api_keys SET status = 'error', last_checked_at = datetime('now') WHERE id = ?")
         .run(key.id);
       continue;
@@ -798,7 +910,7 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
       : provider;
     if (!resolvedProvider) continue;
 
-    roundRobinIndex.set(rrKey, idx);
+    roundRobinIndex.set(rrKey, cursor + 1);
     return {
       provider: resolvedProvider,
       modelId: entry.model_id,
@@ -814,7 +926,7 @@ function selectKeyForModel(entry: ChainRow, estimatedTokens: number, skipKeys?: 
 
   // No usable key for this model. Advance the round-robin index anyway so we
   // don't get stuck re-trying the same exhausted key first next time.
-  roundRobinIndex.set(rrKey, idx);
+  roundRobinIndex.set(rrKey, cursor + 1);
   return null;
 }
 
@@ -1095,9 +1207,10 @@ export function getRoutingScores(): { strategy: RoutingStrategy; weights: Routin
   const composites = chain.map(e => intelligenceComposite(e.size_label, e.intelligence_rank));
   const intelMin = composites.length ? Math.min(...composites) : 0;
   const intelMax = composites.length ? Math.max(...composites) : 0;
+  const headroomOpts = getHeadroomOptions();
 
   const scores: RoutingScore[] = chain.map(entry => {
-    const scored = scoreChainEntry(entry, weights, intelMin, intelMax, false);
+    const scored = scoreChainEntry(entry, weights, intelMin, intelMax, false, headroomOpts);
     const stats = statsCache?.get(`${entry.platform}:${entry.model_id}`);
     return {
       modelDbId: entry.model_db_id,

@@ -42,6 +42,9 @@ const addKeySchema = z.object({
   platform: z.enum(PLATFORMS),
   key: z.string().optional(),
   label: z.string().optional(),
+  weight: z.number().int().min(1).max(100).optional(),
+  monthlyTokenBudget: z.number().int().nonnegative().nullable().optional(),
+  groupLabel: z.string().max(64).nullable().optional(),
   baseUrl: z.string().url('baseUrl must be a valid URL').optional(),
   apiStyle: z.enum(['openai', 'anthropic', 'passthrough']).optional(),
   path: z.string().optional(),
@@ -57,9 +60,18 @@ const addKeySchema = z.object({
 const updateKeySchema = z.object({
   enabled: z.boolean().optional(),
   label: z.string().optional(),
-}).refine(data => data.enabled !== undefined || data.label !== undefined, {
-  message: 'At least one of enabled or label must be provided',
-});
+  weight: z.number().int().min(1).max(100).optional(),
+  monthlyTokenBudget: z.number().int().nonnegative().nullable().optional(),
+  groupLabel: z.string().max(64).nullable().optional(),
+}).refine(
+  data =>
+    data.enabled !== undefined ||
+    data.label !== undefined ||
+    data.weight !== undefined ||
+    data.monthlyTokenBudget !== undefined ||
+    data.groupLabel !== undefined,
+  { message: 'At least one of enabled, label, weight, monthlyTokenBudget, or groupLabel must be provided' },
+);
 
 // GET /api/keys/platforms — dynamic catalog of all supported providers
 keysRouter.get('/platforms', (_req: Request, res: Response) => {
@@ -271,6 +283,9 @@ keysRouter.get('/', (req: Request, res: Response) => {
       headers: row.extra_headers ? safeJsonParse(row.extra_headers) : null,
       status: row.status,
       enabled: row.enabled === 1,
+      weight: row.weight ?? 1,
+      monthlyTokenBudget: row.monthly_token_budget ?? null,
+      groupLabel: row.group_label ?? null,
       createdAt: row.created_at,
       lastCheckedAt: row.last_checked_at,
     };
@@ -288,6 +303,9 @@ keysRouter.post('/', (req: Request, res: Response) => {
   }
 
   const { platform, label } = parsed.data;
+  const weight = parsed.data.weight ?? 1;
+  const monthlyTokenBudget = parsed.data.monthlyTokenBudget ?? null;
+  const groupLabel = parsed.data.groupLabel ?? null;
   const isKeyless = resolveProvider(platform)?.keyless === true;
   const rawKey = parsed.data.key?.trim() ?? '';
 
@@ -325,7 +343,8 @@ keysRouter.post('/', (req: Request, res: Response) => {
   if (isKeyless) {
     const existing = db.prepare('SELECT id FROM api_keys WHERE platform = ? AND org_id = ? LIMIT 1').get(platform, req.orgId!) as { id: number } | undefined;
     if (existing) {
-      db.prepare("UPDATE api_keys SET enabled = 1, status = 'unknown' WHERE id = ?").run(existing.id);
+      db.prepare("UPDATE api_keys SET enabled = 1, status = 'unknown', weight = ?, monthly_token_budget = ?, group_label = ? WHERE id = ?")
+        .run(weight, monthlyTokenBudget, groupLabel, existing.id);
       res.status(200).json({
         id: existing.id,
         platform,
@@ -333,6 +352,9 @@ keysRouter.post('/', (req: Request, res: Response) => {
         maskedKey: maskKey(keyToStore),
         status: 'unknown',
         enabled: true,
+        weight,
+        monthlyTokenBudget,
+        groupLabel,
       });
       return;
     }
@@ -350,8 +372,8 @@ keysRouter.post('/', (req: Request, res: Response) => {
     if (existing) {
       const { encrypted, iv, authTag } = encrypt(keyToStore, req.orgId!);
       db.prepare(
-        "UPDATE api_keys SET label = ?, encrypted_key = ?, iv = ?, auth_tag = ?, status = 'unknown', enabled = 1, extra_headers = ? WHERE id = ?",
-      ).run(label ?? '', encrypted, iv, authTag, extraHeadersJson, existing.id);
+        "UPDATE api_keys SET label = ?, encrypted_key = ?, iv = ?, auth_tag = ?, status = 'unknown', enabled = 1, extra_headers = ?, weight = ?, monthly_token_budget = ?, group_label = ? WHERE id = ?",
+      ).run(label ?? '', encrypted, iv, authTag, extraHeadersJson, weight, monthlyTokenBudget, groupLabel, existing.id);
       res.status(200).json({
         id: existing.id,
         platform,
@@ -359,6 +381,9 @@ keysRouter.post('/', (req: Request, res: Response) => {
         maskedKey: maskKey(keyToStore),
         status: 'unknown',
         enabled: true,
+        weight,
+        monthlyTokenBudget,
+        groupLabel,
         baseUrl,
         apiStyle,
         path: requestPath,
@@ -371,13 +396,13 @@ keysRouter.post('/', (req: Request, res: Response) => {
   const { encrypted, iv, authTag } = encrypt(keyToStore, req.orgId!);
   const result = isCustom
     ? db.prepare(`
-        INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled, base_url, api_style, request_path, extra_headers)
-        VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1, ?, ?, ?, ?)
-      `).run(req.orgId!, platform, label ?? '', encrypted, iv, authTag, baseUrl, apiStyle, requestPath, extraHeadersJson)
+        INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled, base_url, api_style, request_path, extra_headers, weight, monthly_token_budget, group_label)
+        VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1, ?, ?, ?, ?, ?, ?, ?)
+      `).run(req.orgId!, platform, label ?? '', encrypted, iv, authTag, baseUrl, apiStyle, requestPath, extraHeadersJson, weight, monthlyTokenBudget, groupLabel)
     : db.prepare(`
-        INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled)
-        VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1)
-      `).run(req.orgId!, platform, label ?? '', encrypted, iv, authTag);
+        INSERT INTO api_keys (org_id, platform, label, encrypted_key, iv, auth_tag, status, enabled, weight, monthly_token_budget, group_label)
+        VALUES (?, ?, ?, ?, ?, ?, 'unknown', 1, ?, ?, ?)
+      `).run(req.orgId!, platform, label ?? '', encrypted, iv, authTag, weight, monthlyTokenBudget, groupLabel);
 
   res.status(201).json({
     id: result.lastInsertRowid,
@@ -386,6 +411,9 @@ keysRouter.post('/', (req: Request, res: Response) => {
     maskedKey: maskKey(keyToStore),
     status: 'unknown',
     enabled: true,
+    weight,
+    monthlyTokenBudget,
+    groupLabel,
     ...(isCustom ? { baseUrl, apiStyle, path: requestPath, headers: parsed.data.headers ?? null } : {}),
   });
 });
@@ -768,9 +796,9 @@ keysRouter.patch('/:id', (req: Request, res: Response) => {
     return;
   }
 
-  const { enabled, label } = parsed.data;
+  const { enabled, label, weight, monthlyTokenBudget, groupLabel } = parsed.data;
   const updates: string[] = [];
-  const values: (string | number)[] = [];
+  const values: (string | number | null)[] = [];
 
   if (enabled !== undefined) {
     updates.push('enabled = ?');
@@ -779,6 +807,18 @@ keysRouter.patch('/:id', (req: Request, res: Response) => {
   if (label !== undefined) {
     updates.push('label = ?');
     values.push(label);
+  }
+  if (weight !== undefined) {
+    updates.push('weight = ?');
+    values.push(weight);
+  }
+  if (monthlyTokenBudget !== undefined) {
+    updates.push('monthly_token_budget = ?');
+    values.push(monthlyTokenBudget);
+  }
+  if (groupLabel !== undefined) {
+    updates.push('group_label = ?');
+    values.push(groupLabel);
   }
 
   values.push(id);
@@ -795,5 +835,8 @@ keysRouter.patch('/:id', (req: Request, res: Response) => {
   const response: Record<string, unknown> = { success: true };
   if (enabled !== undefined) response.enabled = enabled;
   if (label !== undefined) response.label = label;
+  if (weight !== undefined) response.weight = weight;
+  if (monthlyTokenBudget !== undefined) response.monthlyTokenBudget = monthlyTokenBudget;
+  if (groupLabel !== undefined) response.groupLabel = groupLabel;
   res.json(response);
 });

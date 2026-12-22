@@ -31,6 +31,9 @@ import { licenseRouter } from './routes/license.js';
 import { audioRouter } from './routes/audio.js';
 import { webSearchRouter } from './routes/web-search.js';
 import { leaderboardRouter } from './routes/leaderboard.js';
+import { compressionRouter } from './routes/compression.js';
+import { cacheRouter } from './routes/cache.js';
+import { freeTierRouter } from './routes/free-tier.js';
 import { mcpHttpRouter } from './mcp/http.js';
 import { requireAuth } from './middleware/requireAuth.js';
 import { mountUnifiedKeyAuth } from './middleware/unifiedKey.js';
@@ -101,6 +104,9 @@ export function createApp() {
   app.use('/api/custom-providers', requireAuth, customProvidersRouter);
   // Phase A.3 — paid keys (BYOK). All roles can manage their own keys.
   app.use('/api/paid-keys', requireAuth, paidKeysRouter);
+  app.use('/api/compression', requireAuth, compressionRouter);
+  app.use('/api/cache', requireAuth, cacheRouter);
+  app.use('/api/free-tier', requireAuth, freeTierRouter);
   // OpenAI-compatible proxy. Per-IP rate limiting (#35 item #6) runs first so
   // it throttles unauthenticated brute-force / flood attempts before any
   // routing work. Tune via PROXY_RATE_LIMIT_RPM; 0 disables it.

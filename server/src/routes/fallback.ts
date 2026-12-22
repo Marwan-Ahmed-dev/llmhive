@@ -7,21 +7,31 @@ import { Router } from 'express';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
 import { getDb } from '../db/index.js';
-import { getAllPenalties, getRoutingScores, getRoutingStrategy, setRoutingStrategy, setCustomWeights } from '../services/router.js';
+import {
+  getAllPenalties,
+  getRoutingScores,
+  getRoutingStrategy,
+  setRoutingStrategy,
+  setCustomWeights,
+  getKeySelectionStrategy,
+  setKeySelectionStrategy,
+  type KeySelectionStrategy,
+} from '../services/router.js';
 import { BANDIT_PRESETS, type RoutingStrategy } from '../services/scoring.js';
 import { parseBudget } from '../lib/budget.js';
 
 export const fallbackRouter = Router();
 
 // ── Bandit routing strategy ─────────────────────────────────────────────────
-// GET  /routing → active strategy, preset weights, and the per-model score
-//                 breakdown (reliability / speed / intelligence + guardrails).
+// GET  /routing → active strategy, preset weights, key selection strategy, and
+//                 per-model score breakdown.
 fallbackRouter.get('/routing', (_req: Request, res: Response) => {
-  res.json(getRoutingScores());
+  res.json({ ...getRoutingScores(), keySelectionStrategy: getKeySelectionStrategy() });
 });
 
 const routingSchema = z.object({
-  strategy: z.enum(['priority', 'balanced', 'smartest', 'fastest', 'reliable', 'custom']),
+  strategy: z.enum(['priority', 'balanced', 'smartest', 'fastest', 'reliable', 'custom']).optional(),
+  keySelectionStrategy: z.enum(['auto', 'weighted', 'least-remaining', 'round-robin']).optional(),
   // Only meaningful with strategy 'custom': the user's weight vector. Any
   // non-negative vector is accepted; setCustomWeights renormalizes to sum 1.
   weights: z.object({
@@ -29,11 +39,12 @@ const routingSchema = z.object({
     speed: z.number().nonnegative(),
     intelligence: z.number().nonnegative(),
   }).optional(),
-});
+}).refine(
+  data => data.strategy !== undefined || data.keySelectionStrategy !== undefined || data.weights !== undefined,
+  { message: 'At least one of strategy, keySelectionStrategy, or weights must be provided' },
+);
 
-// PUT /routing → switch strategy. Presets are just weight vectors over the three
-// axes; 'priority' falls back to the legacy manual chain order; 'custom' uses
-// the user's saved weights (optionally updated in the same request).
+// PUT /routing → switch strategy and/or key selection strategy.
 fallbackRouter.put('/routing', (req: Request, res: Response) => {
   const parsed = routingSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -50,8 +61,17 @@ fallbackRouter.put('/routing', (req: Request, res: Response) => {
       return;
     }
   }
-  setRoutingStrategy(parsed.data.strategy as RoutingStrategy);
-  res.json({ strategy: getRoutingStrategy(), presets: BANDIT_PRESETS });
+  if (parsed.data.strategy) {
+    setRoutingStrategy(parsed.data.strategy as RoutingStrategy);
+  }
+  if (parsed.data.keySelectionStrategy) {
+    setKeySelectionStrategy(parsed.data.keySelectionStrategy as KeySelectionStrategy);
+  }
+  res.json({
+    strategy: getRoutingStrategy(),
+    keySelectionStrategy: getKeySelectionStrategy(),
+    presets: BANDIT_PRESETS,
+  });
 });
 
 // Get fallback chain (with dynamic penalties)

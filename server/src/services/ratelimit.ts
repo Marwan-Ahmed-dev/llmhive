@@ -740,3 +740,53 @@ export function getRateLimitStatus(
   if (contention !== null) status.sharedContention = contention;
   return status;
 }
+
+/** Lightweight synchronous check of live in-memory RPM/RPD/TPM/TPD window
+ *  utilization [0..1] for headroom scoring (zero DB I/O). Returns the highest
+ *  utilization fraction across active keys and configured limits, or 0 when
+ *  unused or no limits are defined. */
+export function getMaxRateWindowUtilization(
+  platform: string,
+  modelId: string,
+  limits: { rpm: number | null; rpd: number | null; tpm: number | null; tpd: number | null },
+): number {
+  const hasAny = (limits.rpm != null && limits.rpm > 0)
+    || (limits.rpd != null && limits.rpd > 0)
+    || (limits.tpm != null && limits.tpm > 0)
+    || (limits.tpd != null && limits.tpd > 0);
+  if (!hasAny) return 0;
+
+  const prefix = `${platform}:${modelId}:`;
+  const now = Date.now();
+  const minCutoff = now - MINUTE;
+  const dayCutoff = now - DAY;
+  let peak = 0;
+
+  for (const [k, w] of windows) {
+    if (!k.startsWith(prefix)) continue;
+    if (k.endsWith(':request')) {
+      if (limits.rpm != null && limits.rpm > 0) {
+        let cnt = 0;
+        for (const ts of w.timestamps) if (ts > minCutoff) cnt++;
+        peak = Math.max(peak, Math.min(1, cnt / limits.rpm));
+      }
+      if (limits.rpd != null && limits.rpd > 0) {
+        let cnt = 0;
+        for (const ts of w.timestamps) if (ts > dayCutoff) cnt++;
+        peak = Math.max(peak, Math.min(1, cnt / limits.rpd));
+      }
+    } else if (k.endsWith(':tokens')) {
+      if (limits.tpm != null && limits.tpm > 0) {
+        let sum = 0;
+        for (const entry of w.tokenTimestamps) if (entry.ts > minCutoff) sum += entry.tokens;
+        peak = Math.max(peak, Math.min(1, sum / limits.tpm));
+      }
+      if (limits.tpd != null && limits.tpd > 0) {
+        let sum = 0;
+        for (const entry of w.tokenTimestamps) if (entry.ts > dayCutoff) sum += entry.tokens;
+        peak = Math.max(peak, Math.min(1, sum / limits.tpd));
+      }
+    }
+  }
+  return peak;
+}

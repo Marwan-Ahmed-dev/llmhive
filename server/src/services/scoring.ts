@@ -121,12 +121,33 @@ export function intelligenceScore(composite: number, min: number, max: number): 
 export const HEADROOM_FLOOR = 0.1;
 export const HEADROOM_RAMP_START = 0.2; // start protecting at 20% remaining
 
-export function headroomFactor(usedTokens: number, budgetTokens: number): number {
+export interface HeadroomOptions {
+  rampStart?: number;
+  floor?: number;
+}
+
+function headroomRamp(remainingFraction: number, opts?: HeadroomOptions): number {
+  const rampStart = (opts?.rampStart !== undefined && Number.isFinite(opts.rampStart) && opts.rampStart > 0 && opts.rampStart <= 1)
+    ? opts.rampStart
+    : HEADROOM_RAMP_START;
+  const floor = (opts?.floor !== undefined && Number.isFinite(opts.floor) && opts.floor >= 0 && opts.floor <= 1)
+    ? opts.floor
+    : HEADROOM_FLOOR;
+  const rem = Math.max(0, Math.min(1, remainingFraction));
+  if (rem >= rampStart) return 1;
+  return floor + (1 - floor) * (rem / rampStart);
+}
+
+export function headroomFactor(usedTokens: number, budgetTokens: number, opts?: HeadroomOptions): number {
   if (!budgetTokens || budgetTokens <= 0) return 1; // unknown budget → no opinion
-  const remaining = Math.max(0, 1 - usedTokens / budgetTokens);
-  if (remaining >= HEADROOM_RAMP_START) return 1;
-  // Linear from (0 remaining → floor) to (RAMP_START remaining → 1).
-  return HEADROOM_FLOOR + (1 - HEADROOM_FLOOR) * (remaining / HEADROOM_RAMP_START);
+  return headroomRamp(1 - usedTokens / budgetTokens, opts);
+}
+
+/** Rate-window headroom guardrail (upstream #899/#989): demotes models as
+ *  their live RPM/TPM/RPD/TPD utilization nears 100%, before hitting a 429. */
+export function rateWindowHeadroomFactor(utilizationFraction: number, opts?: HeadroomOptions): number {
+  if (!Number.isFinite(utilizationFraction) || utilizationFraction <= 0) return 1;
+  return headroomRamp(1 - utilizationFraction, opts);
 }
 
 // ── Guardrail: live rate-limit penalty ──────────────────────────────────────

@@ -57,6 +57,7 @@ export function migrateDbSchema(db: Database.Database) {
   migrateCustomKeyEndpointsV1(db);
   migrateBenchmarkV1(db);
   migrateV30UpstreamProviders(db);
+  migrateV31TokenAndRoutingFeatures(db);
 }
 
 function createTables(db: Database.Database) {
@@ -3399,4 +3400,98 @@ function migrateV30UpstreamProviders(db: Database.Database) {
        AND NOT EXISTS (SELECT 1 FROM fallback_config f WHERE f.model_db_id = m.id)
   `).run();
 }
+
+/**
+ * V31 (2026-12-22) — Token multiplication, quota learning, routing resilience,
+ * and ops tables (idempotent).
+ */
+function migrateV31TokenAndRoutingFeatures(db: Database.Database) {
+  const keyCols = db.prepare('PRAGMA table_info(api_keys)').all() as { name: string }[];
+  const addKeyCol = (name: string, ddl: string) => {
+    if (!keyCols.some(c => c.name === name)) {
+      db.prepare(`ALTER TABLE api_keys ADD COLUMN ${name} ${ddl}`).run();
+    }
+  };
+  addKeyCol('weight', 'INTEGER NOT NULL DEFAULT 1');
+  addKeyCol('monthly_token_budget', 'INTEGER');
+  addKeyCol('group_label', 'TEXT');
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS provider_quota_observations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL DEFAULT 1,
+      platform TEXT NOT NULL,
+      key_id INTEGER NOT NULL,
+      pool_key TEXT NOT NULL,
+      metric TEXT NOT NULL,
+      limit_val REAL,
+      remaining_val REAL,
+      reset_at TEXT,
+      source TEXT NOT NULL DEFAULT 'header',
+      observed_at TEXT NOT NULL,
+      UNIQUE(org_id, platform, key_id, pool_key, metric)
+    );
+    CREATE INDEX IF NOT EXISTS idx_quota_obs_org_platform ON provider_quota_observations(org_id, platform);
+
+    CREATE TABLE IF NOT EXISTS idempotency_claims (
+      key_hash TEXT NOT NULL,
+      org_id INTEGER NOT NULL DEFAULT 1,
+      fingerprint TEXT NOT NULL,
+      status INTEGER NOT NULL,
+      body_json TEXT NOT NULL,
+      created_at_ms INTEGER NOT NULL,
+      expires_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (key_hash, org_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_idempotency_expires ON idempotency_claims(expires_at_ms);
+
+    CREATE TABLE IF NOT EXISTS response_cache (
+      cache_key TEXT NOT NULL,
+      org_id INTEGER NOT NULL DEFAULT 1,
+      model_id TEXT NOT NULL,
+      response_json TEXT NOT NULL,
+      prompt_tokens INTEGER NOT NULL DEFAULT 0,
+      completion_tokens INTEGER NOT NULL DEFAULT 0,
+      hits INTEGER NOT NULL DEFAULT 0,
+      created_at_ms INTEGER NOT NULL,
+      expires_at_ms INTEGER NOT NULL,
+      PRIMARY KEY (cache_key, org_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_response_cache_org_expires ON response_cache(org_id, expires_at_ms);
+
+    CREATE TABLE IF NOT EXISTS url_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      org_id INTEGER NOT NULL DEFAULT 1,
+      label TEXT NOT NULL DEFAULT '',
+      token_prefix TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      allowed_models TEXT,
+      revoked INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      last_used_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_url_tokens_org ON url_tokens(org_id);
+
+    CREATE TABLE IF NOT EXISTS profile_keyword_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      profile_id INTEGER NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
+      pattern TEXT NOT NULL,
+      is_regex INTEGER NOT NULL DEFAULT 0,
+      priority INTEGER NOT NULL DEFAULT 100,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_profile_keyword_rules_priority ON profile_keyword_rules(enabled, priority, id);
+
+    CREATE TABLE IF NOT EXISTS server_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      level TEXT NOT NULL,
+      source TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_server_logs_level ON server_logs(level, id DESC);
+  `);
+}
+
 
