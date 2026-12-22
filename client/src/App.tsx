@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { BrowserRouter, Routes, Route, Navigate, Link, useLocation } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { Languages, Moon, Sun, LogOut, Settings, Menu } from 'lucide-react'
@@ -40,6 +40,10 @@ import OrgsPage from '@/pages/OrgsPage'
 import CustomProvidersPage from '@/pages/CustomProvidersPage'
 import DashboardPage from '@/pages/DashboardPage'
 import NotFoundPage from '@/pages/NotFoundPage'
+
+const RagPage = lazy(() => import('@/pages/RagPage'))
+const CompressionPage = lazy(() => import('@/pages/CompressionPage'))
+const LogsBackupsPage = lazy(() => import('@/pages/LogsBackupsPage'))
 
 // R6 (2026-07-28): queries throw on error so the per-route boundary can
 // catch them and offer a retry. Before this, a failed fetch left every
@@ -154,7 +158,7 @@ function TopBar({ onMenuClick }: { onMenuClick: () => void }) {
     >
       <button
         onClick={onMenuClick}
-        className={`md:hidden -ml-1 grid place-items-center size-9 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors ${isDesktopApp ? 'hidden' : ''}`}
+        className={`md:hidden -ms-1 grid place-items-center size-9 rounded-md hover:bg-accent text-muted-foreground hover:text-foreground transition-colors ${isDesktopApp ? 'hidden' : ''}`}
         aria-label={t('nav.openMenu')}
       >
         <Menu className="size-5" />
@@ -162,7 +166,7 @@ function TopBar({ onMenuClick }: { onMenuClick: () => void }) {
       <div className="md:hidden">
         <Brand />
       </div>
-      <div className="ml-auto flex items-center gap-2" style={isDesktopApp ? ({ WebkitAppRegion: 'no-drag' } as React.CSSProperties) : undefined}>
+      <div className="ms-auto flex items-center gap-2" style={isDesktopApp ? ({ WebkitAppRegion: 'no-drag' } as React.CSSProperties) : undefined}>
         <LiveStats />
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -227,6 +231,9 @@ function Shell() {
               <Route path="/models/fusion" element={guarded(<FusionPage />)} />
               <Route path="/models/embeddings" element={guarded(<EmbeddingsPage />)} />
               <Route path="/playground" element={guarded(<PlaygroundPage />)} />
+              <Route path="/rag" element={guarded(<Suspense fallback={<div className="text-sm text-muted-foreground">Loading…</div>}><RagPage /></Suspense>)} />
+              <Route path="/compression" element={guarded(<Suspense fallback={<div className="text-sm text-muted-foreground">Loading…</div>}><CompressionPage /></Suspense>)} />
+              <Route path="/logs" element={guarded(<Suspense fallback={<div className="text-sm text-muted-foreground">Loading…</div>}><LogsBackupsPage /></Suspense>)} />
               <Route path="/keys" element={guarded(<KeysPage />)} />
               <Route path="/keys/paid" element={guarded(<PaidKeysPage />)} />
               <Route path="/orgs" element={guarded(<OrgsPage />)} />

@@ -1,19 +1,18 @@
 <div align="center">
 
-# FreeLLMAPI
+# llmhive
 
-**One OpenAI-compatible endpoint. Sixteen free LLM providers. ~1.7B tokens per month.**
+**One OpenAI-compatible endpoint. 147 provider adapters. 467 pre-seeded models. Built-in compression, caching, racing, RAG, multi-org security & Arabic RTL.**
 
-Aggregate the free tiers from Google, Groq, Cerebras, NVIDIA, Mistral, OpenRouter, GitHub Models, Cohere, Cloudflare, HuggingFace, Z.ai (Zhipu), Ollama, Kilo, Pollinations, LLM7, OVH AI Endpoints, and OpenCode Zen — plus any custom OpenAI-compatible endpoint (llama.cpp, LM Studio, vLLM, local Ollama) — behind a single `/v1/chat/completions` endpoint. Keys are stored encrypted. A router picks the best available model for each request, falls over to the next provider when one is rate-limited, and tracks per-key usage so you stay under every free-tier cap.
+Aggregate free-tier and custom LLM providers behind a single unified endpoint — with fidelity-gated prompt compression, exact + semantic caching, `auto:race` speculative racing, `auto:split` token arbitrage, per-key weights, multi-org HKDF encryption, and a full Arabic/English dashboard. Originally forked from [`tashfeenahmed/freellmapi`](https://github.com/tashfeenahmed/freellmapi) and synced up to **`v0.16.80`**.
 
-[![CI](https://github.com/tashfeenahmed/freellmapi/actions/workflows/ci.yml/badge.svg)](https://github.com/tashfeenahmed/freellmapi/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
-[![Docker image](https://img.shields.io/badge/ghcr.io-freellmapi-2496ED?logo=docker&logoColor=white)](https://github.com/tashfeenahmed/freellmapi/pkgs/container/freellmapi)
+[![Node](https://img.shields.io/badge/Node-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Tests](https://img.shields.io/badge/tests-1%2C172%20passing-0d9488)](#contributing)
+[![Locales](https://img.shields.io/badge/i18n-6%20locales%20%2B%20Arabic%20RTL-0ea5e9)](#screenshots)
 
-**[freellmapi.co](https://freellmapi.co)** — browse the live model catalog
-
-![Fallback chain with per-provider token budget](repo-assets/fallback-chain.png)
+![llmhive Dashboard](repo-assets/dashboard.png)
 
 </div>
 
@@ -21,14 +20,14 @@ Aggregate the free tiers from Google, Groq, Cerebras, NVIDIA, Mistral, OpenRoute
 
 ## Contents
 
-- [Why this exists](#why-this-exists)
+- [Why llmhive](#why-llmhive)
 - [Supported providers](#supported-providers)
 - [Features](#features)
 - [Not yet supported](#not-yet-supported)
 - [Quick start](#quick-start)
-- [Docker](#docker)
+- [Docker & cloud deployment](#docker)
 - [Desktop app](#desktop-app)
-- [Premium (live catalog)](#premium-live-catalog)
+- [Live catalog (Ed25519-signed)](#live-catalog)
 - [Using the API](#using-the-api)
 - [Screenshots](#screenshots)
 - [How it works](#how-it-works)
@@ -38,237 +37,144 @@ Aggregate the free tiers from Google, Groq, Cerebras, NVIDIA, Mistral, OpenRoute
 - [Terms of Service review](#terms-of-service-review)
 - [Disclaimer](#disclaimer)
 
-## Why this exists
+## Why llmhive
 
-Every serious AI lab now offers a free tier — a few million tokens a month, a few thousand requests a day. On its own each tier is a toy. Stacked together, they add up to roughly **1.7 billion tokens per month** of working inference capacity, across 100+ models from small-and-fast to reasonably capable.
+Every major AI provider offers a free tier or trial quota — a few million tokens a month, a few thousand requests a day. Stacking them manually means dozens of SDKs, mismatched schemas, inconsistent rate limits, and wasted prompt tokens.
 
-The problem is that stacking them by hand is painful: seventeen different SDKs, seventeen different rate limits, seventeen places a request can fail. FreeLLMAPI collapses that into one OpenAI-compatible endpoint. Point any OpenAI client library at your local server, and it routes transparently across whichever providers you've added keys for.
+**llmhive** collapses that into one self-hosted, multi-org gateway:
+- **147 registered provider adapters** across 7 categories (including **12 keyless** anonymous providers that work immediately).
+- **467 enabled / 478 total pre-seeded models** with live Ed25519-signed catalog sync and per-key dynamic model discovery.
+- **More effective tokens from every quota** via fidelity-gated prompt compression, exact + semantic response caching, `Idempotency-Key` replay, `auto:split` token arbitrage, and quota-header headroom routing.
+- **Full operator dashboard** with RAG & web answers, compression/cache controls, redacted server logs, encrypted backups, revocable URL tokens, and **Arabic RTL** alongside 5 other locales.
 
 ## Supported providers
 
-<table>
-<tr>
-<td align="center" width="180"><a href="https://ai.google.dev"><b>Google</b><br/>Gemini 2.5 Flash · 3.x previews</a></td>
-<td align="center" width="180"><a href="https://groq.com"><b>Groq</b><br/>Llama 3.3, Llama 4, GPT-OSS, Qwen3</a></td>
-<td align="center" width="180"><a href="https://cerebras.ai"><b>Cerebras</b><br/>Qwen3 235B</a></td>
-<td align="center" width="180"><a href="https://opencode.ai/zen"><b>OpenCode Zen</b><br/>DeepSeek V4 Flash · Nemotron (promo)</a></td>
-</tr>
-<tr>
-<td align="center"><a href="https://mistral.ai"><b>Mistral</b><br/>Large 3 · Medium 3.5 · Codestral · Devstral</a></td>
-<td align="center"><a href="https://openrouter.ai"><b>OpenRouter</b><br/>21 free-tier models</a></td>
-<td align="center"><a href="https://github.com/marketplace/models"><b>GitHub Models</b><br/>GPT-4.1 · GPT-4o</a></td>
-<td align="center"><a href="https://developers.cloudflare.com/workers-ai"><b>Cloudflare</b><br/>Kimi K2 · GLM-4.7 · GPT-OSS · Granite 4</a></td>
-</tr>
-<tr>
-<td align="center"><a href="https://cohere.com"><b>Cohere</b><br/>Command R+ · Command-A (trial)</a></td>
-<td align="center"><a href="https://docs.z.ai"><b>Z.ai (Zhipu)</b><br/>GLM-4.5 · GLM-4.7 Flash</a></td>
-<td align="center"><a href="https://build.nvidia.com"><b>NVIDIA</b><br/>NIM · 40 RPM free (eval-only ToS)</a></td>
-<td align="center"><a href="https://huggingface.co/docs/inference-providers"><b>HuggingFace</b><br/>Router → DeepSeek V4 · Kimi K2.6 · Qwen3</a></td>
-</tr>
-<tr>
-<td align="center"><a href="https://ollama.com"><b>Ollama Cloud</b><br/>GLM-4.7 · Kimi K2 · gpt-oss · Qwen3</a></td>
-<td align="center"><a href="https://kilo.ai"><b>Kilo Gateway</b><br/>:free routes (anon ok)</a></td>
-<td align="center"><a href="https://pollinations.ai"><b>Pollinations</b><br/>GPT-OSS 20B (anon ok)</a></td>
-<td align="center"><a href="https://llm7.io"><b>LLM7</b><br/>GPT-OSS · Llama 3.1 · GLM (anon ok)</a></td>
-</tr>
-<tr>
-<td align="center"><a href="https://endpoints.ai.cloud.ovh.net"><b>OVH AI Endpoints</b><br/>Qwen3.5 397B · GPT-OSS · Llama 3.3 (anon ok)</a></td>
-<td align="center"></td>
-<td align="center"></td>
-<td align="center"></td>
-</tr>
-</table>
+llmhive ships **147 registered provider adapters** (29 chat, 84 gateways, 8 keyless, 10 audio, 8 search, 5 decision, 3 embeddings) plus **universal custom providers** (OpenAI-compatible, Anthropic-compatible, or raw passthrough with custom request paths and headers).
 
-Plus a **custom** provider — point at any OpenAI-compatible endpoint (llama.cpp, LM Studio, vLLM, a local Ollama, or a remote gateway) from the Keys page.
+Highlights:
+
+| Category | Representative providers |
+| --- | --- |
+| **Chat Labs** | Google AI Studio (Gemini), Groq, Cerebras, Mistral, Cohere, Cloudflare Workers AI, Z.ai (Zhipu), NVIDIA NIM, Ollama Cloud, GitHub Models, DeepSeek, DashScope, Moonshot CN, xAI, AI21, SambaNova, Reka, Perplexity Sonar, ModelScope |
+| **Keyless (no API key needed)** | Kilo Gateway, Pollinations, OVH AI Endpoints, AI Horde, Parallel, Keenable, HF Spaces, STT AI, Halx, AI Sense, ClassifierDev, Tanod *(12 keyless platforms total)* |
+| **Multi-Model Gateways** | OpenRouter, HuggingFace Router, OpenCode Zen, Puter, Meldport, 60db, Together, Fireworks, DeepInfra, Vercel AI Gateway, Novita, Hyperbolic, AwanLLM, Glama, Targon, Featherless, CometAPI, Burn Cloud, DeepBricks, AI/ML API, Requesty, Routeway, Chutes, Nebius, SiliconFlow, and 59+ more |
+| **Embeddings / Audio / Search** | Voyage AI, Jina AI, Nomic Atlas, Whisper STT, keyless `edge-tts`, Jina/Brave/DuckDuckGo web search |
+| **Custom (BYO endpoint)** | Any OpenAI-compat, Anthropic-compat, or passthrough endpoint (llama.cpp, LM Studio, vLLM, local Ollama, internal gateways) |
+
+Use **`GET /api/keys/platforms`** (or the **Keys** page catalog browser) to search all 147 platforms, one-click enable keyless defaults (**`POST /api/keys/enable-keyless`**), bulk import/export `.env` or `JSON` (**`POST /api/keys/import-env`**, **`GET /api/keys/export`**), and discover upstream models per key (**`POST /api/keys/:id/discover-models`**).
 
 ## Features
 
-- **OpenAI-compatible** — `POST /v1/chat/completions` and `GET /v1/models` work with the official OpenAI SDKs and any OpenAI-compatible client (LangChain, LlamaIndex, Continue, Hermes, etc.). Just change `base_url`.
-- **Responses API** — `POST /v1/responses` (the wire format current Codex CLI versions require) is implemented as a translating shim over the same router, with full streaming events and tool calls.
-- **Streaming and non-streaming** — Server-Sent Events for `stream: true`, JSON response otherwise. Every provider adapter implements both.
-- **Tool calling** — OpenAI-style `tools` / `tool_choice` requests are passed through, and assistant `tool_calls` + `tool` role follow-up messages round-trip across providers.
-- **Embeddings** — `/v1/embeddings` with family-based routing: failover only ever happens between providers serving the *same* model (vectors from different models are incompatible), never across models. See [Embeddings](#embeddings).
-- **Automatic fallover** — If the chosen provider returns a 429, 5xx, or times out, the router skips it, puts the key on a short cooldown, and retries on the next model in your fallback chain (up to 20 attempts).
-- **Per-key rate tracking** — RPM, RPD, TPM, and TPD counters per `(platform, model, key)` so the router always picks a key that's under its caps.
-- **Sticky sessions** — Multi-turn conversations keep talking to the same model for 30 minutes to avoid the hallucination spike that comes from mid-conversation model switches.
-- **Encrypted key storage** — API keys are encrypted with AES-256-GCM before hitting SQLite; decryption happens in-memory just before a request.
-- **Unified API key** — Clients authenticate to your proxy with a single `freellmapi-…` bearer token. You never expose upstream provider keys to your apps.
-- **Dashboard login** — The admin UI and all `/api/*` routes are gated behind an email + password account (scrypt-hashed, session-token auth), set on first run. The `/v1` proxy keeps its own unified-key auth for apps.
-- **Health checks** — Periodic probes mark keys as `healthy`, `rate_limited`, `invalid`, or `error` so the router skips dead ones automatically.
-- **Admin dashboard** — React + Vite UI to manage keys, reorder the fallback chain, inspect analytics, and run prompts in a playground. Dark mode included.
-- **Analytics** — Per-request logging with latency, token counts, success rate, and per-provider breakdowns.
-- **Context handoff on model switch** — Optional. When a session falls over to a different model, injects one compact system message so the new model knows it is continuing an existing task. Disabled by default; enable with `FREELLMAPI_CONTEXT_HANDOFF=on_model_switch`. See [Context Handoff](#context-handoff).
-- **Runs anywhere Node 20+ runs** — Windows, macOS, Linux servers, or a small ARM SBC (Raspberry Pi included). ~40 MB RSS at idle behind PM2 / systemd / whatever supervisor you prefer.
+### Multi-protocol proxy
+- **OpenAI-compatible** — `POST /v1/chat/completions`, `POST /v1/responses`, `POST /v1/embeddings`, `POST /v1/moderations`, `POST /v1/images/generations`, `POST /v1/audio/{speech,transcriptions}`, and `GET /v1/models` (org-scoped `available` flag). Supports `response_format`, `seed`, `stop`, `presence_penalty`, `frequency_penalty`, `reasoning_effort`, streaming SSE, tools, and vision.
+- **Anthropic Messages** — `POST /v1/messages` with streaming SSE translation (`text`, `tool_use`, `thinking`) and `fusion` support.
+- **Gemini `v1beta`** — `GET /v1beta/models`, `:generateContent`, `:streamGenerateContent` (SSE or JSON array), and `:countTokens` accepting `Bearer`, `x-goog-api-key`, or `?key=` auth.
+- **Ollama-compatible** — `POST /api/chat`, `POST /api/generate` (JSON + NDJSON), `GET /api/tags`, and `GET /api/version`.
+- **MCP server + CLI** — `POST /mcp` JSON-RPC + SSE exposing `chat_completion`, `web_search`, and 6 read-only ops tools (`list_models`, `provider_health`, `free_tier_status`, `quota_forecast`, `compression_stats`, `routing_strategy`), plus `bin/llmhive.mjs`.
+
+### Token-saving pipeline
+- **Fidelity-gated prompt compression** — 5 toggleable engines (`whitespace-normalizer`, `message-dedup`, `json-compactor`, `tool-output-trimmer`, `boilerplate-stripper`) guarded by minimum fidelity and savings thresholds, with live preview (`/compression`, `/api/compression/{stats,preview}`, `X-Compression-Mode`, `X-Tokens-Saved`).
+- **Exact + semantic response caching** — exact response cache (`/api/cache/*`, `X-Cache: HIT`) plus per-org semantic cache (`cosine ≥ 0.97`). Respects `Cache-Control: no-cache` / `no-store` / `X-No-Cache: 1`.
+- **Idempotency replay** — non-streaming `Idempotency-Key` deduplication prevents duplicate upstream calls and returns `409` on payload conflict.
+- **Token arbitrage (`auto:split`)** — splits oversized prompts (>30K tokens) across multiple providers round-robin and merges streaming chunks in index order.
+- **Quota header learning & forecast** — captures provider quota headers globally into `provider_quota_observations`, surfaces monthly/daily capacity (`/api/free-tier`), and computes org-scoped burn-rate alerts (`/api/analytics/quota-forecast`).
+
+### Routing & resilience
+- **Routing strategies** — `auto` (balanced), `auto:smart`, `auto:fast`, `auto:reliable`, `auto:cheap`, `auto:race` (speculative parallel first-valid-wins that cancels slower peers), `auto:split`, `fusion` (multi-model panel + judge synthesis), and manual drag-to-order fallback chain.
+- **Per-key weights & strategies** — `weight`, `monthly_token_budget`, and `group_label` per key with `auto | weighted | least-remaining | round-robin` key selection.
+- **Headroom guardrails & degradation mode** — configurable ramp/floor throttling (`/api/settings/headroom`), fallback retry budgets, graceful mid-stream closing, `402`/`404` benching streaks, and automatic degradation fallback when healthy provider ratio drops.
+- **Keyword routing rules** — route prompts matching literal or regex rules directly to named profiles (`/api/profiles/:id/rules`).
+- **Sticky sessions & context handoff** — keeps multi-turn threads on one model for 30 minutes and optionally injects compact handoff context on failover.
+
+### Security, multi-org & operations
+- **Multi-user / multi-org isolation** — organizations, roles (`owner`/`admin`/`member`/`viewer`), email invitations, hashed API tokens, audit log, and cross-org leak regression tests.
+- **HKDF per-org encryption** — API keys are encrypted at rest with AES-256-GCM and org-derived keys (`server/src/lib/crypto.ts`).
+- **Opt-in PII redaction** — masks emails, phone numbers, national IDs, and payment cards before forwarding upstream (`GET`/`PUT /api/settings/pii-redaction`).
+- **Revocable URL tokens** — mint scoped `/v1/t/:token/*` proxy URLs for clients that cannot set custom headers (`/api/url-tokens`).
+- **Redacted server logs & encrypted backups** — secret-redacted log viewer (`/api/logs`) and org-scoped encrypted backup/restore envelopes (`/api/backups`, owner/admin RBAC).
+- **Observability & storage** — OpenAPI 3.1 (`GET /openapi.json` — **48 paths**, `GET /docs`), Prometheus `GET /metrics`, probes (`GET /livez`, `GET /readyz`, `GET /api/ping`), Request Inspector, free-tier benchmark & `/v1/leaderboard`, and automatic `node:sqlite` fallback (`USE_NODE_SQLITE=1`).
+
+### RAG, evals & dashboard
+- **RAG v2 & web answers** — `/v1/rag/{documents,search,ask,answer}` with hybrid BM25 + cosine search, Jina/Brave/DuckDuckGo fallback, optional Jina cross-encoder re-ranker, and inline numbered citations — all operable from `/rag`.
+- **Eval harness** — batch eval runs (`/v1/eval/runs`) and 6-hour benchmark scheduler.
+- **Modern React + Vite dashboard** — lazy-loaded `/rag`, `/compression`, and `/logs` routes, command palette (`⌘K`), per-route error boundaries, dark/light themes, **Arabic RTL (`dir="rtl"`)**, and 100% key parity (`573` keys) across `en`, `ar`, `zh-CN`, `fr`, `es`, and `pt-BR`.
 
 ## Not yet supported
 
-The scope is deliberately narrow. If a feature isn't on this list and isn't below, assume it isn't there yet.
-
-- **Image generation** (`/v1/images/*`)
-- **Audio / speech** (`/v1/audio/*`)
-- **Legacy completions** (`/v1/completions`) — only the chat endpoint is implemented
-- **Moderation** (`/v1/moderations`)
-- **`n > 1`** (multiple completions per request)
-- **Per-user billing / multi-tenant auth** — single-user by design
-
-PRs that add any of these are very welcome. See [Contributing](#contributing).
+- **Legacy completions** (`/v1/completions`) — use chat, responses, Anthropic messages, Gemini `v1beta`, or Ollama endpoints instead.
+- **`n > 1`** (multiple completions per request).
 
 ## Quick start
 
-**One-liner** (Docker required — sets up `~/freellmapi`, generates an encryption key, pulls the image, and starts the container):
-
-```bash
-curl -fsSL https://freellmapi.co/install.sh | bash
-```
-
-Prefer to read before you pipe to bash? [The script is here](https://freellmapi.co/install.sh). Re-running it is safe: your `.env` (and encryption key) is preserved and the container updates to `:latest`. Override the defaults with `FREELLMAPI_DIR`, `PORT`, or `HOST_BIND` env vars.
-
-**Or manually with Docker Compose.** It runs the API and dashboard together on port 3001 and persists SQLite in a named volume.
-
-**Prerequisites:** Docker, Docker Compose, OpenSSL.
-
-```bash
-git clone https://github.com/tashfeenahmed/freellmapi.git
-cd freellmapi
-
-# Generate an encryption key for at-rest key storage
-ENCRYPTION_KEY="$(openssl rand -hex 32)"
-printf "ENCRYPTION_KEY=%s\nPORT=3001\n" "$ENCRYPTION_KEY" > .env
-
-docker compose up -d
-```
-
-Open http://localhost:3001, add your provider keys on the **Keys** page, reorder the **Fallback Chain** to taste, and grab your unified API key from the **Keys** page header. That unified key is what you point your OpenAI SDK at.
-
-> **Reaching it from another machine?** By default the container is published only on `127.0.0.1`, so `http://<server-ip>:3001` won't load from another device (the page just hangs). To expose it on your LAN — e.g. a Raspberry Pi at `http://192.168.1.x:3001` — start it with `HOST_BIND=0.0.0.0`:
->
-> ```bash
-> HOST_BIND=0.0.0.0 docker compose up -d
-> ```
->
-> Only do this on a trusted network: the proxy is single-user and guarded only by the unified API key.
-
 ### Local development
 
-**Prerequisites:** Node.js 20+, npm.
+**Prerequisites:** Node.js 20+ (Node 22 recommended), npm.
 
 ```bash
-git clone https://github.com/tashfeenahmed/freellmapi.git
-cd freellmapi
+git clone https://github.com/Marwan-Ahmed-dev/llmhive.git
+cd llmhive
 npm install
 cp .env.example .env
 ENCRYPTION_KEY="$(node -e 'console.log(require("crypto").randomBytes(32).toString("hex"))')"
 printf "ENCRYPTION_KEY=%s\nPORT=3001\n" "$ENCRYPTION_KEY" > .env
-npm run dev
+npm run dev          # server :3001, dashboard :5173, www docs site
 ```
 
-`ENCRYPTION_KEY` is required for startup. The server only falls back to a
-database-stored development key when `DEV_MODE=true` and `NODE_ENV` is not
-`production`; do not use that fallback with real provider keys.
+Open `http://localhost:5173`, create your owner account, enable keyless providers or add keys on **Keys**, and copy your unified API key (`freellmapi-…`).
 
-Request analytics are retained for 90 days or 100000 request rows by default,
-whichever limit prunes first. Set `REQUEST_ANALYTICS_RETENTION_DAYS=0` or
-`REQUEST_ANALYTICS_MAX_ROWS=0` in `.env` to disable either retention limit.
+> **Reaching the dev UI from your LAN?** Use `npm run dev:lan` so Vite binds `--host`.
 
-Open http://localhost:5173 (the Vite dev UI), add your provider keys on the **Keys** page, reorder the **Fallback Chain** to taste, and grab your unified API key from the **Keys** page header. That unified key is what you point your OpenAI SDK at.
-
-> **Reaching the dev UI from another device on your LAN?** Use `npm run dev:lan` — it passes `--host` through to Vite, which then prints a `Network: http://<your-ip>:5173` URL you can open from a phone or another machine. (Plain `npm run dev -- --host` does *not* work here: the root `dev` script is a `concurrently` wrapper, so the flag never reaches Vite.) API calls go through Vite's dev proxy, so no extra server config is needed.
-
-For a production build without Docker:
+### Production build without Docker
 
 ```bash
 npm run build
-node server/dist/index.js     # server + dashboard both served on :3001
+node server/dist/index.js     # API + built dashboard served on :3001
 ```
+
+Request analytics are retained for 90 days or 100,000 request rows by default (`REQUEST_ANALYTICS_RETENTION_DAYS=0` or `REQUEST_ANALYTICS_MAX_ROWS=0` to disable).
 
 ## Docker
 
-FreeLLMAPI publishes a single production image that contains the Express server and the built React dashboard:
+`docker-compose.yml` runs the server and built dashboard on port `3001` with SQLite persisted at `/app/server/data`:
 
 ```bash
-docker pull ghcr.io/tashfeenahmed/freellmapi:latest   # or pin a release, e.g. :v1.2.3
-```
-
-The image is multi-arch (`linux/amd64` + `linux/arm64`, so it runs on a Raspberry Pi). Published tags: `latest` (default branch), `v*.*.*` (git release tags), and `sha-<commit>`.
-
-The included `docker-compose.yml` is the recommended install path:
-
-```bash
+git clone https://github.com/Marwan-Ahmed-dev/llmhive.git
+cd llmhive
+ENCRYPTION_KEY="$(openssl rand -hex 32)"
+printf "ENCRYPTION_KEY=%s\nPORT=3001\n" "$ENCRYPTION_KEY" > .env
 docker compose up -d
-docker compose logs -f freellmapi
+docker compose logs -f
 ```
 
-By default the container's port is bound to `127.0.0.1` (localhost only). To reach the dashboard/API from another machine on your network, publish it on all interfaces with `HOST_BIND=0.0.0.0 docker compose up -d` — only on a trusted LAN, since the proxy is single-user.
-
-SQLite data is stored in the `freellmapi-data` volume at `/app/server/data`. Keep the same `.env` `ENCRYPTION_KEY` and volume when upgrading, because provider keys are encrypted at rest.
-
-More Docker operations and examples live in [docker/README.md](./docker/README.md).
+By default the container binds `127.0.0.1`. On a trusted LAN, pass `HOST_BIND=0.0.0.0 docker compose up -d`. More Docker recipes live in [docker/README.md](./docker/README.md).
 
 ### Run it 24/7 in the cloud
 
-One-click templates for **Fly.io**, **Railway** and **Render**, plus a
-step-by-step walkthrough for **Oracle Cloud Always Free** (the one
-option that is genuinely free forever and never sleeps), live in
-**[deploy/README.md](./deploy/README.md)**.
+Deployment templates and walkthroughs for **Fly.io**, **Railway**, **Render**, and **Oracle Cloud Always Free** live in **[deploy/README.md](./deploy/README.md)**.
 
-All of them run the same image and need the same two things: a
-64-hex-character `ENCRYPTION_KEY` and a persistent volume mounted at
-`/app/server/data`.
-
-> Free-tier caveat worth knowing before you pick: Render's free tier
-> spins down after ~15 minutes of inactivity, so it is **not** 24/7.
-> Fly.io and Oracle Always Free are.
-
-**On a phone or tablet?** [docs/termux.md](docs/termux.md) covers
-running it natively on Android via Termux (no Docker on Android, plus
-the `better-sqlite3` native-module caveat and the battery/phantom-
-process settings needed to keep it alive).
+**On a phone or tablet?** [docs/termux.md](docs/termux.md) covers running llmhive natively on Android via Termux (no Docker on Android, the `better-sqlite3` native-module workaround, `/sdcard` warning, and battery/phantom-process settings).
 
 ## Desktop app
 
-A native menu-bar app lives in [`desktop/`](./desktop): the entire router +
-dashboard running locally from your tray, with a glass popover showing live
-request stats.
+A native menu-bar app lives in [`desktop/`](./desktop) with a local tray popover showing live request stats:
 
-![FreeLLMAPI desktop app](repo-assets/desktop.png)
-
-**[Download the macOS app from Releases](https://github.com/tashfeenahmed/freellmapi/releases/latest)**, or build it from this repo in a few minutes:
+![llmhive desktop app](repo-assets/desktop.png)
 
 ```bash
 npm install
-npm run desktop:dist        # macOS: desktop/dist-electron/FreeLLMAPI-…-arm64.dmg
+npm run desktop:dist        # macOS DMG
 npm run desktop:dist:win    # Windows installer
 ```
 
-> **Windows:** the build config is in place but not tested yet — if you try it,
-> a quick report (working or not) in an issue would be much appreciated.
+Full instructions live in [desktop/README.md](./desktop/README.md).
 
-## Premium (live catalog)
+## Live catalog
 
-The router keeps its model catalog fresh on its own: it pulls a signed catalog
-from [freellmapi.co](https://freellmapi.co) twice a day and applies new models,
-quota changes, and provider quirk fixes to your local DB (your own enable/disable
-choices and custom providers are never touched; every download is verified
-against a pinned Ed25519 key before it is applied).
-
-- **Free** installs follow a **monthly snapshot** — zero cost, forever.
-- **[Premium](https://freellmapi.co/#pricing)** ($19/yr or $49 lifetime) follows
-  the **live feed**, refreshed every 2-3 days, so new free models are in your
-  router the moment they exist. One key covers all your devices; activate it in
-  the dashboard under **Premium**. Cancel or manage billing self-serve at
-  [freellmapi.co/manage](https://freellmapi.co/manage).
-
-The catalog server never sees your prompts, completions, or provider keys — the
-router stays fully self-hosted either way.
-
-Locally built apps launch without Gatekeeper/SmartScreen warnings — no code
-signing involved. Full instructions in [desktop/README.md](./desktop/README.md).
+The router keeps its model catalog fresh by fetching a signed catalog twice daily and verifying every download against a pinned **Ed25519** public key before applying new models, quota changes, or provider quirk fixes. Your local enable/disable toggles and custom providers are never overwritten. Set `CATALOG_SYNC_DISABLED=1` to run completely offline.
 
 ## Using the API
 
-Any OpenAI-compatible client works. Examples:
-
-**Python**
+### OpenAI SDK (Python) & routing modes
 
 ```python
 from openai import OpenAI
@@ -278,126 +184,51 @@ client = OpenAI(
     api_key="freellmapi-your-unified-key",
 )
 
+# Standard auto routing (or auto:smart, auto:fast, auto:reliable, auto:cheap, auto:race, auto:split, fusion)
 resp = client.chat.completions.create(
-    model="auto",  # let the router pick; or specify e.g. "gemini-2.5-flash"
-    messages=[{"role": "user", "content": "Summarise the fall of Rome in one sentence."}],
+    model="auto:race",  # races top healthy models in parallel, cancels slower losers
+    messages=[{"role": "user", "content": "Summarise SQLite WAL mode in one sentence."}],
+    extra_headers={"Idempotency-Key": "req-demo-001"},
 )
 print(resp.choices[0].message.content)
 print("Routed via:", resp.headers.get("x-routed-via"))
+print("Compression:", resp.headers.get("x-compression-mode"), "saved:", resp.headers.get("x-tokens-saved"))
+print("Cache:", resp.headers.get("x-cache"))
 ```
 
-**curl**
+### Gemini `v1beta` compatibility
 
 ```bash
-curl http://localhost:3001/v1/chat/completions \
-  -H "Authorization: Bearer freellmapi-your-unified-key" \
+curl "http://localhost:3001/v1beta/models/gemini-2.5-flash:generateContent" \
+  -H "x-goog-api-key: freellmapi-your-unified-key" \
   -H "Content-Type: application/json" \
-  -d '{
-    "model": "auto",
-    "messages": [{"role": "user", "content": "hi"}]
-  }'
+  -d '{"contents":[{"parts":[{"text":"Hello from Gemini wire format"}]}]}'
 ```
 
-**Streaming**
+### Revocable URL token (no custom auth header needed)
 
-```python
-stream = client.chat.completions.create(
-    model="auto",
-    messages=[{"role": "user", "content": "Stream me a haiku about SQLite."}],
-    stream=True,
-)
-for chunk in stream:
-    print(chunk.choices[0].delta.content or "", end="", flush=True)
+```bash
+# Mint via dashboard (/logs) or POST /api/url-tokens, then point any client at:
+curl "http://localhost:3001/v1/t/<minted-token>/chat/completions" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"auto","messages":[{"role":"user","content":"hi"}]}'
 ```
 
-**Tool calling**
+### Useful response headers
 
-Pass OpenAI-style `tools` and `tool_choice`; the assistant response round-trips back through the proxy exactly like the OpenAI API. Multi-step flows (assistant `tool_calls` → `tool` role follow-up → final answer) work across every provider the router can reach.
-
-```python
-tools = [{
-    "type": "function",
-    "function": {
-        "name": "get_weather",
-        "description": "Get current weather for a city.",
-        "parameters": {
-            "type": "object",
-            "properties": {"city": {"type": "string"}},
-            "required": ["city"],
-        },
-    },
-}]
-
-# 1. Model asks for a tool call
-first = client.chat.completions.create(
-    model="auto",
-    messages=[{"role": "user", "content": "What's the weather in Karachi?"}],
-    tools=tools,
-    tool_choice="required",
-)
-call = first.choices[0].message.tool_calls[0]
-
-# 2. You execute the tool, feed the result back
-final = client.chat.completions.create(
-    model="auto",
-    messages=[
-        {"role": "user", "content": "What's the weather in Karachi?"},
-        first.choices[0].message,
-        {"role": "tool", "tool_call_id": call.id, "content": '{"temp_c": 32, "cond": "sunny"}'},
-    ],
-    tools=tools,
-)
-print(final.choices[0].message.content)
-```
-
-**Gemini Google Search grounding**
-
-Google's models can ground their answers in live Google Search results. Since the OpenAI wire format has no way to express that, request a tool named `google_search` and the Google provider translates it into Gemini's native grounding tool. It can be sent on its own or alongside your normal function tools.
-
-```python
-resp = client.chat.completions.create(
-    model="gemini-2.5-flash",  # pin a Google model so the request routes there
-    messages=[{"role": "user", "content": "Who won the F1 race this weekend?"}],
-    tools=[{"type": "function", "function": {"name": "google_search", "parameters": {}}}],
-)
-print(resp.choices[0].message.content)
-```
-
-**Vision / image input**
-
-Send images with the standard OpenAI `image_url` content blocks (base64 `data:` URLs or `http(s)` URLs). When a request contains an image, the router restricts itself to **vision-capable models** and ignores text-only ones. Vision models are tagged with a **Vision** badge on the Fallback Chain page; the current set includes Gemini (2.5 / 3.x), Llama 4 Scout/Maverick (Groq, NVIDIA), GLM-4.6V Flash (Z.ai), Nemotron Nano 12B VL (OpenRouter), and GitHub's GPT-4o / GPT-4.1.
-
-```python
-resp = client.chat.completions.create(
-    model="auto",  # auto-routes to a vision model
-    messages=[{
-        "role": "user",
-        "content": [
-            {"type": "text", "text": "What's in this image?"},
-            {"type": "image_url", "image_url": {"url": "data:image/png;base64,<...>"}},
-        ],
-    }],
-)
-print(resp.choices[0].message.content)
-```
-
-If no vision-capable model is enabled in your Fallback Chain, an image request returns a clear `422` (`code: "no_vision_model"`) rather than silently dropping the image. (Image input on `/v1/responses` isn't supported yet — use `/v1/chat/completions`.)
-
-Works with `stream=True` as well — you'll get `delta.tool_calls` chunks followed by a `finish_reason: "tool_calls"` close. Under the hood, OpenAI-compatible providers (Groq, Cerebras, Mistral, OpenRouter, GitHub Models, HuggingFace, Cloudflare, Cohere compat) get the request passed through; Gemini requests get translated into Google's `functionDeclarations` / `functionResponse` shape and the response is translated back.
-
-Every response carries an `X-Routed-Via: <platform>/<model>` header so you can see which provider actually served each call. If a request fell over between providers, you'll also see `X-Fallback-Attempts: N`.
+| Header | Meaning |
+| --- | --- |
+| `X-Routed-Via` | `<platform>/<model>` that served the request |
+| `X-Fallback-Attempts` | Number of failover attempts before success |
+| `X-Fallback-Detail` | Opt-in compact trace of attempted providers |
+| `X-Compression-Mode` | Compression mode applied (`off`, `safe`, `aggressive`) |
+| `X-Tokens-Saved` | Estimated input tokens saved by prompt compression |
+| `X-Cache` | `HIT` when served from the exact response cache |
+| `X-Matched-Rule-Profile` | Profile selected by keyword routing rules |
 
 ### Embeddings
 
-`/v1/embeddings` is OpenAI-compatible, with one deliberate difference from chat routing: **failover never crosses models.** Vectors from different models live in incompatible spaces — silently switching models would corrupt any vector store built on top of the proxy. So embeddings route by **family** (one model identity + dimension), and failover only walks the providers serving that same family.
-
-```python
-resp = client.embeddings.create(
-    model="auto",          # default family; or a family name like "bge-m3"
-    input=["the quick brown fox", "pack my box with five dozen liquor jugs"],
-)
-print(len(resp.data), "vectors of", len(resp.data[0].embedding), "dims")
-```
+`/v1/embeddings` fails over **within the same model family only** so vector spaces never mix (`gemini-embedding-001`, `text-embedding-3-{large,small}`, `embed-v4.0`, `bge-m3`, `qwen3-embedding-0.6b`, `nv-embedqa-e5-v5`, `llama-nemotron-embed-1b-v2`, `embeddinggemma-300m`).
 
 ```bash
 curl http://localhost:3001/v1/embeddings \
@@ -406,243 +237,135 @@ curl http://localhost:3001/v1/embeddings \
   -d '{"model": "auto", "input": "hello world"}'
 ```
 
-`model` accepts `auto` (the configured default family), a family name, or a provider-specific model id (which resolves to its family). Available families:
-
-| Family (`model`) | Dims | Providers (failover order) |
-| --- | --- | --- |
-| `gemini-embedding-001` *(default)* | 3072 | Google |
-| `text-embedding-3-large` | 3072 | GitHub Models |
-| `text-embedding-3-small` | 1536 | GitHub Models |
-| `embed-v4.0` | 1536 | Cohere |
-| `bge-m3` | 1024 | Cloudflare → Hugging Face |
-| `qwen3-embedding-0.6b` | 1024 | Cloudflare |
-| `nv-embedqa-e5-v5` | 1024 | NVIDIA |
-| `llama-nemotron-embed-1b-v2` | 2048 | NVIDIA |
-| `llama-nemotron-embed-vl-1b-v2` | 2048 | NVIDIA → OpenRouter |
-| `embeddinggemma-300m` | 768 | Cloudflare |
-
-The default family, per-provider toggles, and priorities live on the dashboard's **Models → Embeddings** page. Pick your family once and stick with it for a given vector store — that's the whole point of the family model.
-
 ## Screenshots
 
-### Keys
+All screenshots below are captured directly from the live built `llmhive` dashboard (`1440×900` @ `1.5×`).
 
-Manage provider credentials and grab the unified API key your apps connect with. Each key shows a status dot and when it was last health-checked.
+### Dashboard (English LTR)
+
+Live 24h traffic stats, per-platform key health rollup, and real-time in-flight/cache counters.
+
+![Dashboard page](repo-assets/dashboard.png)
+
+### Dashboard (Arabic RTL)
+
+Full right-to-left Arabic interface (`dir="rtl" lang="ar"`) with localized navigation, hero, KPIs, and status labels.
+
+![Arabic RTL Dashboard](repo-assets/dashboard-ar-rtl.png)
+
+### Models & Routing Strategy
+
+Monthly token budget breakdown, live routing presets (`Manual`, `Balanced`, `Smartest`, `Fastest`, `Most reliable`, `Custom`), key selection strategies (`auto`, `weighted`, `least-remaining`, `round-robin`), `auto:race`, headroom guardrails, and regex keyword rules.
+
+![Models and routing strategy page](repo-assets/fallback-chain.png)
+
+### Keys & 147-Provider Catalog
+
+Unified API key, outbound proxy controls, searchable 147-provider catalog, one-click keyless provider activation, `.env` bulk import/export, per-key weights, and model discovery.
 
 ![Keys page](repo-assets/keys.png)
 
+### Compression & Cache
+
+Fidelity-gated prompt compression with 5 toggleable engines, live savings preview, exact response cache hit tracking, and cache controls.
+
+![Compression and cache page](repo-assets/compression.png)
+
+### RAG & Web Search
+
+Web-grounded cited answers (`/v1/rag/answer`), document indexing (`/v1/rag/documents`), semantic search, and corpus Q&A.
+
+![RAG and web search page](repo-assets/rag.png)
+
+### Analytics & Quota Forecast
+
+Request volume, success rate, token consumption, latency distributions, multi-day traffic trends, and org-scoped quota forecasts.
+
+![Analytics page](repo-assets/analytics.png)
+
 ### Playground
 
-Send a chat completion through the router and see which provider served it, with the model ID and latency printed right on the message.
+Interactive chat tester with streaming output, model selector, saved prompts, and live routing metadata.
 
 ![Playground page](repo-assets/playground.png)
 
-### Analytics
+### Logs, Encrypted Backups & URL Tokens
 
-Request volume, success rate, tokens in and out, average latency, and per-provider breakdowns over 24h / 7d / 30d windows.
+Secret-redacted server logs, org-scoped encrypted backup/restore envelopes, and revocable `/v1/t/:token/*` proxy URL tokens.
 
-![Analytics page](repo-assets/analytics.png)
+![Logs and encrypted backups page](repo-assets/logs-backups.png)
 
 ## How it works
 
 ```
-┌──────────────────┐   Bearer freellmapi-…   ┌─────────────────────────┐
-│  OpenAI SDK /    │ ──────────────────────▶ │  Express proxy (:3001)  │
-│  curl / any      │ ◀────────────────────── │  /v1/chat/completions   │
-│  OpenAI client   │      streamed tokens    └────────────┬────────────┘
-└──────────────────┘                                      │
-                                                          ▼
-                             ┌────────────────────────────────────────────────┐
-                             │  Router                                        │
-                             │   1. Pick highest-priority model that          │
-                             │      (a) has a healthy key and                 │
-                             │      (b) is under all its rate limits.         │
-                             │   2. Decrypt key, call provider SDK.           │
-                             │   3. On 429/5xx → cooldown + retry next model. │
-                             └────────────────────────────────────────────────┘
-                                          │
-   ┌──────────────┬────────────┬──────────┴─────────┬─────────────┬──────────┐
-   ▼              ▼            ▼                    ▼             ▼          ▼
- Google         Groq        Cerebras           OpenRouter        HF       …10 more
+┌────────────────────┐    Bearer / x-goog-api-key    ┌──────────────────────────┐
+│ OpenAI / Anthropic │ ────────────────────────────▶ │ Express Proxy (:3001)    │
+│ Gemini / Ollama /  │                               │ Idempotency → PII Redact │
+│ MCP / URL Token    │ ◀──────────────────────────── │ Compression → Cache      │
+└────────────────────┘    SSE / NDJSON / JSON        └────────────┬─────────────┘
+                                                                  │
+                                                                  ▼
+                              ┌───────────────────────────────────────────────────┐
+                              │ Router (server/src/services/router.ts)            │
+                              │  • Keyword rules & profile selection              │
+                              │  • Weighted / headroom / degradation scoring      │
+                              │  • auto:race parallel racing & auto:split arbitrage│
+                              │  • Cooldowns, retry budgets & quota header capture│
+                              └───────────────────────────────────────────────────┘
+                                                                  │
+      ┌────────────┬────────────┬─────────────┬────────────┬──────┴─────┬───────────┐
+      ▼            ▼            ▼             ▼            ▼            ▼           ▼
+   Google        Groq       Cerebras     OpenRouter      NVIDIA     Keyless (12)  Custom/147+
 ```
 
-- **Router** (`server/src/services/router.ts`) — picks a model per request.
-- **Rate-limit ledger** (`server/src/services/ratelimit.ts`) — in-memory RPM/RPD/TPM/TPD counters backed by SQLite, with cooldowns on 429s.
-- **Provider adapters** (`server/src/providers/*.ts`) — one file per provider, implementing the `Provider` base class: `chatCompletion()` and `streamChatCompletion()`.
-- **Health service** (`server/src/services/health.ts`) — periodic probe keeps key status fresh.
-- **Dashboard** (`client/`) — React + Vite + shadcn/ui admin surface.
-- **Storage** — SQLite (`better-sqlite3`) with AES-256-GCM envelope encryption for keys.
+- **Router** (`server/src/services/router.ts`, `race.ts`, `keyword-rules.ts`, `degradation.ts`)
+- **Token-saving pipeline** (`server/src/services/compression/*`, `response-cache.ts`, `semantic-cache.ts`, `idempotency.ts`)
+- **Quota & health** (`server/src/services/ratelimit.ts`, `provider-quota.ts`, `quota-forecast.ts`, `health.ts`)
+- **Security & storage** (`server/src/lib/crypto.ts`, `server-logs.ts`, `services/backups.ts`, `services/url-tokens.ts`, `db/node-sqlite.ts`)
+- **Dashboard & docs** (`client/` React 19 + Vite + Tailwind v4, `www/` Astro docs site)
 
 ## Context Handoff
 
-When FreeLLMAPI falls over to a different model mid-conversation (quota, rate limit, cooldown), the new model has no idea it is picking up someone else's task. **Context handoff** adds a single compact `system` message to the outbound request that tells the new model exactly that:
-
-```
-FreeLLMAPI context handoff:
-You are taking over an ongoing conversation from another model (groq:llama-3 → google:gemini-flash).
-Continue the user's task using the conversation context already provided in this request.
-Do not restart the task, re-ask already answered setup questions, or discard prior tool results.
-Respect the user's latest message as the highest-priority instruction.
-
-Recent session summary:
-User: …
-Assistant: …
-```
-
-**Enable it in `.env`:**
+When llmhive falls over to a different model mid-conversation, **Context Handoff** can inject one compact system message so the replacement model knows it is continuing an active task. Enable with:
 
 ```env
 FREELLMAPI_CONTEXT_HANDOFF=on_model_switch
 ```
 
-**How it works:**
-
-- Messages per session are stored in memory (TTL: 3 hours).
-- Only injected when the selected model changes for a given session key.
-- Not injected on the first request, on same-model continuations, or if a handoff message is already present.
-- Session key: `X-Session-Id` header if present, otherwise SHA-1 of the first user message (same as sticky sessions).
-- Storage is in-memory only. Nothing is written to disk or logged.
-
-> **Important:** Context Handoff improves continuity for conversations routed through FreeLLMAPI. It cannot recover provider-internal hidden state or messages that were never sent to the proxy.
+Session history is kept in memory only (TTL: 3 hours) and keyed by `X-Session-Id` or the SHA-1 of the first user message.
 
 ## Limitations
 
-Stacking free tiers has real trade-offs. Be honest with yourself about them:
-
-- **No frontier models.** The free-tier catalog tops out around Llama 3.3 70B, GLM-4.5, Qwen 3 Coder, and Gemini 2.5 Pro. You will not get GPT-5 or Claude Opus class reasoning through this. For hard problems, pay for a real API.
-- **Intelligence degrades as the day progresses.** Your top-ranked models (usually Gemini 2.5 Pro, GPT-4o via GitHub Models) have the lowest daily caps. Once they hit their limits, the router falls down your priority chain to smaller/weaker models. Expect the effective intelligence of the endpoint to drop in the late hours of each day — then reset at UTC midnight.
-- **Latency is highly variable.** Cerebras and Groq are extremely fast; others are not. You get whichever one is available.
-- **Free tiers can change without notice.** Providers regularly tighten, loosen, or remove free tiers. When that happens you'll see 429s or auth errors until you update the catalog. Re-seed scripts live in `server/src/scripts/`.
-- **No SLA, by definition.** If you need reliability, use a paid provider with a contract.
-- **Local-first.** There's no multi-tenant auth. Run this for yourself; don't expose it to the internet.
+- **Free-tier models are not frontier reasoning models.** For demanding production workloads, attach paid keys (BYOK with spend caps) or call a paid API directly.
+- **Daily caps tighten later in the day.** Top free models reset around UTC midnight; traffic automatically spills over to the next healthy provider.
+- **Latency varies by provider.** Use `auto:fast` or `auto:race` when tail latency matters.
+- **No SLA on upstream free tiers.** Providers can adjust limits without notice; dynamic model discovery and Ed25519 catalog sync help keep routes fresh.
 
 ## Contributing
 
-Contributors very welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for the dev loop, PR expectations, and the policy on AI/LLM-assisted contributions (short version: welcome, same quality bar as any other PR). Good first PRs:
-
-- **Add a provider** — copy `server/src/providers/openai-compat.ts` as a template, wire it into `server/src/providers/index.ts`, seed its models in `server/src/db/index.ts`, add a test in `server/src/__tests__/providers/`.
-- **Add an endpoint** — images, moderations, audio. The provider base class can grow new methods; adapters declare which they support.
-- **Improve the router** — cost-aware routing (cheapest-healthy-fastest tradeoffs), better latency-weighted priority, regional pinning.
-- **Dashboard polish** — charts on the Analytics page, key rotation UX, batch import of keys from `.env`.
-- **Docs** — more examples, client library snippets for Go/Rust/etc., a deployment recipe for Docker or Fly.
-
-**Development loop:**
+Contributors are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ```bash
 npm install
-npm run dev      # server on :3001, dashboard on :5173, both with HMR
-npm test         # server vitest; also runs client tests if the workspace adds them
-npm run build    # compile server and dashboard
+npm run dev                  # server :3001 + client :5173 + www
+npm run typecheck -w server  # TypeScript check
+npm run test -w server       # 156 files / 1,109 tests (serial SQLite)
+npm run test -w client       # 10 files / 63 tests
+npm run build                # server + client + www (Astro)
+npm run check:bundle         # gzipped client bundle guard
+npm run test:e2e             # Playwright E2E against built app
 ```
-
-**End-to-end tests** drive the *built* server and the *built* dashboard —
-the same artefacts the Docker image ships — in headless Chromium:
-
-```bash
-npm run test:e2e:install   # one-time: download the Chromium binary
-npm run test:e2e           # builds server + dashboard, then runs the suite
-```
-
-The suite boots the real server against a throwaway database (`.e2e/`),
-so it never touches your local one, and it is safe to run repeatedly.
-It covers the smoke path (health endpoint, dashboard shell, SPA fallback,
-proxy 401, MCP initialize + tools/list + SSE) and the first-run flow
-(create account → sign in → real dashboard). It runs in CI on every push.
-
-**Bundle size** is guarded in CI too — a PR that adds more than 5% to the
-gzipped dashboard bundle fails the build:
-
-```bash
-npm run check:bundle            # compare against the committed baseline
-npm run check:bundle:update     # accept the growth and rewrite the baseline
-```
-
-The baseline lives in `client/bundle-baseline.json`. Sizes are tracked per
-extension (JS, CSS, fonts) so a growing CSS file can't hide behind a
-shrinking JS chunk.
-
-PRs should include a test, keep the existing test suite green, and match the `.editorconfig` / tsconfig defaults already in the repo. Issues and discussions are open.
-
-### Contributors
-
-<a href="https://github.com/moaaz12-web"><img src="https://images.weserv.nl/?url=github.com/moaaz12-web.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@moaaz12-web" /></a>
-<a href="https://github.com/lukasulc"><img src="https://images.weserv.nl/?url=github.com/lukasulc.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@lukasulc" /></a>
-<a href="https://github.com/VinhPhamAI"><img src="https://images.weserv.nl/?url=github.com/VinhPhamAI.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@VinhPhamAI" /></a>
-<a href="https://github.com/deadc"><img src="https://images.weserv.nl/?url=github.com/deadc.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@deadc" /></a>
-<a href="https://github.com/zhangyu1324"><img src="https://images.weserv.nl/?url=github.com/zhangyu1324.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@zhangyu1324" /></a>
-<a href="https://github.com/Tazrif-Raim"><img src="https://images.weserv.nl/?url=github.com/Tazrif-Raim.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@Tazrif-Raim" /></a>
-<a href="https://github.com/hodlmybeer69-bit"><img src="https://images.weserv.nl/?url=github.com/hodlmybeer69-bit.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@hodlmybeer69-bit" /></a>
-<a href="https://github.com/phoenixikkifullstack"><img src="https://images.weserv.nl/?url=github.com/phoenixikkifullstack.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@phoenixikkifullstack" /></a>
-<a href="https://github.com/jtbrennan-git"><img src="https://images.weserv.nl/?url=github.com/jtbrennan-git.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@jtbrennan-git" /></a>
-<a href="https://github.com/praveenkumarpranjal"><img src="https://images.weserv.nl/?url=github.com/praveenkumarpranjal.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@praveenkumarpranjal" /></a>
-<a href="https://github.com/nordbyte"><img src="https://images.weserv.nl/?url=github.com/nordbyte.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@nordbyte" /></a>
-<a href="https://github.com/mybropro"><img src="https://images.weserv.nl/?url=github.com/mybropro.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@mybropro" /></a>
-<a href="https://github.com/danscMax"><img src="https://images.weserv.nl/?url=github.com/danscMax.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@danscMax" /></a>
-<a href="https://github.com/jhash"><img src="https://images.weserv.nl/?url=github.com/jhash.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@jhash" /></a>
-<a href="https://github.com/JammyJames1234"><img src="https://images.weserv.nl/?url=github.com/JammyJames1234.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@JammyJames1234" /></a>
-<a href="https://github.com/Sumit4codes"><img src="https://images.weserv.nl/?url=github.com/Sumit4codes.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@Sumit4codes" /></a>
-<a href="https://github.com/meliani"><img src="https://images.weserv.nl/?url=github.com/meliani.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@meliani" /></a>
-<a href="https://github.com/thedavidweng"><img src="https://images.weserv.nl/?url=github.com/thedavidweng.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@thedavidweng" /></a>
-<a href="https://github.com/bharvey42"><img src="https://images.weserv.nl/?url=github.com/bharvey42.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@bharvey42" /></a>
-<a href="https://github.com/yuvrxj-afk"><img src="https://images.weserv.nl/?url=github.com/yuvrxj-afk.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@yuvrxj-afk" /></a>
-<a href="https://github.com/Tushar49"><img src="https://images.weserv.nl/?url=github.com/Tushar49.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@Tushar49" /></a>
-<a href="https://github.com/nicyoong"><img src="https://images.weserv.nl/?url=github.com/nicyoong.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@nicyoong" /></a>
-<a href="https://github.com/Aldo-f"><img src="https://images.weserv.nl/?url=github.com/Aldo-f.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@Aldo-f" /></a>
-<a href="https://github.com/Tazrif-Raim"><img src="https://images.weserv.nl/?url=github.com/Tazrif-Raim.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@Tazrif-Raim" /></a>
-<a href="https://github.com/m1nuzz"><img src="https://images.weserv.nl/?url=github.com/m1nuzz.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@m1nuzz" /></a>
-<a href="https://github.com/LoneRifle"><img src="https://images.weserv.nl/?url=github.com/LoneRifle.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@LoneRifle" /></a>
-<a href="https://github.com/ita333"><img src="https://images.weserv.nl/?url=github.com/ita333.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@ita333" /></a>
-<a href="https://github.com/barbotkonv"><img src="https://images.weserv.nl/?url=github.com/barbotkonv.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@barbotkonv" /></a>
-<a href="https://github.com/Naster17"><img src="https://images.weserv.nl/?url=github.com/Naster17.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@Naster17" /></a>
-<a href="https://github.com/StealthTensor"><img src="https://images.weserv.nl/?url=github.com/StealthTensor.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@StealthTensor" /></a>
-<a href="https://github.com/EmranAhmed"><img src="https://images.weserv.nl/?url=github.com/EmranAhmed.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@EmranAhmed" /></a>
-<a href="https://github.com/itsfuad"><img src="https://images.weserv.nl/?url=github.com/itsfuad.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@itsfuad" /></a>
-<a href="https://github.com/RobinHoodO"><img src="https://images.weserv.nl/?url=github.com/RobinHoodO.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@RobinHoodO" /></a>
-<a href="https://github.com/hmm183"><img src="https://images.weserv.nl/?url=github.com/hmm183.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@hmm183" /></a>
-<a href="https://github.com/duemilionidieuro-bot"><img src="https://images.weserv.nl/?url=github.com/duemilionidieuro-bot.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@duemilionidieuro-bot" /></a>
-<a href="https://github.com/hjhhoni"><img src="https://images.weserv.nl/?url=github.com/hjhhoni.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@hjhhoni" /></a>
-<a href="https://github.com/immanuelsavio"><img src="https://images.weserv.nl/?url=github.com/immanuelsavio.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@immanuelsavio" /></a>
-<a href="https://github.com/Slyker"><img src="https://images.weserv.nl/?url=github.com/Slyker.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@Slyker" /></a>
-<a href="https://github.com/wells1013"><img src="https://images.weserv.nl/?url=github.com/wells1013.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@wells1013" /></a>
-<a href="https://github.com/evgkrsk"><img src="https://images.weserv.nl/?url=github.com/evgkrsk.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@evgkrsk" /></a>
-<a href="https://github.com/aaronjmars"><img src="https://images.weserv.nl/?url=github.com/aaronjmars.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@aaronjmars" /></a>
-<a href="https://github.com/Robs87"><img src="https://images.weserv.nl/?url=github.com/Robs87.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@Robs87" /></a>
-<a href="https://github.com/dashitongzhi"><img src="https://images.weserv.nl/?url=github.com/dashitongzhi.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@dashitongzhi" /></a>
-<a href="https://github.com/QingJ01"><img src="https://images.weserv.nl/?url=github.com/QingJ01.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@QingJ01" /></a>
-<a href="https://github.com/3215"><img src="https://images.weserv.nl/?url=github.com/3215.png&w=60&h=60&fit=cover&mask=circle" width="60" alt="@3215" /></a>
 
 ## Terms of Service review
 
-A self-hosted, single-user, personal-use setup was re-reviewed against each provider's ToS (May 2026). Summary:
-
-| Provider | Verdict | Notes |
-|---|---|---|
-| Google Gemini | ⚠️ Caution | March 2026 ToS narrows scope to *"professional or business purposes, not for consumer use"* — a self-hosted developer proxy is still defensible, but the clause is new. |
-| Groq | ✅ Likely OK | GroqCloud Services Agreement permits Customer Application integration. |
-| Cerebras | ✅ Likely OK | Permitted; explicitly forbids selling/transferring API keys. |
-| Mistral | ✅ Likely OK | APIs allowed for personal/internal business use. |
-| OpenRouter | ✅ Likely OK | April 2026 ToS sharpens the no-resale / no-competing-service clause; private single-user proxy still fine. |
-| Cloudflare Workers AI | ⚠️ Ambiguous | No anti-proxy clause; covered by general Self-Serve Subscription Agreement. |
-| NVIDIA NIM | ⚠️ Caution | Trial ToS §1.2 / §1.4: *"evaluation only, not production."* Free access is a recurring 40 RPM rate limit (the 2025 credit system was discontinued), but the evaluation-only scope stands. |
-| GitHub Models | ⚠️ Caution | Free tier explicitly scoped to *"experimentation"* and *"prototyping."* |
-| Cohere | ❌ Avoid | Terms §14 still forbids *"personal, family or household purposes."* |
-| Zhipu (open.bigmodel.cn) | ✅ Likely OK | Personal/non-commercial research carve-out still in the platform docs. |
-| Z.ai (api.z.ai) | ⚠️ Caution | New row — Singapore entity (distinct from Zhipu CN). §III.3(l) anti-traffic-redirect clause could plausibly be read against a proxy; no explicit personal-use carve-out. |
-| Ollama Cloud | ✅ Likely OK | New row — Free plan permits cloud-model access (1 concurrent, 5-hour session caps). No anti-proxy / anti-resale clauses found. *(Integration tracked in #14.)* |
-| OVH AI Endpoints | ✅ Likely OK | New row (June 2026) — anonymous access is officially documented (2 req/min per IP per model). OVH reserves the right to introduce token/consumption caps. |
-
-Rules of thumb that keep most providers happy: **one account per provider**, **no reselling**, **no sharing your endpoint with other humans**, **don't hammer a free tier as a paid production backend**. This is informational, not legal advice — read each provider's ToS and make your own call.
-
-Removed since the April 2026 review: Hugging Face, Moonshot, and MiniMax direct integrations were dropped from the catalog (HF — tool-call format issues; Moonshot — moved to paid only; MiniMax — superseded by the OpenRouter `minimax/minimax-m2.5:free` route).
+Provider ToS vary widely regarding personal proxies, evaluation limits, and redistribution (for example, NVIDIA NIM trial terms are evaluation-only; Cohere trial terms restrict personal/household use; Google/OpenRouter/Groq/Cerebras have their own usage policies). Review each provider's current terms before routing traffic and keep credentials compliant. This note is informational, not legal advice.
 
 ## Disclaimer
 
-**This project is for personal experimentation and learning, not production.** Free tiers exist so developers can prototype against them; they aren't a stable, supported inference substrate and shouldn't be treated as one. If you build something real on top of FreeLLMAPI, swap in a paid API before you ship. Your relationship with each upstream provider is governed by the terms you accepted when you created your account — those terms still apply when the traffic is proxied through this project, and you're responsible for complying with them.
+This project is intended for experimentation, prototyping, and self-hosted personal or team evaluation. Your relationship with each upstream provider remains governed by the terms you accepted when creating your account.
 
-## Star History
+## Credits & License
 
-[![Star History Chart](https://api.star-history.com/chart?repos=tashfeenahmed/freellmapi&type=date&legend=top-left)](https://www.star-history.com/?repos=tashfeenahmed%2Ffreellmapi&type=date&legend=top-left)
+Originally forked from [tashfeenahmed/freellmapi](https://github.com/tashfeenahmed/freellmapi) and extended by [Marwan-Ahmed-dev](https://github.com/Marwan-Ahmed-dev/llmhive).
 
-## License
-
-[MIT](./LICENSE)
+Released under the [MIT License](./LICENSE).

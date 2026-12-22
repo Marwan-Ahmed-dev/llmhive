@@ -14,6 +14,8 @@ import {
   HEALTH_COOLDOWN_MS,
 } from '../services/provider-health.js';
 import { getAllProviders } from '../providers/index.js';
+import { pollProviderQuota } from '../services/provider-quota.js';
+import { getDegradationStatus } from '../services/degradation.js';
 
 export const healthRouter = Router();
 
@@ -42,6 +44,7 @@ healthRouter.get('/', (_req: Request, res: Response) => {
   `).all() as any[];
 
   res.json({
+    degradation: getDegradationStatus(),
     platforms: platforms.map(p => ({
       platform: p.platform,
       hasProvider: hasProvider(p.platform),
@@ -86,7 +89,7 @@ healthRouter.get('/live', (_req: Request, res: Response) => {
 
 // Check a specific key
 healthRouter.post('/check/:keyId', async (req: Request, res: Response) => {
-  const keyId = parseInt(req.params.keyId as string, 10);
+  const keyId = parseInt(String(req.params.keyId), 10);
   if (isNaN(keyId)) {
     res.status(400).json({ error: { message: 'Invalid key ID' } });
     return;
@@ -94,6 +97,23 @@ healthRouter.post('/check/:keyId', async (req: Request, res: Response) => {
 
   const status = await checkKeyHealth(keyId);
   res.json({ keyId, status });
+});
+
+// Manual provider-balance quota poll (upstream #1403)
+healthRouter.post('/quota/:keyId', async (req: Request, res: Response) => {
+  const keyId = parseInt(String(req.params.keyId), 10);
+  if (isNaN(keyId)) {
+    res.status(400).json({ error: { message: 'Invalid key ID' } });
+    return;
+  }
+  try {
+    const out = await pollProviderQuota(keyId, req.orgId ?? 1);
+    res.status(out.supported ? 200 : 400).json(out);
+  } catch (err: unknown) {
+    const e = err as { status?: number; message?: string };
+    const status = e.status && e.status >= 400 && e.status < 600 ? e.status : 502;
+    res.status(status).json({ error: { message: e.message ?? 'Quota poll failed' } });
+  }
 });
 
 // Check all keys

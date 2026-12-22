@@ -114,6 +114,105 @@ export type Platform =
   // V4 — the only model at the time was an OCR endpoint, not chat. The
   // current roster adds DeepSeek-R1-Distill-Qwen-7B chat + DeepSeek-OCR.
   | 'siliconflow'
+  // ── Upstream v0.16.80 chat / gateway / community platforms ──────────────────
+  | 'aihorde'
+  | 'puter'
+  | 'routeway'
+  | 'bazaarlink'
+  | 'ainative'
+  | 'aion'
+  | 'requesty'
+  | 'navy'
+  | 'nara'
+  | 'sealion'
+  | 'orcarouter'
+  | 'unorouter'
+  | 'xkiro'
+  | 'bai'
+  | 'anyapi'
+  | 'powertokens'
+  | 'cheapllm'
+  | 'llmkiwi'
+  | 'tokenreply'
+  | 'radeon'
+  | 'qianfan'
+  | 'volcengine'
+  | 'longcat'
+  | 'xfyun'
+  | 'meldport'
+  | '60db'
+  | 'meganova'
+  | 'voidai'
+  | 'munito'
+  | 'kado'
+  | 'lucidity'
+  | 'airforce'
+  | 'dreamprompting'
+  | 'waterfall'
+  | 'logfare'
+  | 'router9'
+  | 'septor'
+  | 'clod'
+  | 'electronhub'
+  | 'experiential'
+  | 'freeai'
+  | 'freemodel'
+  | 'freeinference'
+  | 'inferbase'
+  | 'simplellm'
+  | 'llmtr'
+  | 'gizmo'
+  | 'blockrun'
+  | 'plugsky'
+  | 'typhoon'
+  | 'iteracompute'
+  | 'sail'
+  | 'aclide'
+  | 'speka'
+  | 'kenari'
+  | 'kiosapi'
+  | 'beatapi'
+  | 'apinex'
+  | 'onomeo'
+  | 'nabh'
+  | 'zro'
+  | 'novai'
+  | 'jamai'
+  | 'moondream'
+  | 'blaze'
+  | 'roboflow'
+  | 'silvr'
+  | 'apify'
+  | 'hfspaces'
+  // ── Upstream search APIs ──────────────────────────────────────────────────
+  | 'tavily'
+  | 'exa'
+  | 'firecrawl'
+  | 'linkup'
+  | 'parallel'
+  | 'serpsearch'
+  | 'keenable'
+  | 'brave'
+  | 'outcrawl'
+  | 'tinyfish'
+  // ── Upstream audio / voice / specialist APIs ──────────────────────────────
+  | 'speechify'
+  | 'rime'
+  | 'speechflow'
+  | 'sttai'
+  | 'freetts'
+  | 'varosity'
+  | 'typecast'
+  | 'cartesia'
+  | 'cloudinary'
+  | 'nyckel'
+  | 'replicavox'
+  // ── Upstream decision-only APIs ───────────────────────────────────────────
+  | 'halx'
+  | 'aisense'
+  | 'classifierdev'
+  | 'tanod'
+  | 'nutrient'
   // User-configured OpenAI-compatible endpoint (llama.cpp, LM Studio, vLLM,
   // Ollama, any base_url). The endpoint URL lives on the api_keys row; see #117.
   | 'custom';
@@ -176,6 +275,9 @@ export interface ApiKey {
   enabled: boolean;
   createdAt: string;
   lastCheckedAt: string | null;
+  weight?: number;
+  monthlyTokenBudget?: number | null;
+  groupLabel?: string | null;
 }
 
 export interface ApiKeyCreate {
@@ -264,6 +366,12 @@ export interface ChatCompletionRequest {
   tools?: ChatToolDefinition[];
   tool_choice?: ChatToolChoice;
   parallel_tool_calls?: boolean;
+  response_format?: { type: 'text' | 'json_object' | 'json_schema'; json_schema?: Record<string, unknown> };
+  seed?: number;
+  stop?: string | string[];
+  presence_penalty?: number;
+  frequency_penalty?: number;
+  reasoning_effort?: 'low' | 'medium' | 'high';
 }
 
 export interface ChatCompletionChoice {

@@ -42,13 +42,20 @@ interface Summary {
 interface KeyRollup {
   platforms: Array<{
     platform: string
-    total_keys: number
-    healthy_keys: number
-    rate_limited_keys: number
-    invalid_keys: number
-    error_keys: number
-    unknown_keys: number
-    enabled_keys: number
+    totalKeys?: number
+    healthyKeys?: number
+    rateLimitedKeys?: number
+    invalidKeys?: number
+    errorKeys?: number
+    unknownKeys?: number
+    enabledKeys?: number
+    total_keys?: number
+    healthy_keys?: number
+    rate_limited_keys?: number
+    invalid_keys?: number
+    error_keys?: number
+    unknown_keys?: number
+    enabled_keys?: number
   }>
 }
 
@@ -108,8 +115,20 @@ export default function DashboardPage() {
     refetchInterval: 5_000,
   })
 
-  const totalKeys = health.data?.platforms.reduce((acc, p) => acc + p.enabled_keys, 0) ?? 0
-  const healthyKeys = health.data?.platforms.reduce((acc, p) => acc + p.healthy_keys, 0) ?? 0
+  const freeTier = useQuery<{ activePlatforms: number; totalUsableKeys: number; totalDailyTokens: number; totalMonthlyTokens: number }>({
+    queryKey: ['free-tier'],
+    queryFn: () => apiFetch('/api/free-tier'),
+    refetchInterval: 60_000,
+  })
+
+  const forecast = useQuery<{ lowBalanceCount: number; entries: Array<{ platform: string; keyId: number; remaining_pct: number | null; low_balance: boolean; tokens_per_min: number | null }> }>({
+    queryKey: ['quota-forecast'],
+    queryFn: () => apiFetch('/api/analytics/quota-forecast'),
+    refetchInterval: 60_000,
+  })
+
+  const totalKeys = health.data?.platforms.reduce((acc, p) => acc + (p.enabledKeys ?? p.enabled_keys ?? p.totalKeys ?? p.total_keys ?? 0), 0) ?? 0
+  const healthyKeys = health.data?.platforms.reduce((acc, p) => acc + (p.healthyKeys ?? p.healthy_keys ?? 0), 0) ?? 0
   const unhealthyKeys = totalKeys - healthyKeys
   const hasKeys = totalKeys > 0
 
@@ -128,9 +147,9 @@ export default function DashboardPage() {
             </div>
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight">llmhive</h1>
             <p className="mt-2 text-sm text-muted-foreground max-w-lg">
-              One OpenAI-compatible endpoint, every free model on the internet. Add a key, point your client at
-              <span className="mx-1 px-1.5 py-0.5 rounded bg-muted font-mono text-[12px]">/v1/chat/completions</span>
-              and forget about rate limits.
+              {t('dashboard.heroBefore')}
+              <span dir="ltr" className="mx-1 px-1.5 py-0.5 rounded bg-muted font-mono text-[12px]">/v1/chat/completions</span>
+              {t('dashboard.heroAfter')}
             </p>
           </div>
           <div className="flex flex-wrap gap-2 shrink-0">
@@ -242,10 +261,14 @@ export default function DashboardPage() {
           {!health.isLoading && health.data && health.data.platforms.length > 0 && (
             <ul className="space-y-2">
               {health.data.platforms.map((p) => {
+                const healthy = p.healthyKeys ?? p.healthy_keys ?? 0
+                const total = p.totalKeys ?? p.total_keys ?? 0
+                const rateLimited = p.rateLimitedKeys ?? p.rate_limited_keys ?? 0
+                const invalid = p.invalidKeys ?? p.invalid_keys ?? 0
                 const tone =
-                  p.healthy_keys === p.total_keys
+                  healthy === total
                     ? 'good'
-                    : p.rate_limited_keys > 0 || p.invalid_keys > 0
+                    : rateLimited > 0 || invalid > 0
                       ? 'warn'
                       : 'unknown'
                 return (
@@ -263,8 +286,8 @@ export default function DashboardPage() {
                       }
                     />
                     <span className="text-sm font-medium capitalize">{p.platform}</span>
-                    <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                      {p.healthy_keys}/{p.total_keys} healthy
+                    <span className="ms-auto text-xs text-muted-foreground tabular-nums">
+                      {healthy}/{total} {t('common.healthy')}
                     </span>
                   </li>
                 )
@@ -347,6 +370,29 @@ export default function DashboardPage() {
           title={t('dashboard.manageOrg')}
           description="Invite teammates, assign roles, audit activity."
         />
+      </section>
+
+      {(freeTier.data || (forecast.data?.entries?.length ?? 0) > 0) && (
+        <section className="rounded-3xl border bg-card p-5 grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div>
+            <p className="text-xs text-muted-foreground">{t('dashboard.freePoolMonthly')}</p>
+            <p className="text-xl font-semibold tabular-nums mt-1">{formatNumber(freeTier.data?.totalMonthlyTokens ?? 0)} tok</p>
+            <p className="text-[11px] text-muted-foreground">{freeTier.data?.activePlatforms ?? 0} platforms · {freeTier.data?.totalUsableKeys ?? 0} keys</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">{t('dashboard.freePoolDaily')}</p>
+            <p className="text-xl font-semibold tabular-nums mt-1">{formatNumber(freeTier.data?.totalDailyTokens ?? 0)} tok</p>
+          </div>
+          <div>
+            <p className="text-xs text-muted-foreground">{t('dashboard.lowBalanceAlerts')}</p>
+            <p className={`text-xl font-semibold tabular-nums mt-1 ${(forecast.data?.lowBalanceCount ?? 0) > 0 ? 'text-amber-500' : ''}`}>
+              {forecast.data?.lowBalanceCount ?? 0}
+            </p>
+          </div>
+        </section>
+      )}
+
+      <section className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <QuickLink
           to="/custom-providers"
           icon={<ServerCog className="size-4" />}

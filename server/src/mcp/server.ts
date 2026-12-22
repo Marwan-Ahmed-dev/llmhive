@@ -98,8 +98,54 @@ const webSearchTool: McpTool = {
   },
 };
 
+import { getDb } from '../db/index.js';
+import { getRoutingStrategy, getKeySelectionStrategy } from '../services/router.js';
+import { getDegradationStatus } from '../services/degradation.js';
+import { getHealthSnapshot } from '../services/provider-health.js';
+import { getQuotaForecast } from '../services/quota-forecast.js';
+import { getCompressionStats, getCompressionConfig } from '../services/compression/pipeline.js';
+
+const EXTRA_TOOLS: McpTool[] = [
+  {
+    name: 'list_models',
+    description: 'List enabled catalog models and their platforms/context windows.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        platform: { type: 'string', description: 'Optional platform filter.' },
+        limit: { type: 'integer', minimum: 1, maximum: 200 },
+      },
+    },
+  },
+  {
+    name: 'provider_health',
+    description: 'Return live provider health snapshot and degradation state.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'free_tier_status',
+    description: 'Return connected key counts and enabled models per platform.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'quota_forecast',
+    description: 'Return RPM/TPM/RPD quota exhaustion forecasts and low-balance flags.',
+    inputSchema: { type: 'object', properties: { orgId: { type: 'integer', minimum: 1 } } },
+  },
+  {
+    name: 'compression_stats',
+    description: 'Return prompt compression mode, engines, and cumulative token savings.',
+    inputSchema: { type: 'object', properties: { orgId: { type: 'integer', minimum: 1 } } },
+  },
+  {
+    name: 'routing_strategy',
+    description: 'Return active routing strategy and per-key selection strategy.',
+    inputSchema: { type: 'object', properties: {} },
+  },
+];
+
 export function listMcpTools(): McpTool[] {
-  return [chatCompletionTool, webSearchTool];
+  return [chatCompletionTool, webSearchTool, ...EXTRA_TOOLS];
 }
 
 // ── JSON-RPC plumbing ──────────────────────────────────────────────────
@@ -162,6 +208,59 @@ export function handleMcpRequest(req: JsonRpcRequest): JsonRpcResponse {
   }
 }
 
+function runReadOnlyTool(name: string, args: Record<string, unknown>): unknown | undefined {
+  const orgId = typeof args.orgId === 'number' && args.orgId > 0 ? Math.floor(args.orgId) : 1;
+  if (name === 'list_models') {
+    try {
+      const limit = Math.min(200, Math.max(1, typeof args.limit === 'number' ? Math.floor(args.limit) : 50));
+      const platform = typeof args.platform === 'string' && args.platform.trim() ? args.platform.trim() : null;
+      const rows = platform
+        ? getDb().prepare('SELECT platform, model_id, display_name, context_window FROM models WHERE enabled = 1 AND archived = 0 AND platform = ? LIMIT ?').all(platform, limit)
+        : getDb().prepare('SELECT platform, model_id, display_name, context_window FROM models WHERE enabled = 1 AND archived = 0 LIMIT ?').all(limit);
+      return { models: rows, count: rows.length };
+    } catch {
+      return { models: [], count: 0 };
+    }
+  }
+  if (name === 'provider_health') {
+    const snap = getHealthSnapshot();
+    const providers = [...snap.entries()].map(([, h]) => ({ ...h }));
+    return { degradation: getDegradationStatus(), providers };
+  }
+  if (name === 'free_tier_status') {
+    try {
+      const keys = getDb().prepare(
+        "SELECT platform, COUNT(*) AS usable_keys FROM api_keys WHERE org_id = ? AND archived = 0 AND enabled = 1 AND status IN ('healthy','unknown') GROUP BY platform",
+      ).all(orgId);
+      return { orgId, platforms: keys };
+    } catch {
+      return { orgId, platforms: [] };
+    }
+  }
+  if (name === 'quota_forecast') {
+    try {
+      return { orgId, entries: getQuotaForecast(orgId) };
+    } catch {
+      return { orgId, entries: [] };
+    }
+  }
+  if (name === 'compression_stats') {
+    try {
+      return { orgId, config: getCompressionConfig(orgId), stats: getCompressionStats(orgId) };
+    } catch {
+      return { orgId, stats: getCompressionStats(orgId) };
+    }
+  }
+  if (name === 'routing_strategy') {
+    try {
+      return { strategy: getRoutingStrategy(), keySelectionStrategy: getKeySelectionStrategy() };
+    } catch {
+      return { strategy: 'priority', keySelectionStrategy: 'auto' };
+    }
+  }
+  return undefined;
+}
+
 function callTool(params: Record<string, unknown>, id: number | string | null): JsonRpcResponse {
   const name = typeof params.name === 'string' ? params.name : '';
   const args = (params.arguments ?? {}) as Record<string, unknown>;
@@ -178,6 +277,10 @@ function callTool(params: Record<string, unknown>, id: number | string | null): 
       return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.invalidParams, message: parsed.error.message } };
     }
     return { jsonrpc: '2.0', id, result: { ok: true, accepted: 'web_search', query: parsed.data.query } };
+  }
+  const extra = runReadOnlyTool(name, args);
+  if (extra !== undefined) {
+    return { jsonrpc: '2.0', id, result: extra };
   }
   return { jsonrpc: '2.0', id, error: { code: JSON_RPC_ERRORS.internal, message: `unknown tool: ${name}` } };
 }
@@ -200,6 +303,8 @@ export async function dispatchTool(name: string, args: Record<string, unknown>):
       maxResults: parsed.maxResults,
     });
   }
+  const extra = runReadOnlyTool(name, args);
+  if (extra !== undefined) return extra;
   throw new Error(`unknown tool: ${name}`);
 }
 

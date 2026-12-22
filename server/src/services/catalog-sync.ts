@@ -53,6 +53,19 @@ function catalogPublicKey(): crypto.KeyObject {
   return crypto.createPublicKey({ key: pem, format: 'pem' });
 }
 
+const NETWORK_RETRY_DELAY_MS = 1000;
+const FAILED_SYNC_RETRY_MS = [15, 30, 60, 120, 240].map((m) => m * 60 * 1000);
+
+async function catalogFetch(url: URL, timeoutMs = FETCH_TIMEOUT_MS): Promise<Response> {
+  try {
+    return await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  } catch (err) {
+    // One short retry on transient socket drop / DNS blip.
+    await new Promise((resolve) => setTimeout(resolve, NETWORK_RETRY_DELAY_MS));
+    return fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
+  }
+}
+
 interface CatalogQuirk {
   slug: string;
   title: string;
@@ -82,6 +95,16 @@ interface Catalog {
   tier: 'live' | 'monthly';
   models: CatalogModel[];
   quirks: CatalogQuirk[];
+  // Optional upstream v0.16.80 sections accepted verbatim without breaking signature checks.
+  embeddings?: unknown[];
+  imageModels?: unknown[];
+  audioModels?: unknown[];
+  transcriptionModels?: unknown[];
+  videoModels?: unknown[];
+  searchEngines?: unknown[];
+  decisionModels?: unknown[];
+  managedPlatforms?: string[];
+  specialistTextModels?: unknown[];
 }
 
 export interface SyncResult {
@@ -90,10 +113,18 @@ export interface SyncResult {
   version?: string;
   tier?: string;
   detail?: string;
-  counts?: { updated: number; inserted: number; removed: number; skippedUnknownPlatform: number; quirks: number };
+  counts?: {
+    updated: number;
+    inserted: number;
+    removed: number;
+    skippedUnknownPlatform: number;
+    quirks: number;
+    extraSections?: Record<string, number>;
+  };
 }
 
-/** Minimal structural check — enough to fail loudly on a wrong/garbled body. */
+/** Minimal structural check — enough to fail loudly on a wrong/garbled body
+ *  while remaining forward-compatible with upstream v0.16.80 optional sections. */
 function isCatalog(value: unknown): value is Catalog {
   const c = value as Catalog;
   return (
@@ -233,7 +264,15 @@ export function applyCatalog(db: DatabaseType.Database, catalog: Catalog): NonNu
   });
 
   apply();
-  return counts;
+  const extraSections: Record<string, number> = {};
+  for (const key of [
+    'embeddings', 'imageModels', 'audioModels', 'transcriptionModels',
+    'videoModels', 'searchEngines', 'decisionModels', 'managedPlatforms', 'specialistTextModels',
+  ] as const) {
+    const arr = catalog[key];
+    if (Array.isArray(arr) && arr.length > 0) extraSections[key] = arr.length;
+  }
+  return Object.keys(extraSections).length > 0 ? { ...counts, extraSections } : counts;
 }
 
 /**
@@ -249,7 +288,7 @@ export async function syncCatalog(force = false): Promise<SyncResult> {
     const url = new URL(`${catalogBaseUrl()}/v1/latest`);
     if (applied && !force) url.searchParams.set('since', applied);
 
-    const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
+    const res = await catalogFetch(url, FETCH_TIMEOUT_MS);
 
     if (res.status === 304) {
       setSetting(SETTING_LAST_SYNC_MS, String(Date.now()));
@@ -328,19 +367,6 @@ export function getSyncState(): CatalogSyncState {
 
 /**
  * Re-apply the cached (already signature-verified) catalog after boot.
- *
- * Migrations run on every boot and re-assert the bundled baseline — they
- * INSERT OR IGNORE baseline models the catalog may have deleted and re-run
- * the family-rule resets — while the boot-time network sync 304s on an
- * unchanged version and so would NOT re-apply. Without this step every
- * restart drifts the DB back toward the baseline until the next catalog
- * version bump. Re-applying from the local cache is synchronous, needs no
- * network, and keeps the catalog authoritative even offline.
- *
- * Legacy upgrade path: installs that applied a catalog before the cache
- * existed have an applied-version setting but no cached document. Clearing
- * the applied version makes the next poll fetch the full catalog (no `since`
- * short-circuit), which re-applies it and populates the cache.
  */
 export function reapplyCachedCatalog(): { reapplied: boolean; version?: string } {
   try {
@@ -364,6 +390,19 @@ export function reapplyCachedCatalog(): { reapplied: boolean; version?: string }
 
 let intervalId: ReturnType<typeof setInterval> | null = null;
 let bootTimer: ReturnType<typeof setTimeout> | null = null;
+let retryTimer: ReturnType<typeof setTimeout> | null = null;
+let consecutiveFailures = 0;
+
+function scheduleRetry(run: () => void): void {
+  if (retryTimer) return;
+  const idx = Math.min(consecutiveFailures - 1, FAILED_SYNC_RETRY_MS.length - 1);
+  if (idx < 0 || consecutiveFailures > FAILED_SYNC_RETRY_MS.length) return;
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    run();
+  }, FAILED_SYNC_RETRY_MS[idx]);
+  retryTimer.unref?.();
+}
 
 export function startCatalogSync(): void {
   if (intervalId) return;
@@ -373,10 +412,19 @@ export function startCatalogSync(): void {
   }
   reapplyCachedCatalog();
   const run = () => {
-    void syncCatalog();
+    void syncCatalog().then((res) => {
+      if (res.ok) {
+        consecutiveFailures = 0;
+      } else {
+        consecutiveFailures++;
+        scheduleRetry(run);
+      }
+    });
   };
   bootTimer = setTimeout(run, BOOT_DELAY_MS);
+  bootTimer.unref?.();
   intervalId = setInterval(run, SYNC_INTERVAL_MS);
+  intervalId.unref?.();
   console.log(`[catalog-sync] polling ${catalogBaseUrl()} every ${SYNC_INTERVAL_MS / 3600000}h`);
 }
 
@@ -385,8 +433,13 @@ export function stopCatalogSync(): void {
     clearTimeout(bootTimer);
     bootTimer = null;
   }
+  if (retryTimer) {
+    clearTimeout(retryTimer);
+    retryTimer = null;
+  }
   if (intervalId) {
     clearInterval(intervalId);
     intervalId = null;
   }
+  consecutiveFailures = 0;
 }

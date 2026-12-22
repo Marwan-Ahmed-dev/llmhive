@@ -27,6 +27,7 @@ import { recordRateLimitHit, recordSuccess } from '../services/router.js';
 import { resolveProvider } from '../providers/index.js';
 import { sanitizeProviderErrorMessage } from '../lib/error-redaction.js';
 import { isPiiRedactionEnabled, redactPiiText, redactMessageContent } from '../lib/pii-redaction.js';
+import { isFusionModel, runFusion, FusionError } from '../services/fusion.js';
 
 export const anthropicRouter = Router();
 
@@ -148,6 +149,41 @@ anthropicRouter.post('/messages', handle(async (req, res, next) => {
   // req.orgId is set by the mountUnifiedKeyAuth middleware.
   const orgId = req.orgId ?? 1;
   const openaiReq = anthropicMessagesToOpenAI(maybeRedactAnthropicBody(orgId, parsed.data));
+
+  if (isFusionModel(openaiReq.model)) {
+    const est = Math.ceil(openaiReq.messages.reduce((s, m) => s + m.content.length, 0) / 4);
+    try {
+      const { response, routedVia } = await runFusion({
+        messages: openaiReq.messages,
+        config: {},
+        options: { temperature: openaiReq.temperature, max_tokens: openaiReq.max_tokens, top_p: openaiReq.top_p },
+        estimatedTokens: est,
+        orgId,
+      });
+      const text = typeof response.choices?.[0]?.message?.content === 'string'
+        ? response.choices[0].message.content
+        : '';
+      res.setHeader('X-Routed-Via', routedVia);
+      res.json({
+        id: `msg_${Math.random().toString(36).slice(2, 10)}`,
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'text', text }],
+        model: 'fusion',
+        stop_reason: 'end_turn',
+        stop_sequence: null,
+        usage: {
+          input_tokens: response.usage?.prompt_tokens ?? est,
+          output_tokens: response.usage?.completion_tokens ?? Math.ceil(text.length / 4),
+        },
+      });
+    } catch (err: unknown) {
+      const msg = sanitizeProviderErrorMessage(err instanceof Error ? err.message : String(err));
+      const status = err instanceof FusionError ? err.status : 502;
+      res.status(status).json({ type: 'error', error: { type: status === 429 ? 'rate_limit_error' : 'api_error', message: msg } });
+    }
+    return;
+  }
 
   // Find a model row that matches the requested id. We pick the FIRST
   // enabled, healthy model whose model_id equals what the caller asked
@@ -312,6 +348,41 @@ anthropicRouter.post('/messages', handle(async (req, res, next) => {
   const orgId = req.orgId ?? 1;
   const body = maybeRedactAnthropicBody(orgId, head.data);
   const openaiReq = anthropicMessagesToOpenAI(body);
+
+  if (isFusionModel(openaiReq.model)) {
+    const est = Math.ceil(openaiReq.messages.reduce((s, m) => s + m.content.length, 0) / 4);
+    res.status(200);
+    res.setHeader('content-type', 'text/event-stream; charset=utf-8');
+    res.setHeader('cache-control', 'no-cache, no-transform');
+    res.setHeader('x-accel-buffering', 'no');
+    const id = msgId();
+    try {
+      const { response } = await runFusion({
+        messages: openaiReq.messages,
+        config: {},
+        options: { temperature: openaiReq.temperature, max_tokens: openaiReq.max_tokens, top_p: openaiReq.top_p },
+        estimatedTokens: est,
+        orgId,
+      });
+      const text = typeof response.choices?.[0]?.message?.content === 'string'
+        ? response.choices[0].message.content
+        : '';
+      sendSse(res, 'message_start', {
+        type: 'message_start',
+        message: { id, type: 'message', role: 'assistant', content: [], model: 'fusion', stop_reason: null, stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } },
+      });
+      sendSse(res, 'content_block_start', { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+      sendSse(res, 'content_block_delta', { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } });
+      sendSse(res, 'content_block_stop', { type: 'content_block_stop', index: 0 });
+      sendSse(res, 'message_delta', { type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: response.usage?.completion_tokens ?? Math.ceil(text.length / 4) } });
+      sendSse(res, 'message_stop', { type: 'message_stop' });
+      res.end();
+    } catch (err: unknown) {
+      sendSse(res, 'error', { type: 'error', error: { type: 'api_error', message: sanitizeProviderErrorMessage(err instanceof Error ? err.message : String(err)) } });
+      res.end();
+    }
+    return;
+  }
 
   const modelRow = getDb().prepare(`
     SELECT id, platform, model_id, display_name, rpm_limit, rpd_limit, tpm_limit, tpd_limit, intelligence_rank

@@ -82,6 +82,16 @@ export default function AnalyticsPage() {
     queryFn: () => apiFetch<{ byCategory: any[]; byPlatform: any[]; detailed: any[] }>(`/api/analytics/error-distribution?range=${range}`),
   })
 
+  const { data: quotaForecast } = useQuery<{ lowBalanceCount: number; entries: any[] }>({
+    queryKey: ['quota-forecast'],
+    queryFn: () => apiFetch<{ lowBalanceCount: number; entries: any[] }>('/api/analytics/quota-forecast'),
+  })
+
+  const { data: freeTier } = useQuery<{ activePlatforms: number; totalUsableKeys: number; totalMonthlyTokens: number }>({
+    queryKey: ['free-tier'],
+    queryFn: () => apiFetch<{ activePlatforms: number; totalUsableKeys: number; totalMonthlyTokens: number }>('/api/free-tier'),
+  })
+
   // Savings card shows ONE stable monthly figure regardless of the selected
   // range: the last-30-days data projected to a full month from its actual
   // span (a young install with 2 days of data shows 15x its 2-day total).
@@ -286,6 +296,39 @@ export default function AnalyticsPage() {
                         <TableCell className="text-right text-xs text-muted-foreground tabular-nums pr-4">
                           {formatSqliteUtcToLocalTime(e.createdAt, { hour: '2-digit', minute: '2-digit' })}
                         </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </Panel>
+          <Panel title={t('analytics.quotaForecastTitle')}>
+            <p className="text-xs text-muted-foreground mb-3">
+              {t('analytics.freePoolSummary', {
+                platforms: freeTier?.activePlatforms ?? 0,
+                keys: freeTier?.totalUsableKeys ?? 0,
+                tokens: formatTokens(freeTier?.totalMonthlyTokens ?? 0),
+              })}
+            </p>
+            {(quotaForecast?.entries?.length ?? 0) === 0 ? (
+              <p className="text-xs text-muted-foreground">{t('analytics.noForecasts')}</p>
+            ) : (
+              <div className="max-h-[220px] overflow-y-auto -mx-4">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="pl-4">{t('common.provider')}</TableHead>
+                      <TableHead>{t('analytics.remaining')}</TableHead>
+                      <TableHead className="text-right pr-4">{t('analytics.burnRate')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {quotaForecast!.entries.slice(0, 15).map((f: any, i: number) => (
+                      <TableRow key={i}>
+                        <TableCell className="pl-4 text-xs font-medium">{f.platform} #{f.keyId} {f.low_balance ? '⚠' : ''}</TableCell>
+                        <TableCell className="text-xs tabular-nums">{f.remaining_pct != null ? `${f.remaining_pct}%` : '—'}</TableCell>
+                        <TableCell className="text-right text-xs tabular-nums pr-4">{f.tokens_per_min != null ? `${f.tokens_per_min}/m` : '—'}</TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

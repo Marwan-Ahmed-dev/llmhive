@@ -180,6 +180,120 @@ const SPEC = {
     '/api/health/live': { get: { summary: 'In-flight + cache stats (no DB read)', security: [{ Dashboard: [] }], responses: { '200': { description: 'Live' } } } },
     '/metrics': { get: { summary: 'Prometheus text exposition', responses: { '200': { description: 'Metrics' } } } },
     '/api/ping': { get: { summary: 'Liveness probe', responses: { '200': { description: 'OK' } } } },
+    '/v1beta/models': {
+      get: {
+        summary: 'Gemini-compatible model list',
+        description: 'Accepts Bearer, x-goog-api-key, or ?key= authentication.',
+        security: [{ UnifiedKey: [] }],
+        responses: { '200': { description: 'Gemini models response' } },
+      },
+    },
+    '/v1beta/models/{modelAction}': {
+      post: {
+        summary: 'Gemini generateContent / streamGenerateContent / countTokens',
+        description: 'Supports :generateContent, :streamGenerateContent (SSE or JSON array), and :countTokens.',
+        security: [{ UnifiedKey: [] }],
+        parameters: [{ name: 'modelAction', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Gemini-format response' } },
+      },
+    },
+    '/v1/moderations': {
+      post: {
+        summary: 'OpenAI-compatible content moderation',
+        security: [{ UnifiedKey: [] }],
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        responses: { '200': { description: 'Moderation results' } },
+      },
+    },
+    '/v1/t/{token}/*': {
+      post: {
+        summary: 'Revocable URL-token authenticated proxy alias',
+        description: 'Rewrites to /v1/* authenticated by the minted URL token.',
+        parameters: [{ name: 'token', in: 'path', required: true, schema: { type: 'string' } }],
+        responses: { '200': { description: 'Proxied /v1 response' }, '401': { $ref: '#/components/responses/Unauthorized' } },
+      },
+    },
+    '/api/generate': {
+      post: {
+        summary: 'Ollama-compatible /api/generate',
+        description: 'Supports non-streaming JSON and NDJSON streaming.',
+        requestBody: { required: true, content: { 'application/json': { schema: { type: 'object' } } } },
+        responses: { '200': { description: 'Generation response (JSON or NDJSON)' } },
+      },
+    },
+    '/api/version': {
+      get: {
+        summary: 'Ollama-compatible version endpoint',
+        responses: { '200': { description: 'Version object' } },
+      },
+    },
+    '/api/compression/stats': {
+      get: { summary: 'Prompt compression statistics', security: [{ Dashboard: [] }], responses: { '200': { description: 'Stats' } } },
+    },
+    '/api/compression/preview': {
+      post: { summary: 'Preview fidelity-gated prompt compression', security: [{ Dashboard: [] }], responses: { '200': { description: 'Preview result' } } },
+    },
+    '/api/cache': {
+      delete: { summary: 'Clear exact response cache', security: [{ Dashboard: [] }], responses: { '200': { description: 'Cleared' } } },
+    },
+    '/api/cache/stats': {
+      get: { summary: 'Exact response cache statistics', security: [{ Dashboard: [] }], responses: { '200': { description: 'Cache stats' } } },
+    },
+    '/api/free-tier': {
+      get: { summary: 'Aggregated free-tier token capacity summary', security: [{ Dashboard: [] }], responses: { '200': { description: 'Free-tier summary' } } },
+    },
+    '/api/analytics/quota-forecast': {
+      get: { summary: 'Org-scoped quota and burn-rate forecast per key', security: [{ Dashboard: [] }], responses: { '200': { description: 'Quota forecast entries' } } },
+    },
+    '/api/keys/platforms': {
+      get: { summary: 'Extended provider catalog metadata (130+ providers)', security: [{ Dashboard: [] }], responses: { '200': { description: 'Platform catalog' } } },
+    },
+    '/api/keys/enable-keyless': {
+      post: { summary: 'Enable default keyless free-tier providers for the org', security: [{ Dashboard: [] }], responses: { '200': { description: 'Enabled count' } } },
+    },
+    '/api/keys/import-env': {
+      post: { summary: 'Dry-run preview or bulk import provider keys from .env text', security: [{ Dashboard: [] }], responses: { '200': { description: 'Import result' } } },
+    },
+    '/api/keys/export': {
+      get: { summary: 'Export org keys in env/json/csv format (masked by default)', security: [{ Dashboard: [] }], responses: { '200': { description: 'Exported keys' } } },
+    },
+    '/api/keys/{id}/discover-models': {
+      post: {
+        summary: 'Discover upstream models for a configured key',
+        security: [{ Dashboard: [] }],
+        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }],
+        responses: { '200': { description: 'Discovery summary' } },
+      },
+    },
+    '/api/profiles/{id}/rules': {
+      get: { summary: 'List keyword routing rules for a profile', security: [{ Dashboard: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }], responses: { '200': { description: 'Rules' } } },
+      post: { summary: 'Create keyword routing rule', security: [{ Dashboard: [] }], parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'integer' } }], responses: { '201': { description: 'Created rule' } } },
+    },
+    '/api/settings/compression': {
+      get: { summary: 'Get prompt compression config', security: [{ Dashboard: [] }], responses: { '200': { description: 'Config' } } },
+      put: { summary: 'Update prompt compression config', security: [{ Dashboard: [] }], responses: { '200': { description: 'Updated config' } } },
+    },
+    '/api/settings/cache': {
+      get: { summary: 'Get exact response cache config', security: [{ Dashboard: [] }], responses: { '200': { description: 'Config' } } },
+      put: { summary: 'Update exact response cache config', security: [{ Dashboard: [] }], responses: { '200': { description: 'Updated config' } } },
+    },
+    '/api/settings/headroom': {
+      get: { summary: 'Get quota headroom ramp settings', security: [{ Dashboard: [] }], responses: { '200': { description: 'Settings' } } },
+      put: { summary: 'Update quota headroom ramp settings', security: [{ Dashboard: [] }], responses: { '200': { description: 'Updated settings' } } },
+    },
+    '/api/url-tokens': {
+      get: { summary: 'List revocable URL tokens', security: [{ Dashboard: [] }], responses: { '200': { description: 'Tokens' } } },
+      post: { summary: 'Mint a revocable URL token', security: [{ Dashboard: [] }], responses: { '201': { description: 'Minted token' } } },
+    },
+    '/api/logs': {
+      get: { summary: 'Query secret-redacted server logs', security: [{ Dashboard: [] }], responses: { '200': { description: 'Log entries' } } },
+    },
+    '/api/backups': {
+      get: { summary: 'List encrypted org backups', security: [{ Dashboard: [] }], responses: { '200': { description: 'Backups' } } },
+      post: { summary: 'Create an encrypted org backup', security: [{ Dashboard: [] }], responses: { '201': { description: 'Backup metadata' } } },
+    },
+    '/livez': { get: { summary: 'Process liveness probe', responses: { '200': { description: 'OK' } } } },
+    '/readyz': { get: { summary: 'Readiness and degradation probe', responses: { '200': { description: 'Ready or degraded state' } } } },
     '/v1/license/status': {
       get: {
         summary: 'Current tier + features + limits + active license',
@@ -218,7 +332,7 @@ const SPEC = {
         type: 'object',
         required: ['model', 'messages'],
         properties: {
-          model: { type: 'string', description: 'A model id, or "auto" / "auto:cheap" / "auto:smart" / "auto:fast" / "auto:reliable" for routing strategies.' },
+          model: { type: 'string', description: 'A model id, or "auto" / "auto:cheap" / "auto:smart" / "auto:fast" / "auto:reliable" / "auto:race" / "fusion" for routing strategies.' },
           messages: { type: 'array', items: { type: 'object' } },
           temperature: { type: 'number' },
           top_p: { type: 'number' },
@@ -226,6 +340,12 @@ const SPEC = {
           stream: { type: 'boolean', default: false },
           tools: { type: 'array' },
           tool_choice: {},
+          response_format: { type: 'object' },
+          seed: { type: 'integer' },
+          stop: { oneOf: [{ type: 'string' }, { type: 'array', items: { type: 'string' } }] },
+          presence_penalty: { type: 'number' },
+          frequency_penalty: { type: 'number' },
+          reasoning_effort: { type: 'string', enum: ['low', 'medium', 'high'] },
         },
       },
       EmbeddingsRequest: {

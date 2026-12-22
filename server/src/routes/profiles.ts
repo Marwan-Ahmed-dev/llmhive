@@ -441,6 +441,63 @@ profilesRouter.post('/:id/sort/:preset', (req: Request, res: Response) => {
   }
 });
 
+import { listRulesForProfile, createKeywordRule, deleteKeywordRule } from '../services/keyword-rules.js';
+
+const ruleCreateSchema = z.object({
+  pattern: z.string().min(1).max(200),
+  isRegex: z.boolean().optional(),
+  priority: z.number().int().min(1).max(10000).optional(),
+  enabled: z.boolean().optional(),
+});
+
+// GET /api/profiles/:id/rules
+profilesRouter.get('/:id/rules', (req: Request, res: Response) => {
+  const profileId = getId(req);
+  const profile = getDb().prepare('SELECT id FROM profiles WHERE id = ?').get(profileId);
+  if (!profile) {
+    res.status(404).json({ error: { message: 'Profile not found' } });
+    return;
+  }
+  res.json({ rules: listRulesForProfile(profileId) });
+});
+
+// POST /api/profiles/:id/rules
+profilesRouter.post('/:id/rules', (req: Request, res: Response) => {
+  const profileId = getId(req);
+  const profile = getDb().prepare('SELECT id FROM profiles WHERE id = ?').get(profileId);
+  if (!profile) {
+    res.status(404).json({ error: { message: 'Profile not found' } });
+    return;
+  }
+  const parsed = ruleCreateSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: { message: parsed.error.errors.map(e => e.message).join(', ') } });
+    return;
+  }
+  try {
+    const rule = createKeywordRule({ profileId, ...parsed.data });
+    res.status(201).json(rule);
+  } catch (err: unknown) {
+    res.status(400).json({ error: { message: err instanceof Error ? err.message : 'Invalid keyword rule' } });
+  }
+});
+
+// DELETE /api/profiles/:id/rules/:ruleId
+profilesRouter.delete('/:id/rules/:ruleId', (req: Request, res: Response) => {
+  const profileId = getId(req);
+  const ruleId = parseInt(String(req.params.ruleId), 10);
+  if (isNaN(ruleId)) {
+    res.status(400).json({ error: { message: 'Invalid rule ID' } });
+    return;
+  }
+  const removed = deleteKeywordRule(profileId, ruleId);
+  if (!removed) {
+    res.status(404).json({ error: { message: 'Rule not found' } });
+    return;
+  }
+  res.json({ success: true, id: ruleId });
+});
+
 // Initialize built-in profiles if they don't exist
 export function seedProfiles(db: any): void {
   const count = db.prepare("SELECT COUNT(*) as cnt FROM profiles WHERE type = 'default' OR type = 'builtin'").get() as { cnt: number };

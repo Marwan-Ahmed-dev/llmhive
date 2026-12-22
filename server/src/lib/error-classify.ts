@@ -93,3 +93,46 @@ export function isModelAccessForbiddenError(err: any): boolean {
   const msg = (err?.message ?? '').toLowerCase();
   return msg.includes('403') || msg.includes('forbidden');
 }
+
+/**
+ * Upstream #2350 / #2509: distinguish key-scoped auth/suspension/billing
+ * rejections (where only THIS key should be skipped/disabled) from model-level
+ * tier gates (403 on one specific model).
+ */
+export function isKeyScopedAuthOrSuspendedError(err: any): boolean {
+  const msg = String(err?.message ?? '').toLowerCase();
+  if (err?.status === 401) return true;
+  return (
+    msg.includes('account suspended') ||
+    msg.includes('account disabled') ||
+    msg.includes('account deactivated') ||
+    msg.includes('api key expired') ||
+    msg.includes('api key revoked') ||
+    msg.includes('invalid api key') ||
+    msg.includes('incorrect api key') ||
+    msg.includes('user not found') ||
+    msg.includes('billing_not_active') ||
+    msg.includes('credits exhausted')
+  );
+}
+
+/**
+ * Upstream #2499: relay/gateway payload-size cap errors (e.g. Cloudflare/Groq
+ * request body limits) where shrinking or routing to a larger-window provider
+ * immediately succeeds instead of treating it as a hard non-retryable 400.
+ */
+export function isRelayPayloadCapError(err: any): boolean {
+  if (err?.status === 413) return true;
+  const msg = String(err?.message ?? '').toLowerCase();
+  return (
+    msg.includes('payload too large') ||
+    msg.includes('request body too large') ||
+    msg.includes('request entity too large') ||
+    msg.includes('content too large') ||
+    msg.includes('context_length_exceeded') ||
+    msg.includes('maximum context length') ||
+    msg.includes('prompt is too long') ||
+    msg.includes('tokens exceed') ||
+    msg.includes('request too large')
+  );
+}

@@ -2,6 +2,7 @@ import { getDb } from '../db/index.js';
 import { resolveProvider } from '../providers/index.js';
 import { decrypt } from '../lib/crypto.js';
 import type { Platform, KeyStatus } from '@freellmapi/shared/types.js';
+import { updateDegradationState } from './degradation.js';
 
 const CHECK_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 const CONSECUTIVE_FAILURES_TO_DISABLE = 3;
@@ -59,6 +60,7 @@ export async function checkAllKeys(): Promise<void> {
   // Concurrent: all key probes run in parallel so N keys take max(latencies)
   // instead of sum(latencies). allSettled so one bad probe never aborts the rest.
   await Promise.allSettled(keys.map(key => checkKeyHealth(key.id)));
+  updateDegradationState();
 
   console.log(`[Health] Check complete.`);
 }

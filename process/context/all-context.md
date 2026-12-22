@@ -104,3 +104,11 @@ Next step: Phase 1.4 (finish auth middleware repo filter).
 - No dynamic degradation / benchmark scoring yet
 - No dashboard polish yet (mobile, command-K)
 - No SaaS readiness (auth, billing, landing)
+
+## Upstream Sync & Token-Saving Update (2026-12-21, up to `freellmapi v0.16.80`)
+- Branch: `feat/upstream-sync-tokens-and-features`
+- Phase 1 (`4c9ff8e`): Synced 130+ providers, keyless defaults, dynamic model discovery, `.env` bulk import/export, `migrateV30UpstreamProviders` (Ed25519 catalog sync preserved).
+- Phase 2 (`2008bea`): Added fidelity-gated prompt compression, exact response cache, `Idempotency-Key`, quota header learning + org-scoped quota forecast, headroom ramp guardrails, weighted/least-remaining/round-robin key selection, `migrateV31TokenAndRoutingFeatures`.
+- Phase 3 (`be276aa`): Added `auto:race`, Gemini `/v1beta`, `/v1/moderations`, fallback retry budget, degradation mode, keyword routing rules, revocable `/v1/t/:token/*` URL tokens, `/api/logs`, `/api/backups`, `/livez`/`/readyz`, `node:sqlite` fallback, Ollama `/api/generate` + `/api/version`, Anthropic fusion, and 6 new MCP tools.
+- Phase 4: Added lazy `/rag`, `/compression`, `/logs` dashboard pages, dynamic 130+ provider catalog on Keys page, Arabic RTL (`ar.json`) with 100% 6-locale parity, updated OpenAPI + docs.
+- Invariant preserved: `server/src/lib/crypto.ts` untouched; existing migrations untouched (only V30 and V31 appended).

@@ -9,33 +9,135 @@ import type {
 import { proxyFetch } from '../lib/proxy.js';
 
 /** A provider HTTP error carrying the upstream status and, when the response
- *  included a Retry-After header, the parsed delay so the router can bench the
- *  key for at least that long. */
+ *  included a Retry-After header or stated delay in its body, the parsed delay
+ *  so the router can bench the key for at least that long. */
 export interface ProviderHttpError extends Error {
   status?: number;
   retryAfterMs?: number;
+  providerRejection?: 'upstream' | 'request' | 'model';
+  /** Explicit daily-window violation from structured upstream quota details. */
+  dailyQuotaExhausted?: boolean;
+  /** A 403 whose response gave a specific reason (not a bare "Forbidden"). */
+  forbiddenReason?: boolean;
 }
 
-/** Parse an HTTP `Retry-After` header (delta-seconds or an HTTP-date) into a
- *  millisecond delay. Returns undefined when absent or unparseable. */
-export function parseRetryAfterMs(value: string | null | undefined): number | undefined {
-  if (!value) return undefined;
-  const trimmed = value.trim();
-  if (/^\d+$/.test(trimmed)) return Number(trimmed) * 1000;
-  const when = Date.parse(trimmed);
-  if (!Number.isNaN(when)) return Math.max(0, when - Date.now());
+/** Upper bound on a provider-supplied back-off (24h). */
+const MAX_RETRY_AFTER_MS = 24 * 60 * 60 * 1000;
+
+const PROTOBUF_DURATION = /^(\d+(?:\.\d+)?)s$/;
+const PROSE_RETRY = /(?:try again|retry)\s+(?:in|after)\s+(\d+(?:\.\d+)?\s*[a-z]+(?:\s*\d+(?:\.\d+)?\s*[a-z]+)*)/i;
+const DURATION_PART = /(\d+(?:\.\d+)?)\s*([a-z]+)/gi;
+const UNIT_MS: Record<string, number> = {
+  ms: 1,
+  s: 1000, sec: 1000, secs: 1000, second: 1000, seconds: 1000,
+  m: 60_000, min: 60_000, mins: 60_000, minute: 60_000, minutes: 60_000,
+  h: 3_600_000, hour: 3_600_000, hours: 3_600_000,
+};
+
+function clampRetryMs(ms: number): number | undefined {
+  if (!Number.isFinite(ms) || ms < 0) return undefined;
+  return Math.min(ms, MAX_RETRY_AFTER_MS);
+}
+
+function safeStringify(value: unknown): string {
+  try { return JSON.stringify(value); } catch { return ''; }
+}
+
+function findStatedDelayMs(node: unknown, depth = 0): number | undefined {
+  if (depth > 6 || node === null || typeof node !== 'object') return undefined;
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = findStatedDelayMs(item, depth + 1);
+      if (found !== undefined) return found;
+    }
+    return undefined;
+  }
+  for (const [key, value] of Object.entries(node as Record<string, unknown>)) {
+    const normalized = key.toLowerCase().replace(/[_-]/g, '');
+    if (normalized === 'retrydelay' || normalized === 'retryafter' || normalized === 'retryafterseconds') {
+      if (typeof value === 'string') {
+        const trimmed = value.trim();
+        const duration = PROTOBUF_DURATION.exec(trimmed);
+        if (duration) return clampRetryMs(Number(duration[1]) * 1000);
+        if (/^\d+(?:\.\d+)?$/.test(trimmed)) return clampRetryMs(Number(trimmed) * 1000);
+      }
+      if (typeof value === 'number') return clampRetryMs(value * 1000);
+    }
+    const found = findStatedDelayMs(value, depth + 1);
+    if (found !== undefined) return found;
+  }
   return undefined;
 }
 
-/** Build an error for a non-OK upstream response, capturing the status and any
- *  Retry-After hint. Used by every provider adapter so the proxy can honor a
- *  provider's explicit back-off when it sets the cooldown. */
-export function providerHttpError(res: Response, message: string): ProviderHttpError {
+/** Parse a back-off stated inside a provider error body (e.g. google.rpc.RetryInfo
+ *  `retryDelay: "17s"`, `retry_after`, or prose `"try again in 1m26s"`). */
+export function parseStatedRetryMs(body: unknown): number | undefined {
+  if (body == null) return undefined;
+  if (typeof body !== 'string') {
+    const structured = findStatedDelayMs(body);
+    if (structured !== undefined) return structured;
+  }
+  const text = typeof body === 'string' ? body : safeStringify(body);
+  const prose = text ? PROSE_RETRY.exec(text) : null;
+  if (prose) {
+    let total: number | undefined;
+    for (const [, amount, unitName] of prose[1].matchAll(DURATION_PART)) {
+      const unit = UNIT_MS[unitName.toLowerCase()];
+      if (!unit) break;
+      total = (total ?? 0) + Number(amount) * unit;
+    }
+    if (total !== undefined) return clampRetryMs(total);
+  }
+  return undefined;
+}
+
+/** Parse an HTTP `Retry-After` header (delta-seconds or an HTTP-date) into a
+ *  millisecond delay, clamped to 24h. Returns undefined when absent or unparseable. */
+export function parseRetryAfterMs(value: string | null | undefined): number | undefined {
+  if (!value) return undefined;
+  const trimmed = value.trim();
+  if (/^\d+(?:\.\d+)?$/.test(trimmed)) return Math.min(Math.round(Number(trimmed) * 1000), MAX_RETRY_AFTER_MS);
+  const when = Date.parse(trimmed);
+  if (!Number.isNaN(when)) return Math.min(Math.max(0, when - Date.now()), MAX_RETRY_AFTER_MS);
+  return undefined;
+}
+
+function detectDailyQuotaInBody(body: unknown): boolean {
+  if (!body || typeof body !== 'object') return false;
+  const text = safeStringify(body).toLowerCase();
+  return text.includes('perday') || text.includes('per_day') || text.includes('daily quota')
+    || text.includes('tokens per day') || text.includes('requests per day');
+}
+
+/** Build an error for a non-OK upstream response, capturing status, Retry-After
+ *  header, and optional body retry delay / daily quota signals. */
+export function providerHttpError(res: Response, message: string, body?: unknown): ProviderHttpError {
   const err = new Error(message) as ProviderHttpError;
   err.status = res.status;
-  const retryAfterMs = parseRetryAfterMs(res.headers?.get('retry-after'));
+  const headerDelay = parseRetryAfterMs(res.headers?.get('retry-after'));
+  const bodyDelay = body !== undefined ? parseStatedRetryMs(body) : parseStatedRetryMs(message);
+  const retryAfterMs = headerDelay ?? bodyDelay;
   if (retryAfterMs !== undefined) err.retryAfterMs = retryAfterMs;
+  if (detectDailyQuotaInBody(body)) err.dailyQuotaExhausted = true;
+  if (res.status === 403 && message && !/^\s*(?:.*\s)?403(?::|\s+)?forbidden\s*$/i.test(message)) {
+    err.forbiddenReason = true;
+  }
   return err;
+}
+
+export interface QuotaProbeConfig {
+  url: string;
+  metric: string;
+  limitFields: string[];
+  remainingFields: string[];
+  notes?: string;
+}
+
+export interface QuotaProbeResult {
+  metric: string;
+  limit: number | null;
+  remaining: number | null;
+  notes?: string;
 }
 
 export interface CompletionOptions {
@@ -46,10 +148,44 @@ export interface CompletionOptions {
   tools?: ChatToolDefinition[];
   tool_choice?: ChatToolChoice;
   parallel_tool_calls?: boolean;
-  /** Per-call HTTP timeout override. Not part of the OpenAI wire format (it is
-   * stripped before the request body is built); used by the probe script so
-   * NVIDIA's 15-60s serverless cold starts don't read as failures. */
+  response_format?: { type: 'text' | 'json_object' | 'json_schema'; json_schema?: Record<string, unknown> };
+  seed?: number;
+  stop?: string | string[];
+  presence_penalty?: number;
+  frequency_penalty?: number;
+  reasoning_effort?: 'low' | 'medium' | 'high';
+  /** Per-call HTTP timeout override (stripped before sending upstream). */
   timeoutMs?: number;
+  /** External cancellation signal (used by auto:race and in-flight hedging). */
+  signal?: AbortSignal;
+  /** Optional quota observation context for rate-limit header learning. */
+  quotaContext?: { keyId?: number | null; orgId?: number };
+}
+
+export type ResponseHeaderObserver = (
+  res: Response,
+  ctx: { platform: Platform; modelId: string; keyId?: number | null; orgId?: number },
+) => void;
+
+let responseHeaderObserver: ResponseHeaderObserver | null = null;
+
+/** Register a global observer called on upstream provider responses (used by
+ *  services/provider-quota.ts to learn rate-limit ceilings from headers
+ *  without introducing an import cycle with providers/). */
+export function setResponseHeaderObserver(fn: ResponseHeaderObserver | null): void {
+  responseHeaderObserver = fn;
+}
+
+export function notifyResponseHeaders(
+  res: Response,
+  ctx: { platform: Platform; modelId: string; keyId?: number | null; orgId?: number },
+): void {
+  if (!responseHeaderObserver) return;
+  try {
+    responseHeaderObserver(res, ctx);
+  } catch {
+    // Never fail an inference call due to quota-header telemetry.
+  }
 }
 
 export abstract class BaseProvider {
@@ -60,6 +196,10 @@ export abstract class BaseProvider {
    * the platform "configured", and the provider omits the Authorization header
    * on outgoing requests. Defaults to false; set by subclasses. */
   keyless = false;
+  /** Optional metadata describing a balance/credits probe endpoint. */
+  quotaProbe?: QuotaProbeConfig;
+  /** Optional override for live model discovery base URL. */
+  get apiBaseUrl(): string | undefined { return undefined; }
 
   abstract chatCompletion(
     apiKey: string,
@@ -77,17 +217,34 @@ export abstract class BaseProvider {
 
   abstract validateKey(apiKey: string): Promise<boolean>;
 
+  /** Optional provider-balance probe (OpenRouter / SiliconFlow / etc.). */
+  async fetchQuota?(apiKey: string): Promise<QuotaProbeResult | null>;
+
   protected async fetchWithTimeout(
     url: string,
     init: RequestInit,
     timeoutMs = 15000,
+    externalSignal?: AbortSignal,
   ): Promise<Response> {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
+    const signal = externalSignal
+      ? (typeof AbortSignal.any === 'function'
+          ? AbortSignal.any([controller.signal, externalSignal])
+          : controller.signal)
+      : controller.signal;
+    const onExternalAbort = () => controller.abort(externalSignal?.reason);
+    if (externalSignal && typeof AbortSignal.any !== 'function') {
+      if (externalSignal.aborted) controller.abort(externalSignal.reason);
+      else externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
     try {
-      return await proxyFetch(url, { ...init, signal: controller.signal }, this.platform);
+      return await proxyFetch(url, { ...init, signal }, this.platform);
     } finally {
       clearTimeout(timeout);
+      if (externalSignal && typeof AbortSignal.any !== 'function') {
+        externalSignal.removeEventListener('abort', onExternalAbort);
+      }
     }
   }
 

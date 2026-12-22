@@ -3,13 +3,13 @@
   "thresholdPct": 5,
   "groups": {
     "js": {
-      "raw": 1382351,
-      "gzip": 405989,
-      "files": 1
+      "raw": 1473377,
+      "gzip": 432728,
+      "files": 4
     },
     "css": {
-      "raw": 95180,
-      "gzip": 15343,
+      "raw": 95863,
+      "gzip": 15447,
       "files": 1
     },
     "font": {
@@ -19,8 +19,8 @@
     }
   },
   "total": {
-    "raw": 1631207,
-    "gzip": 575213,
-    "files": 13
+    "raw": 1722916,
+    "gzip": 602056,
+    "files": 16
   }
 }

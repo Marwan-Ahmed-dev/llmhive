@@ -4,7 +4,7 @@ export const SITE = {
   title: 'llmhive — the definitive free LLM aggregator',
   titleTemplate: '%s · llmhive',
   description:
-    'One OpenAI-compatible endpoint. 36 free LLM providers. 472 free models. ~723B tokens/day. Smart routing, automatic fallbacks, and zero per-key juggling. Open source. Self-host in 60 seconds.',
+    'One OpenAI-compatible endpoint. 147 provider adapters. 467 pre-seeded models. Prompt compression, exact + semantic caching, auto:race, RAG, multi-org encryption & Arabic RTL. Open source.',
   url: 'https://llmhive.dev',
   ogImage: '/og-default.png',
   locale: 'en-US',
@@ -12,15 +12,15 @@ export const SITE = {
   github: 'https://github.com/Marwan-Ahmed-dev/llmhive',
   docs: 'https://github.com/Marwan-Ahmed-dev/llmhive#readme',
   version: '0.2.1',
-  releaseDate: '2026-07-29',
+  releaseDate: '2026-12-22',
   // Headlines used by the landing page
   tagline: 'One endpoint. Every free LLM. Zero juggling.',
   // Stats — update from the live catalog each release
   stats: {
-    providers: 36,
-    models: 472,
+    providers: 147,
+    models: 467,
     tokensPerDay: '~723B',
-    enabledFreeModels: 472,
+    enabledFreeModels: 467,
   },
 } as const;
 

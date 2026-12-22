@@ -39,7 +39,7 @@ const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes
           class="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)]/60 px-3 py-1 text-xs font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
         >
           <span class="inline-block h-1.5 w-1.5 rounded-full bg-[var(--color-accent-500)]" aria-hidden="true"></span>
-          v{SITE.version} · 36 providers, 472 models, ~723B tokens/day
+          v{SITE.version} · {SITE.stats.providers} providers, {SITE.stats.models} models, {SITE.stats.tokensPerDay} tokens/day
         </a>
 
         <h1
@@ -54,8 +54,8 @@ const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes
         </h1>
 
         <p class="mt-6 text-lg text-[var(--fg-muted)] text-pretty lg:text-xl">
-          llmhive aggregates <strong class="text-[var(--fg)] font-semibold">36 free LLM providers</strong> behind a single OpenAI-compatible API.
-          Smart routing, automatic fallbacks, and zero per-key juggling.
+          llmhive aggregates <strong class="text-[var(--fg)] font-semibold">{SITE.stats.providers} provider adapters</strong> behind a single OpenAI-compatible API.
+          Smart routing, compression, caching, and automatic fallbacks.
           <strong class="text-[var(--fg)] font-semibold">Open source. Self-host in 60 seconds.</strong>
         </p>
 
@@ -123,7 +123,7 @@ const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes
   <section class="border-y border-[var(--border)] bg-[var(--bg-muted)]/30">
     <div class="container-page py-10">
       <p class="text-center text-sm font-medium uppercase tracking-wider text-[var(--fg-subtle)]">
-        One endpoint · 36 providers · 472 free models · ~723B tokens/day
+        One endpoint · {SITE.stats.providers} providers · {SITE.stats.models} enabled models · {SITE.stats.tokensPerDay} tokens/day
       </p>
       <div class="mt-6 grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {highlightedProviders.map((p) => (
@@ -315,23 +315,23 @@ const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes
             ~723 billion tokens/day of theoretical free inference.
           </h2>
           <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
-            Stack the free tiers of 36 providers and you can do real work — not just toy demos.
+            Stack the free tiers of {SITE.stats.providers} providers and you can do real work — not just toy demos.
             The /api/analytics/free-tokens endpoint computes your per-day share in real time.
           </p>
           <a href="/providers" class="btn-primary mt-6">
             <Icon name="layers" size={16} />
-            See all 36 providers
+            See all {SITE.stats.providers} providers
           </a>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="card">
-            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">36</p>
-            <p class="mt-1 text-sm text-[var(--fg-muted)]">Free LLM providers</p>
+            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">{SITE.stats.providers}</p>
+            <p class="mt-1 text-sm text-[var(--fg-muted)]">Provider adapters</p>
           </div>
           <div class="card">
-            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">472</p>
-            <p class="mt-1 text-sm text-[var(--fg-muted)]">Free models today</p>
+            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">{SITE.stats.models}</p>
+            <p class="mt-1 text-sm text-[var(--fg-muted)]">Enabled pre-seeded models</p>
           </div>
           <div class="card">
             <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">~723B</p>

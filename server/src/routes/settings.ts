@@ -4,8 +4,48 @@ import { getUnifiedApiKey, regenerateUnifiedKey, getSetting, setSetting } from '
 import { applyProxyUrl, applyProxyEnabled, applyProxyBypass, isProxyActive, getProxyUrl, isProxyEnabled, getProxyBypassPlatforms } from '../lib/proxy.js';
 import { getSavedFusionConfig, setSavedFusionConfig, savedFusionConfigSchema, getFusionMaxK } from '../services/fusion.js';
 import { isPiiRedactionEnabled, setPiiRedactionEnabled } from '../lib/pii-redaction.js';
+import { HEADROOM_FLOOR, HEADROOM_RAMP_START } from '../services/scoring.js';
+import { compressionSettingsRouter } from './compression.js';
+import { cacheSettingsRouter } from './cache.js';
 
 export const settingsRouter = Router();
+
+settingsRouter.use('/compression', compressionSettingsRouter);
+settingsRouter.use('/cache', cacheSettingsRouter);
+
+// Tunable headroom guardrail thresholds (upstream #899/#989).
+settingsRouter.get('/headroom', (_req: Request, res: Response) => {
+  const rampStart = Number(getSetting('routing_headroom_ramp_start'));
+  const floor = Number(getSetting('routing_headroom_floor'));
+  res.json({
+    rampStart: Number.isFinite(rampStart) && rampStart > 0 && rampStart <= 1 ? rampStart : HEADROOM_RAMP_START,
+    floor: Number.isFinite(floor) && floor >= 0 && floor <= 1 ? floor : HEADROOM_FLOOR,
+  });
+});
+
+settingsRouter.put('/headroom', (req: Request, res: Response) => {
+  const { rampStart, floor } = req.body as { rampStart?: unknown; floor?: unknown };
+  if (rampStart !== undefined) {
+    if (typeof rampStart !== 'number' || !Number.isFinite(rampStart) || rampStart <= 0 || rampStart > 1) {
+      res.status(400).json({ error: { message: 'rampStart must be a number in (0, 1]' } });
+      return;
+    }
+    setSetting('routing_headroom_ramp_start', String(rampStart));
+  }
+  if (floor !== undefined) {
+    if (typeof floor !== 'number' || !Number.isFinite(floor) || floor < 0 || floor > 1) {
+      res.status(400).json({ error: { message: 'floor must be a number in [0, 1]' } });
+      return;
+    }
+    setSetting('routing_headroom_floor', String(floor));
+  }
+  const rs = Number(getSetting('routing_headroom_ramp_start'));
+  const fl = Number(getSetting('routing_headroom_floor'));
+  res.json({
+    rampStart: Number.isFinite(rs) && rs > 0 && rs <= 1 ? rs : HEADROOM_RAMP_START,
+    floor: Number.isFinite(fl) && fl >= 0 && fl <= 1 ? fl : HEADROOM_FLOOR,
+  });
+});
 
 // Opt-in PII redaction (Phase 3.6). Default off. Scoped to the caller's org.
 settingsRouter.get('/pii-redaction', (req: Request, res: Response) => {

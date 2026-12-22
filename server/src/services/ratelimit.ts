@@ -740,3 +740,124 @@ export function getRateLimitStatus(
   if (contention !== null) status.sharedContention = contention;
   return status;
 }
+
+/** Lightweight synchronous check of live in-memory RPM/RPD/TPM/TPD window
+ *  utilization [0..1] for headroom scoring (zero DB I/O). Returns the highest
+ *  utilization fraction across active keys and configured limits, or 0 when
+ *  unused or no limits are defined. */
+export function getMaxRateWindowUtilization(
+  platform: string,
+  modelId: string,
+  limits: { rpm: number | null; rpd: number | null; tpm: number | null; tpd: number | null },
+): number {
+  const hasAny = (limits.rpm != null && limits.rpm > 0)
+    || (limits.rpd != null && limits.rpd > 0)
+    || (limits.tpm != null && limits.tpm > 0)
+    || (limits.tpd != null && limits.tpd > 0);
+  if (!hasAny) return 0;
+
+  const prefix = `${platform}:${modelId}:`;
+  const now = Date.now();
+  const minCutoff = now - MINUTE;
+  const dayCutoff = now - DAY;
+  let peak = 0;
+
+  for (const [k, w] of windows) {
+    if (!k.startsWith(prefix)) continue;
+    if (k.endsWith(':request')) {
+      if (limits.rpm != null && limits.rpm > 0) {
+        let cnt = 0;
+        for (const ts of w.timestamps) if (ts > minCutoff) cnt++;
+        peak = Math.max(peak, Math.min(1, cnt / limits.rpm));
+      }
+      if (limits.rpd != null && limits.rpd > 0) {
+        let cnt = 0;
+        for (const ts of w.timestamps) if (ts > dayCutoff) cnt++;
+        peak = Math.max(peak, Math.min(1, cnt / limits.rpd));
+      }
+    } else if (k.endsWith(':tokens')) {
+      if (limits.tpm != null && limits.tpm > 0) {
+        let sum = 0;
+        for (const entry of w.tokenTimestamps) if (entry.ts > minCutoff) sum += entry.tokens;
+        peak = Math.max(peak, Math.min(1, sum / limits.tpm));
+      }
+      if (limits.tpd != null && limits.tpd > 0) {
+        let sum = 0;
+        for (const entry of w.tokenTimestamps) if (entry.ts > dayCutoff) sum += entry.tokens;
+        peak = Math.max(peak, Math.min(1, sum / limits.tpd));
+      }
+    }
+  }
+  return peak;
+}
+
+// ── Upstream #2497: 402-streak 24h key benching ─────────────────────────────
+const KEY_402_STREAK_THRESHOLD = 2;
+const KEY_402_BENCH_MS = DAY;
+const key402Streaks = new Map<string, number>();
+const key402BenchUntil = new Map<string, number>();
+
+export function recordKey402Streak(platform: string, keyId: number, now = Date.now()): boolean {
+  const k = `${platform}:${keyId}`;
+  const next = (key402Streaks.get(k) ?? 0) + 1;
+  key402Streaks.set(k, next);
+  if (next >= KEY_402_STREAK_THRESHOLD) {
+    key402BenchUntil.set(k, now + KEY_402_BENCH_MS);
+    return true;
+  }
+  return false;
+}
+
+export function resetKey402Streak(platform: string, keyId: number): void {
+  const k = `${platform}:${keyId}`;
+  key402Streaks.delete(k);
+  key402BenchUntil.delete(k);
+}
+
+export function isKeyBenched402(platform: string, keyId: number, now = Date.now()): boolean {
+  const k = `${platform}:${keyId}`;
+  const until = key402BenchUntil.get(k);
+  if (!until) return false;
+  if (now >= until) {
+    key402BenchUntil.delete(k);
+    key402Streaks.delete(k);
+    return false;
+  }
+  return true;
+}
+
+// ── Upstream #2435: repeated 404 24h route benching ─────────────────────────
+const MODEL_404_THRESHOLD = 2;
+const MODEL_404_BENCH_MS = DAY;
+const model404Hits = new Map<string, number>();
+const model404BenchUntil = new Map<string, number>();
+
+export function recordModel404Hit(platform: string, modelId: string, now = Date.now()): boolean {
+  const k = `${platform}:${modelId}`;
+  const next = (model404Hits.get(k) ?? 0) + 1;
+  model404Hits.set(k, next);
+  if (next >= MODEL_404_THRESHOLD) {
+    model404BenchUntil.set(k, now + MODEL_404_BENCH_MS);
+    return true;
+  }
+  return false;
+}
+
+export function isModel404Benched(platform: string, modelId: string, now = Date.now()): boolean {
+  const k = `${platform}:${modelId}`;
+  const until = model404BenchUntil.get(k);
+  if (!until) return false;
+  if (now >= until) {
+    model404BenchUntil.delete(k);
+    model404Hits.delete(k);
+    return false;
+  }
+  return true;
+}
+
+export function __resetBenchStateForTests(): void {
+  key402Streaks.clear();
+  key402BenchUntil.clear();
+  model404Hits.clear();
+  model404BenchUntil.clear();
+}

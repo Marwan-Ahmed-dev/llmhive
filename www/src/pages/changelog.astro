@@ -16,6 +16,13 @@ interface Entry {
 
 const entries: Entry[] = [
   {
+    date: '2026-12-22',
+    title: 'Upstream freellmapi v0.16.80 sync, token-saving pipeline & Arabic RTL',
+    body: 'Expanded to 147 registered provider adapters (12 keyless) and 467 pre-seeded models. Added fidelity-gated prompt compression, exact response cache, Idempotency-Key replay, quota-header learning & forecast, auto:race parallel racing, per-key weighted/headroom routing, keyword rules, Gemini /v1beta, /v1/moderations, Ollama /api/generate & /api/version, revocable /v1/t/:token/* URL tokens, redacted logs, encrypted backups, node:sqlite fallback, 6 new read-only MCP tools, lazy /rag /compression /logs dashboard pages, and full Arabic RTL with 100% 6-locale parity (573 keys).',
+    tag: 'feature',
+    scope: 'Major',
+  },
+  {
     date: '2026-07-29',
     title: 'Cross-encoder re-ranker (Jina Rerank)',
     body: '/v1/rag/answer now supports an opt-in cross-encoder re-ranker for higher precision. The free, fast overlap heuristic stays the default. Never throws — falls through to overlap on any failure.',

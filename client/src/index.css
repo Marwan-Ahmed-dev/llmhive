@@ -177,6 +177,7 @@
     .aurora-bg {
         position: relative;
         isolation: isolate;
+        overflow: hidden;
     }
     .aurora-bg::before {
         content: '';

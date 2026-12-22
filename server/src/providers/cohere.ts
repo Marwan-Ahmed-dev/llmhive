@@ -3,7 +3,7 @@ import type {
   ChatCompletionResponse,
   ChatCompletionChunk,
 } from '@freellmapi/shared/types.js';
-import { BaseProvider, providerHttpError, type CompletionOptions } from './base.js';
+import { BaseProvider, providerHttpError, notifyResponseHeaders, type CompletionOptions } from './base.js';
 import { flattenMessageContent } from '../lib/content.js';
 
 const API_BASE = 'https://api.cohere.ai/compatibility/v1';
@@ -11,6 +11,10 @@ const API_BASE = 'https://api.cohere.ai/compatibility/v1';
 export class CohereProvider extends BaseProvider {
   readonly platform = 'cohere' as const;
   readonly name = 'Cohere';
+
+  override get apiBaseUrl(): string {
+    return API_BASE;
+  }
 
   async chatCompletion(
     apiKey: string,
@@ -35,11 +39,18 @@ export class CohereProvider extends BaseProvider {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
+    }, options?.timeoutMs ?? 15000, options?.signal);
+
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw providerHttpError(res, `Cohere API error ${res.status}: ${(err as any).error?.message ?? res.statusText}`);
+      throw providerHttpError(res, `Cohere API error ${res.status}: ${(err as any).error?.message ?? res.statusText}`, err);
     }
 
     const data = await res.json() as ChatCompletionResponse;
@@ -71,11 +82,18 @@ export class CohereProvider extends BaseProvider {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),
+    }, options?.timeoutMs ?? 15000, options?.signal);
+
+    notifyResponseHeaders(res, {
+      platform: this.platform,
+      modelId,
+      keyId: options?.quotaContext?.keyId,
+      orgId: options?.quotaContext?.orgId,
     });
 
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
-      throw providerHttpError(res, `Cohere API error ${res.status}: ${(err as any).error?.message ?? res.statusText}`);
+      throw providerHttpError(res, `Cohere API error ${res.status}: ${(err as any).error?.message ?? res.statusText}`, err);
     }
 
     yield* this.readSseStream(res);
