@@ -265,4 +265,79 @@ export const FEATURES: Feature[] = [
     ],
     category: 'platform',
   },
+  {
+    id: 'compression-cache',
+    title: 'Prompt compression & exact cache',
+    tagline: 'Stretch every free-tier token further.',
+    description:
+      'Five toggleable compression engines behind a fidelity gate shrink redundant prompts before routing. Combined with exact response caching and Idempotency-Key replay, duplicate calls cost zero upstream tokens.',
+    icon: 'sparkles',
+    highlights: [
+      '5 engines: whitespace, dedup, JSON, tool output, boilerplate',
+      'Fidelity & min-savings guardrails with live preview (/compression)',
+      'Exact response cache (X-Cache: HIT) + cache controls',
+      'Idempotency-Key deduplication & replay',
+    ],
+    category: 'platform',
+  },
+  {
+    id: 'auto-race-routing',
+    title: 'auto:race & weighted headroom routing',
+    tagline: 'Lowest tail latency without burning quotas.',
+    description:
+      'Speculative auto:race fans out to healthy top models in parallel and cancels slower losers on first valid reply. Per-key weights, headroom ramp guardrails, degradation mode, and regex keyword rules keep routing predictable.',
+    icon: 'zap',
+    highlights: [
+      'auto:race speculative first-valid-wins strategy',
+      'auto | weighted | least-remaining | round-robin key selection',
+      'Configurable quota headroom ramp & floor',
+      'Regex keyword routing rules per profile',
+    ],
+    category: 'routing',
+  },
+  {
+    id: 'gemini-moderations',
+    title: 'Gemini v1beta, Moderations & Ollama generate',
+    tagline: 'Speak every major LLM wire format.',
+    description:
+      'Drop-in Gemini /v1beta compatibility (Bearer, x-goog-api-key, or ?key=), OpenAI /v1/moderations, Ollama /api/generate & /api/version, and Anthropic fusion synthesis behind the same router.',
+    icon: 'plug',
+    highlights: [
+      'GET /v1beta/models + :generateContent / :streamGenerateContent / :countTokens',
+      'POST /v1/moderations content safety endpoint',
+      'POST /api/generate (JSON + NDJSON) & GET /api/version',
+      'Dynamic model discovery & 147 provider adapters',
+    ],
+    category: 'developer',
+  },
+  {
+    id: 'ops-security',
+    title: 'Logs, encrypted backups & URL tokens',
+    tagline: 'Safe operations for self-hosted teams.',
+    description:
+      'Inspect secret-redacted server logs, export/restore HKDF-encrypted org backup envelopes, and mint revocable /v1/t/:token/* URLs for tools that cannot send custom Authorization headers.',
+    icon: 'lock',
+    highlights: [
+      'Redacted server logs (/api/logs) with level & text filters',
+      'Org-scoped encrypted backups (/api/backups, owner/admin RBAC)',
+      'Revocable /v1/t/:token/* proxy URL tokens',
+      '/livez & /readyz probes + node:sqlite fallback',
+    ],
+    category: 'multi-user',
+  },
+  {
+    id: 'arabic-rtl',
+    title: 'Arabic RTL & 6-locale dashboard',
+    tagline: 'Native right-to-left UX with 100% key parity.',
+    description:
+      'The React + Vite dashboard ships full Arabic RTL support (automatic dir="rtl" lang="ar" with logical CSS layout) and 573 parity-checked keys across English, Arabic, Simplified Chinese, French, Spanish, and Brazilian Portuguese.',
+    icon: 'globe',
+    highlights: [
+      'Full Arabic translation (ar.json) with logical RTL sidebar/topbar',
+      '573 keys verified at 100% parity across 6 locales',
+      'Dedicated /rag, /compression, and /logs pages',
+      'Lazy-loaded chunks guarded by bundle-size budget',
+    ],
+    category: 'developer',
+  },
 ];

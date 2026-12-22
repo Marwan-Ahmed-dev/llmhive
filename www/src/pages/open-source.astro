@@ -10,10 +10,10 @@ import { SITE } from '../consts';
 const stats = [
   { label: 'License', value: 'MIT' },
   { label: 'Stars', value: '~14k', href: SITE.github },
-  { label: 'Providers', value: '36' },
-  { label: 'Models', value: '472' },
-  { label: 'Tests', value: '963' },
-  { label: 'Commits / week', value: '~15' },
+  { label: 'Providers', value: '147' },
+  { label: 'Models', value: '467' },
+  { label: 'Tests', value: '1,172' },
+  { label: 'Locales', value: '6 + RTL' },
 ];
 
 const principles = [
@@ -47,15 +47,14 @@ const roadmap: { status: Status; label: string; date: string }[] = [
   { status: 'done', label: 'Provider health + self-healing', date: '2026-07' },
   { status: 'done', label: 'Audio (TTS + STT + keyless edge-tts)', date: '2026-07' },
   { status: 'done', label: 'Web search + RAG v2 + cross-encoder re-ranker', date: '2026-07' },
-  { status: 'done', label: 'MCP server + CLI', date: '2026-07' },
+  { status: 'done', label: 'MCP server (HTTP + SSE + 8 tools) + CLI', date: '2026-12' },
   { status: 'done', label: 'Free-tier benchmark + /v1/leaderboard', date: '2026-07' },
-  { status: 'in-progress', label: 'GET /mcp streamable-HTTP SSE', date: '2026-08' },
-  { status: 'planned', label: 'SAML SSO + audit log retention > 1 year', date: '2026-Q3' },
-  { status: 'planned', label: 'C7 auto:race (speculative parallel)', date: '2026-Q3' },
-  { status: 'planned', label: 'PII redaction middleware', date: '2026-Q3' },
-  { status: 'planned', label: 'One-click deploys (Railway, Fly.io, Render, Northflank)', date: '2026-Q3' },
-  { status: 'planned', label: 'E2E tests with Playwright', date: '2026-Q4' },
-  { status: 'planned', label: 'Public docs site (Astro at llmhive.dev)', date: '2026-Q4' },
+  { status: 'done', label: 'PII redaction middleware (opt-in)', date: '2026-12' },
+  { status: 'done', label: 'One-click deploy templates (Railway, Fly.io, Render, Oracle)', date: '2026-11' },
+  { status: 'done', label: 'Playwright E2E suite + bundle size guard', date: '2026-11' },
+  { status: 'done', label: 'Public docs site (Astro)', date: '2026-11' },
+  { status: 'done', label: 'Upstream freellmapi v0.16.80 sync (147 providers, compression, cache, auto:race, Gemini v1beta, logs/backups, Arabic RTL)', date: '2026-12' },
+  { status: 'planned', label: 'SAML SSO + audit log retention > 1 year', date: '2027-Q1' },
 ];
 
 const dotClass = (s: Status) => {
