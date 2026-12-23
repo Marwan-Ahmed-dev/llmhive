@@ -1,6 +1,6 @@
 services:
   freellmapi:
-    image: ghcr.io/tashfeenahmed/freellmapi:latest
+    image: ghcr.io/marwan-ahmed-dev/freellmapi:latest
     build:
       context: .
       dockerfile: Dockerfile
