@@ -41,8 +41,8 @@ const totalModels = PROVIDERS.reduce((sum, p) => sum + p.models, 0);
         <p class="mt-1 text-sm text-[var(--fg-muted)]">enabled free models</p>
       </div>
       <div class="card flex flex-col items-center text-center">
-        <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">~723B</p>
-        <p class="mt-1 text-sm text-[var(--fg-muted)]">tokens / day theoretical</p>
+        <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">{SITE.stats.tokensPerMonth}</p>
+        <p class="mt-1 text-sm text-[var(--fg-muted)]">est. tokens / month</p>
       </div>
       <div class="card flex flex-col items-center text-center">
         <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">$0</p>

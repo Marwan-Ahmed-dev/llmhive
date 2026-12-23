@@ -59,10 +59,13 @@ private again.
 
 ---
 
-## Fly.io — recommended (free, actually 24/7)
+## Fly.io — recommended (free allowance, actually 24/7)
 
-Fly's free allowance covers a 256 MB shared-cpu machine plus a 1 GB
-persistent volume. llmhive idles at ~40 MB, so this is comfortable.
+As of November 2026, Fly.io's Free plan includes a **$1 one-time credit (7 days)**
+without a card, and **$5/month in usage credit** once a card is added (up to 3
+machines). A 256 MB `shared-cpu-1x` machine (~$2.19/mo) plus a 1 GB persistent
+volume fits comfortably inside the monthly credit. llmhive idles at ~40 MB, so
+this stays free and always on.
 
 ```bash
 # 1. install the CLI and authenticate
@@ -220,10 +223,39 @@ Caddy needs port 80/443 open in the security rule too.
 ### Update later
 
 ```bash
-sudo docker pull ghcr.io/marwan-ahmed-dev/llmhive:latest
+sudo docker pull ghcr.io/marwan-ahmed-dev/freellmapi:latest
 sudo docker stop llmhive && sudo docker rm llmhive
 # re-run the docker run command above
 ```
+
+---
+
+## Google Cloud Compute Engine (`e2-micro` Always Free)
+
+Google Cloud's Always Free tier includes one **`e2-micro` VM** (`2` shared vCPU,
+`1 GB` RAM) plus **30 GB** standard persistent disk in `us-west1`, `us-central1`,
+or `us-east1`. Card verification is required, and it stays free as long as you
+stay inside the Always Free quota.
+
+```bash
+# On the e2-micro VM (Ubuntu 24.04 / Debian 12)
+curl -fsSL https://raw.githubusercontent.com/Marwan-Ahmed-dev/llmhive/main/scripts/install.sh | bash
+```
+
+Add HTTPS with Caddy or a Cloudflare Tunnel if exposing it publicly.
+
+---
+
+## Zero-card self-hosting (Cloudflare Tunnel + Android / Raspberry Pi)
+
+If you do not want to attach a credit card to a cloud provider, run llmhive
+locally and optionally expose it securely over HTTPS via **Cloudflare Tunnel**
+(`cloudflared`) without opening router ports:
+
+- **Android phone / tablet (Termux):** see [docs/termux.md](../docs/termux.md) for
+  the native Node setup, `better-sqlite3` workaround, and wake-lock settings.
+- **Raspberry Pi / mini PC:** run `scripts/install.sh` (Node 20+ or Docker Compose),
+  then bind `cloudflared tunnel` to `http://127.0.0.1:3001`.
 
 ---
 
@@ -251,16 +283,19 @@ API key.
 
 ---
 
-## Which one should you pick?
+## Which one should you pick? (2026 summary)
 
-| | Cost | 24/7? | Setup | Notes |
-|---|---|---|---|---|
-| **Fly.io** | Free (allowance) | ✅ Yes | ~10 min | Best default. Persistent volume included. |
-| **Oracle Always Free** | Free forever | ✅ Yes | ~45 min | Most generous, most manual. No credit card charge, ever. |
-| **Railway** | ~$5/mo credit | ✅ (`sleepApplication: false`) | ~5 min | Easiest UI. |
-| **Render free** | Free | ❌ Sleeps after ~15 min | ~5 min | Fine for trying it out, not for always-on. |
-| **Any $4 VPS** (Hetzner/Contabo) | ~$4/mo | ✅ Yes | ~15 min | Most predictable. Zero free-tier games. |
+| Platform | Cost | Card? | Persistent disk? | 24/7? | Notes |
+|---|---|---|---|---|---|
+| **Oracle Always Free** | Free forever | Yes (verify) | ✅ 200 GB block | ✅ Yes | Best free 24/7 option (Arm A1 up to 4 OCPU / 24 GB RAM). Watch regional capacity limits and occasional idle reclamation. |
+| **GCP `e2-micro` Always Free** | Free forever | Yes (verify) | ✅ 30 GB disk | ✅ Yes | Always-on VM in `us-west1`, `us-central1`, or `us-east1`. |
+| **Fly.io Free plan** | `$1` (7d) no card / `$5/mo` credit w/ card | Optional | ✅ 1 GB volume fits | ✅ Yes | Updated Nov 2026. `shared-cpu-1x` 256 MB (~`$2.19/mo`) + volume stays under `$5/mo`. |
+| **Render free** | Free (750 hrs/mo) | No | ❌ Ephemeral disk | ❌ Sleeps after 15 min | Cold starts 30–60s; SQLite DB wiped on redeploy/restart. Testing only. |
+| **Koyeb free** | Free (1× 512 MB) | Varies | ❌ No volumes | ❌ Sleeps after 1h | Good for stateless tests only. |
+| **Railway free** | `$5` trial / `$1–$5/mo` credit | Varies | ✅ Paid volume | ⚠️ Credit-limited | Easiest UI; check current trial credit terms. |
+| **SnapDeploy / Back4app** | Free tier | No | ❌ Ephemeral | ❌ Auto-sleeps | SnapDeploy 100 hrs/mo (60–90s wake); Back4app 0.25 CPU / 256 MB. |
+| **Termux / Raspberry Pi + CF Tunnel** | `$0` (your hardware) | No | ✅ Local storage | ✅ Yes | Best zero-card 24/7 option. |
 
-If the answer to "can I run this 24 hours without my laptop on?" is
-yes, take **Fly.io** (easiest) or **Oracle Always Free** (free
-forever, no expiry).
+> **Note:** Hugging Face Docker/Gradio Spaces require a paid plan as of December 2026. For a no-headache paid alternative, any ~$4/mo VPS (Hetzner/Contabo) gives predictable RAM, persistent disk, and zero free-tier surprises.
+
+If you want genuinely free 24/7 cloud hosting with persistent SQLite storage, pick **Oracle Always Free** (forever, largest VM), **GCP `e2-micro` Always Free**, or **Fly.io** (easiest CLI with `$5/mo` credit).

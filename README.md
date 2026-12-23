@@ -9,6 +9,7 @@ Aggregate free-tier and custom LLM providers behind a single unified endpoint �
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](./LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 [![Node](https://img.shields.io/badge/Node-20%2B-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Est. Tokens](https://img.shields.io/badge/est.%20tokens-~25B%2B%2Fmonth-7c3aed)](#estimated-free-tier-token-capacity)
 [![Tests](https://img.shields.io/badge/tests-1%2C172%20passing-0d9488)](#contributing)
 [![Locales](https://img.shields.io/badge/i18n-6%20locales%20%2B%20Arabic%20RTL-0ea5e9)](#screenshots)
 
@@ -21,11 +22,14 @@ Aggregate free-tier and custom LLM providers behind a single unified endpoint �
 ## Contents
 
 - [Why llmhive](#why-llmhive)
+- [Estimated free-tier token capacity](#estimated-free-tier-token-capacity)
 - [Supported providers](#supported-providers)
 - [Features](#features)
 - [Not yet supported](#not-yet-supported)
 - [Quick start](#quick-start)
 - [Docker & cloud deployment](#docker)
+- [Free cloud hosting (2026)](#free-cloud-hosting-2026)
+- [Automatic update notifications](#automatic-update-notifications)
 - [Desktop app](#desktop-app)
 - [Live catalog (Ed25519-signed)](#live-catalog)
 - [Using the API](#using-the-api)
@@ -46,6 +50,35 @@ Every major AI provider offers a free tier or trial quota — a few million toke
 - **467 enabled / 478 total pre-seeded models** with live Ed25519-signed catalog sync and per-key dynamic model discovery.
 - **More effective tokens from every quota** via fidelity-gated prompt compression, exact + semantic response caching, `Idempotency-Key` replay, `auto:split` token arbitrage, and quota-header headroom routing.
 - **Full operator dashboard** with RAG & web answers, compression/cache controls, redacted server logs, encrypted backups, revocable URL tokens, and **Arabic RTL** alongside 5 other locales.
+
+## Estimated free-tier token capacity
+
+Measured directly from the pre-seeded catalog (**467 enabled models** across **147 registered provider adapters**) using `min(rpm × tokensPerReq × 1440, rpd × tokensPerReq, tpd) × 30`:
+
+| Assumption | Daily estimate | Monthly estimate | Notes |
+| --- | --- | --- | --- |
+| **Conservative** (`60 tok/req`, matches `GET /api/analytics/free-tokens`) | **~835M tokens/day** | **~25.05B tokens/month** | Exact sum: `835,132,720 / day`, `25,053,981,600 / mo` |
+| **Typical chat** (`500 tok/req`) | **~6.81B tokens/day** | **~204.33B tokens/month** | Realistic midpoint for short–medium prompts & replies |
+| **Documented budget labels only** (`monthly_token_budget`, 136/467 models set) | — | **~1.96B tokens/month** | Only counts models with explicit vendor monthly token strings |
+
+Top contributors (conservative `60 tok/req`, 30-day total):
+
+| Platform | Est. tokens / month |
+| --- | --- |
+| `nvidia` | ~12,545.3M |
+| `cloudflare` | ~2,255.0M |
+| `llm7` | ~1,503.4M |
+| `aion-labs` | ~933.1M |
+| `xai` | ~777.6M |
+| `dashscope` | ~777.6M |
+| `zhipu` | ~682.1M |
+| `ollama` | ~466.6M |
+| `agnes` | ~388.8M |
+| `google` | ~314.8M |
+| `github` | ~311.2M |
+| `siliconflow` | ~311.0M |
+
+> Real usable capacity depends on which provider keys you connect, per-account rate limits, and daily UTC resets. Prompt compression, exact + semantic caching, and `Idempotency-Key` replay stretch that allowance further. Inspect live numbers anytime via **`GET /api/free-tier`** and **`GET /api/analytics/free-tokens`**.
 
 ## Supported providers
 
@@ -106,6 +139,26 @@ Use **`GET /api/keys/platforms`** (or the **Keys** page catalog browser) to sear
 
 ## Quick start
 
+### One-command download & update (recommended)
+
+**Linux / macOS / WSL** (auto-picks Node.js 20+ or Docker Compose, generates `.env` + `ENCRYPTION_KEY`, and preserves them when re-run to update):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Marwan-Ahmed-dev/llmhive/main/scripts/install.sh | bash
+# Or install/update and start immediately:
+curl -fsSL https://raw.githubusercontent.com/Marwan-Ahmed-dev/llmhive/main/scripts/install.sh | bash -s -- --start
+```
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/Marwan-Ahmed-dev/llmhive/main/scripts/install.ps1 | iex
+# Or install/update and start immediately:
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/Marwan-Ahmed-dev/llmhive/main/scripts/install.ps1))) -Start
+```
+
+> Re-run the exact same command anytime to pull the latest code and rebuild without losing your `.env` or SQLite database. Legacy `docs/install.sh` links also forward here.
+
 ### Local development
 
 **Prerequisites:** Node.js 20+ (Node 22 recommended), npm.
@@ -148,11 +201,33 @@ docker compose logs -f
 
 By default the container binds `127.0.0.1`. On a trusted LAN, pass `HOST_BIND=0.0.0.0 docker compose up -d`. More Docker recipes live in [docker/README.md](./docker/README.md).
 
-### Run it 24/7 in the cloud
+## Free cloud hosting (2026)
 
-Deployment templates and walkthroughs for **Fly.io**, **Railway**, **Render**, and **Oracle Cloud Always Free** live in **[deploy/README.md](./deploy/README.md)**.
+llmhive idles at **~40 MB RAM** and needs a **persistent disk** for its SQLite database (`/app/server/data/freeapi.db`). Current free options verified in December 2026:
+
+| Host | Free tier | Card? | Persistent disk? | 24/7? | Notes |
+| --- | --- | --- | --- | --- | --- |
+| **Oracle Cloud Always Free** | Arm Ampere A1 (up to 4 OCPU / 24 GB RAM), 200 GB storage | Yes (verify) | ✅ Yes | ✅ Yes | Best genuinely free 24/7 forever option (watch regional capacity & idle reclamation) |
+| **Google Cloud `e2-micro`** | 2 shared vCPU / 1 GB RAM, 30 GB disk (`us-west1`/`us-central1`/`us-east1`) | Yes (verify) | ✅ Yes | ✅ Yes | Always-on free VM inside Always Free quota |
+| **Fly.io Free plan** | `$1` (7d) no card / **`$5/mo` usage credit w/ card** | Optional | ✅ 1 GB volume fits | ✅ Yes | Updated Nov 2026; `shared-cpu-1x` 256 MB (~`$2.19/mo`) + volume stays free |
+| **Railway free** | `$5` trial / `$1–$5/mo` credit | Varies | ✅ Paid volume | ⚠️ Credit-limited | Easiest UI; check current trial terms |
+| **Render free** | 750 hrs/mo, 512 MB RAM | No | ❌ Ephemeral | ❌ Sleeps after 15m | Cold starts 30–60s; SQLite wiped on redeploy/restart (testing only) |
+| **Koyeb free** | 1× 512 MB RAM, 2 GB SSD | Varies | ❌ No volumes | ❌ Sleeps after 1h | Stateless tests only |
+| **Android (Termux) / Raspberry Pi** | `$0` on your own hardware + Cloudflare Tunnel | No | ✅ Local | ✅ Yes | Best zero-card 24/7 setup |
+
+> Hugging Face Docker/Gradio Spaces require a paid plan as of December 2026.
+
+Full templates and step-by-step walkthroughs live in **[deploy/README.md](./deploy/README.md)**.
 
 **On a phone or tablet?** [docs/termux.md](docs/termux.md) covers running llmhive natively on Android via Termux (no Docker on Android, the `better-sqlite3` native-module workaround, `/sdcard` warning, and battery/phantom-process settings).
+
+## Automatic update notifications
+
+When logged into the dashboard, llmhive calls **`GET /api/updates/check`** (cached in memory for 6 hours, offline-safe) against GitHub Releases (with automatic fallback to `/tags` when no release is published yet).
+
+- When a newer semver version is released, an RTL-safe banner appears at the top of the dashboard with the release link, a one-click copy button for the update command, and a persistent **Dismiss** button (re-appears automatically when an even newer version ships).
+- Set `DISABLE_UPDATE_CHECK=1` to disable outbound version checks completely.
+- Override the checked repository with `UPDATE_CHECK_REPO=<owner/repo>` (default `Marwan-Ahmed-dev/llmhive`), or force a fresh lookup via `GET /api/updates/check?force=1`.
 
 ## Desktop app
 

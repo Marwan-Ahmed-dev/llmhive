@@ -4,7 +4,7 @@ export const SITE = {
   title: 'llmhive — the definitive free LLM aggregator',
   titleTemplate: '%s · llmhive',
   description:
-    'One OpenAI-compatible endpoint. 147 provider adapters. 467 pre-seeded models. Prompt compression, exact + semantic caching, auto:race, RAG, multi-org encryption & Arabic RTL. Open source.',
+    'One OpenAI-compatible endpoint. 147 provider adapters. 467 pre-seeded models. ~25B+ estimated free tokens/month, prompt compression, exact + semantic caching, auto:race, RAG, update checks, multi-org encryption & Arabic RTL. Open source.',
   url: 'https://llmhive.dev',
   ogImage: '/og-default.png',
   locale: 'en-US',
@@ -19,7 +19,8 @@ export const SITE = {
   stats: {
     providers: 147,
     models: 467,
-    tokensPerDay: '~723B',
+    tokensPerDay: '~835M+',
+    tokensPerMonth: '~25B+',
     enabledFreeModels: 467,
   },
 } as const;

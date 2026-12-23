@@ -39,7 +39,7 @@ const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes
           class="inline-flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)]/60 px-3 py-1 text-xs font-medium text-[var(--fg-muted)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--fg)]"
         >
           <span class="inline-block h-1.5 w-1.5 rounded-full bg-[var(--color-accent-500)]" aria-hidden="true"></span>
-          v{SITE.version} · {SITE.stats.providers} providers, {SITE.stats.models} models, {SITE.stats.tokensPerDay} tokens/day
+          v{SITE.version} · {SITE.stats.providers} providers, {SITE.stats.models} models, {SITE.stats.tokensPerMonth} est. tokens/month
         </a>
 
         <h1
@@ -123,7 +123,7 @@ const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes
   <section class="border-y border-[var(--border)] bg-[var(--bg-muted)]/30">
     <div class="container-page py-10">
       <p class="text-center text-sm font-medium uppercase tracking-wider text-[var(--fg-subtle)]">
-        One endpoint · {SITE.stats.providers} providers · {SITE.stats.models} enabled models · {SITE.stats.tokensPerDay} tokens/day
+        One endpoint · {SITE.stats.providers} providers · {SITE.stats.models} enabled models · {SITE.stats.tokensPerMonth} est. tokens/month
       </p>
       <div class="mt-6 grid grid-cols-2 gap-x-8 gap-y-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {highlightedProviders.map((p) => (
@@ -160,8 +160,8 @@ const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes
       </h2>
       <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
         Every serious AI lab now offers a free tier. On its own each one is a toy.
-        Stacked together, they add up to ~723 <strong class="text-[var(--fg)]">billion</strong> tokens per day.
-        But stacking them by hand means 17 different SDKs, 17 different rate limits, 17 places a request can fail.
+        Stacked together, they add up to <strong class="text-[var(--fg)]">{SITE.stats.tokensPerMonth} estimated tokens per month</strong> (conservative catalog math; ~204B at 500 tok/req).
+        But stacking them by hand means dozens of SDKs, rate limits, and places a request can fail.
       </p>
     </div>
 
@@ -312,11 +312,11 @@ const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes
             Free-token economics
           </p>
           <h2 class="mt-3 text-3xl font-bold tracking-tight sm:text-4xl text-balance" style="font-family: var(--font-display)">
-            ~723 billion tokens/day of theoretical free inference.
+            {SITE.stats.tokensPerMonth} estimated tokens/month of free inference.
           </h2>
           <p class="mt-5 text-lg text-[var(--fg-muted)] text-pretty">
             Stack the free tiers of {SITE.stats.providers} providers and you can do real work — not just toy demos.
-            The /api/analytics/free-tokens endpoint computes your per-day share in real time.
+            Use <code class="font-mono text-xs">/api/free-tier</code> and <code class="font-mono text-xs">/api/analytics/free-tokens</code> for live estimates (~204B/mo at 500 tok/req).
           </p>
           <a href="/providers" class="btn-primary mt-6">
             <Icon name="layers" size={16} />
@@ -334,8 +334,8 @@ const highlightedProviders = PROVIDERS.filter((p) => providerHighlights.includes
             <p class="mt-1 text-sm text-[var(--fg-muted)]">Enabled pre-seeded models</p>
           </div>
           <div class="card">
-            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">~723B</p>
-            <p class="mt-1 text-sm text-[var(--fg-muted)]">Tokens / day theoretical</p>
+            <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">{SITE.stats.tokensPerMonth}</p>
+            <p class="mt-1 text-sm text-[var(--fg-muted)]">Est. tokens / month</p>
           </div>
           <div class="card">
             <p class="text-3xl font-bold gradient-text" style="font-family: var(--font-display)">$0</p>

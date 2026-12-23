@@ -31,6 +31,8 @@ const envVars = [
   { name: 'BACKUP_DIR', default: 'server/data/backups', desc: 'Directory for org-scoped encrypted backup envelopes' },
   { name: 'DISABLE_BENCHMARK_SCHEDULER', default: '0', desc: 'Set 1 to skip the 6h benchmark runs' },
   { name: 'DISABLE_EDGE_TTS', default: '0', desc: 'Set 1 to skip the keyless TTS fallback' },
+  { name: 'DISABLE_UPDATE_CHECK', default: '0', desc: 'Set 1 to disable GitHub release update checks in the dashboard' },
+  { name: 'UPDATE_CHECK_REPO', default: 'Marwan-Ahmed-dev/llmhive', desc: 'GitHub owner/repo checked for newer releases' },
 ];
 
 const endpoints = [
@@ -61,6 +63,7 @@ const endpoints = [
   { method: 'POST', path: '/api/keys/import-env', desc: 'Dry-run preview or bulk import keys from .env text' },
   { method: 'GET', path: '/api/logs', desc: 'Secret-redacted server logs' },
   { method: 'GET', path: '/api/backups', desc: 'List / create / download / restore encrypted org backups' },
+  { method: 'GET', path: '/api/updates/check', desc: 'Check GitHub Releases (with tags fallback) for a newer version' },
   { method: 'GET', path: '/api/health/providers', desc: 'Live provider health snapshot' },
   { method: 'POST', path: '/api/health/providers/probe', desc: 'Trigger a single-provider probe' },
   { method: 'GET', path: '/livez', desc: 'Process liveness probe' },
@@ -155,12 +158,15 @@ console.log(completion.choices[0].message.content);`;
               <div>
                 <div class="mb-2 flex items-center gap-2">
                   <span class="badge"><Icon name="sparkles" size={12} /> Recommended</span>
-                  <h3 class="!mt-0 text-base font-semibold">Option 1 — npx</h3>
+                  <h3 class="!mt-0 text-base font-semibold">Option 1 — One-command install & update</h3>
                 </div>
-                <pre class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-sm"><code>npx create-llmhive init</code></pre>
+                <pre class="overflow-x-auto rounded-lg border border-[var(--border)] bg-[var(--bg)] p-4 font-mono text-sm"><code># Linux / macOS / WSL (auto-selects Node 20+ or Docker Compose)
+curl -fsSL https://raw.githubusercontent.com/Marwan-Ahmed-dev/llmhive/main/scripts/install.sh | bash
+
+# Windows (PowerShell)
+irm https://raw.githubusercontent.com/Marwan-Ahmed-dev/llmhive/main/scripts/install.ps1 | iex</code></pre>
                 <p class="mt-1 text-sm text-[var(--fg-muted)]">
-                  Walks you through the first run, generates the encryption key, opens the dashboard at
-                  <a href="http://localhost:5173" class="text-[var(--color-accent-500)] hover:underline">http://localhost:5173</a>.
+                  Clones or updates <code class="font-mono text-xs">llmhive</code>, generates a 64-hex <code class="font-mono text-xs">ENCRYPTION_KEY</code> once, preserves <code class="font-mono text-xs">.env</code> and SQLite data on re-run updates, and builds the app. Pass <code class="font-mono text-xs">--start</code> (<code class="font-mono text-xs">-Start</code> on Windows) to launch immediately on <a href="http://localhost:3001" class="text-[var(--color-accent-500)] hover:underline">http://localhost:3001</a>.
                 </p>
               </div>
 
