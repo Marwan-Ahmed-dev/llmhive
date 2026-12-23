@@ -627,5 +627,12 @@
     "mintToken": "إصدار رمز",
     "revoked": "ملغى",
     "revokeToken": "إلغاء الرمز"
+  },
+  "updates": {
+    "available": "يتوفر تحديث جديد: v{latest} (الإصدار الحالي v{current})",
+    "viewRelease": "عرض الإصدار",
+    "copyCommand": "نسخ أمر التحديث",
+    "copied": "تم النسخ",
+    "dismiss": "إخفاء إشعار التحديث"
   }
 }

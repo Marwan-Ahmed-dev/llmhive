@@ -627,5 +627,12 @@
     "mintToken": "Générer un jeton",
     "revoked": "révoqué",
     "revokeToken": "Révoquer le jeton"
+  },
+  "updates": {
+    "available": "Mise à jour disponible : v{latest} (version actuelle v{current})",
+    "viewRelease": "Voir la version",
+    "copyCommand": "Copier la commande",
+    "copied": "Copié",
+    "dismiss": "Masquer l’avis de mise à jour"
   }
 }

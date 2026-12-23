@@ -627,5 +627,12 @@
     "mintToken": "签发令牌",
     "revoked": "已撤销",
     "revokeToken": "撤销令牌"
+  },
+  "updates": {
+    "available": "有可用更新：v{latest}（当前版本 v{current}）",
+    "viewRelease": "查看版本",
+    "copyCommand": "复制更新命令",
+    "copied": "已复制",
+    "dismiss": "忽略更新提示"
   }
 }

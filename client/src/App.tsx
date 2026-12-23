@@ -19,6 +19,7 @@ import { AuthGate } from '@/components/auth-gate'
 import { CommandPalette } from '@/components/command-palette'
 import { ToastProvider } from '@/components/toast'
 import { LiveStats } from '@/components/live-stats'
+import { UpdateBanner } from '@/components/update-banner'
 import { Sidebar } from '@/components/sidebar'
 import { RouteBoundary, ErrorBoundary } from '@/components/error-boundary'
 import { I18nProvider, useI18n, SUPPORTED_LOCALES, type Locale } from '@/i18n'
@@ -221,6 +222,7 @@ function Shell() {
       <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
       <div className={`flex-1 min-w-0 flex flex-col ${isDesktopApp ? 'desktop-backdrop' : ''}`}>
         <TopBar onMenuClick={() => setMobileOpen(true)} />
+        <UpdateBanner />
         <main className="flex-1 min-w-0">
           <div className="mx-auto max-w-6xl px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
             <Routes>

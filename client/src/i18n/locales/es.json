@@ -627,5 +627,12 @@
     "mintToken": "Emitir token",
     "revoked": "revocado",
     "revokeToken": "Revocar token"
+  },
+  "updates": {
+    "available": "Actualización disponible: v{latest} (estás usando v{current})",
+    "viewRelease": "Ver versión",
+    "copyCommand": "Copiar comando",
+    "copied": "Copiado",
+    "dismiss": "Ocultar aviso de actualización"
   }
 }

@@ -38,6 +38,7 @@ import { statusRouter } from './routes/status.js';
 import { urlTokensRouter } from './routes/url-tokens.js';
 import { logsRouter } from './routes/logs.js';
 import { backupsRouter } from './routes/backups.js';
+import { updatesRouter } from './routes/updates.js';
 import { moderationRouter } from './routes/moderation.js';
 import { geminiRouter } from './routes/gemini.js';
 import { resolveUrlToken } from './services/url-tokens.js';
@@ -120,6 +121,7 @@ export function createApp() {
   app.use('/api/url-tokens', requireAuth, urlTokensRouter);
   app.use('/api/logs', requireAuth, logsRouter);
   app.use('/api/backups', requireAuth, backupsRouter);
+  app.use('/api/updates', requireAuth, updatesRouter);
   // OpenAI-compatible proxy. Per-IP rate limiting (#35 item #6) runs first so
   // it throttles unauthenticated brute-force / flood attempts before any
   // routing work. Tune via PROXY_RATE_LIMIT_RPM; 0 disables it.

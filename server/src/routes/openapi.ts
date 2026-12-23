@@ -292,6 +292,9 @@ const SPEC = {
       get: { summary: 'List encrypted org backups', security: [{ Dashboard: [] }], responses: { '200': { description: 'Backups' } } },
       post: { summary: 'Create an encrypted org backup', security: [{ Dashboard: [] }], responses: { '201': { description: 'Backup metadata' } } },
     },
+    '/api/updates/check': {
+      get: { summary: 'Check GitHub Releases for a newer llmhive version', security: [{ Dashboard: [] }], responses: { '200': { description: 'Update check result' } } },
+    },
     '/livez': { get: { summary: 'Process liveness probe', responses: { '200': { description: 'OK' } } } },
     '/readyz': { get: { summary: 'Readiness and degradation probe', responses: { '200': { description: 'Ready or degraded state' } } } },
     '/v1/license/status': {
