@@ -114,7 +114,10 @@ audioRouter.post('/speech', async (req: Request, res: Response) => {
 
   let lastError: string | undefined;
   for (const key of candidates) {
-    if (!isProviderHealthy(key.platform)) continue;
+    // Only skip unhealthy providers during auto-discovery; if the caller explicitly
+    // asked for a platform (e.g. platform='groq' for Whisper STT), try it anyway so a
+    // chat rate-limit cooldown never blocks audio transcription.
+    if (!platform && !isProviderHealthy(key.platform)) continue;
     const provider = resolveProvider(
       key.platform as never,
       key.base_url,
@@ -328,7 +331,10 @@ audioRouter.post('/transcriptions', upload.single('file'), async (req: Request, 
 
   let lastError: string | undefined;
   for (const key of candidates) {
-    if (!isProviderHealthy(key.platform)) continue;
+    // Only skip unhealthy providers during auto-discovery; if the caller explicitly
+    // asked for a platform (e.g. platform='groq' for Whisper STT), try it anyway so a
+    // chat rate-limit cooldown never blocks audio transcription.
+    if (!platform && !isProviderHealthy(key.platform)) continue;
     let apiKey: string;
     try {
       apiKey = decrypt(key.encrypted_key, key.iv, key.auth_tag, req.orgId!);
