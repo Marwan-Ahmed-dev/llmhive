@@ -138,11 +138,15 @@ export class OpenAICompatProvider extends BaseProvider {
     options?: CompletionOptions,
     stream = false,
   ): Record<string, unknown> {
+    let maxTokens = options?.max_tokens;
+    if (this.platform === 'groq' && typeof maxTokens === 'number' && maxTokens > 16384) {
+      maxTokens = 16384;
+    }
     const body: Record<string, unknown> = {
       model: modelId,
       messages,
       temperature: options?.temperature,
-      max_tokens: options?.max_tokens,
+      max_tokens: maxTokens,
       top_p: options?.top_p,
       tools: options?.tools,
       tool_choice: options?.tool_choice,
