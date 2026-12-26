@@ -336,7 +336,9 @@ audioRouter.post('/transcriptions', upload.single('file'), async (req: Request, 
       continue;
     }
     const path = key.request_path ?? '/audio/transcriptions';
-    const baseUrl = (key.base_url ?? '').replace(/\/+$/, '');
+    let providerBase = '';
+    try { providerBase = resolveProvider(key.platform as never)?.apiBaseUrl ?? ''; } catch { /* ignore */ }
+    const baseUrl = (key.base_url || providerBase).replace(/\/+$/, '');
     const url = baseUrl ? `${baseUrl}${path}` : path;
     try {
       const upstream = await proxyFetch(url, {
