@@ -279,7 +279,7 @@ const sttSchema = z.object({
   language: z.string().optional(),
   prompt: z.string().optional(),
   response_format: z.enum(STT_RESPONSE_FORMATS).optional(),
-  temperature: z.number().min(0).max(1).optional(),
+  temperature: z.coerce.number().min(0).max(1).optional(),
   platform: z.string().optional(),
 });
 
